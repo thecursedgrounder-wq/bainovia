@@ -1,6 +1,6 @@
 # Bainovia — guide for Hermes
 
-Read this first, then read `HANDOFF.md` for the live state and the full changelog. `HANDOFF.md` is the source of truth for what is done, verified, or still open.
+Read this first, then `AGENTS.md` for production roles and workflow, then `HANDOFF.md` for the live state and full changelog. `HANDOFF.md` is the source of truth for what is done, verified, or still open.
 
 ## Rule from the user
 
@@ -25,6 +25,16 @@ Bainovia is a dark-fantasy ARPG prototype. Cold storm-night werebear world (Nort
 - `3D_PLACEHOLDERS.md` — every placeholder 3D object still in the prototype
 - `Project_Structure.md` — folder conventions
 - `02_Art_Assets\Characters\` and `02_Art_Assets\Enemies\<enemy>\` — concept art + `hunyuan_input\` with `README_HUNYUAN.md`
+
+## Hermes production setup
+
+- Project: `bainovia` (primary folder is this repository).
+- Kanban board: `bainovia-production`, bound to the project and set as the active board.
+- Role briefs: `.hermes\agents\` (producer, game design, gameplay engineering, character art, animation, QA review).
+- Project instructions: `AGENTS.md`.
+- Roles are task briefs. Only the `default` Hermes profile is currently installed, so Kanban execution must use an available profile. A role brief does not create a separate authenticated agent seat. Add specialist profiles only after configuring each profile's provider/auth and confirming it appears in `hermes kanban assignees`.
+- To create work, use the Bainovia Production board and write concrete outcomes and acceptance checks. For multiple tasks, use `hermes kanban swarm` with worker, verifier, and synthesizer profiles that actually exist. Do not start a dispatcher/gateway unless the user asks for background execution.
+- Local Hermes currently reports a failing Google provider plugin (`ProviderProfile.__init__ ... forwards_max_tokens`), an in-progress/out-of-sync update, and missing/outdated Node/npm. Avoid provider, plugin, package, or update changes as part of project work; resolve those separately before relying on automated dispatch.
 
 ## Scene and build rules
 

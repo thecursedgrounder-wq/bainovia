@@ -5,6 +5,15 @@ Project: `bainovia-unity` (Unity 6000.5.6f1, Built-in RP, Windows x64, legacy In
 Base commit: `4917863` v0.2.0. All work below is uncommitted working-tree changes.
 Regenerated scene: `Assets/Scenes/BainoviaPrototype.unity` — rebuild with `BainoviaSceneBuilder.FullBuild`, do not hand-edit.
 
+## Hermes production setup (2026-12-20)
+
+- Added root `AGENTS.md` with project-wide collaboration, Unity build, evidence, and Kanban rules.
+- Added role briefs under `.hermes/agents/`: producer, game design, gameplay engineer, character artist, animation engineer, and QA reviewer.
+- Updated `HERMES.md` to point to the production instructions and record the Hermes project/board setup.
+- Registered the existing Hermes project `bainovia`, created and bound the `bainovia-production` Kanban board, and made both active. Board currently has 0 tasks.
+- Environment check: Hermes CLI is installed, but only the `default` profile is present. Hermes reports the Google provider plugin load error (`forwards_max_tokens`), an update still in progress, and missing/outdated Node/npm. No gateway/dispatcher was started and no profile/provider/plugin settings were changed. Separate specialist seats and automated task dispatch are therefore not ready.
+- Checked: CLI help, project/board registration, board binding and active selection. Not checked: task execution, model calls, build, or game visuals.
+
 ## Status: core issues fixed and verified in the running player
 
 Animation update (2026-12-20): Spiks FBX authored takes imported and wired on its Generic rig; URSIAN idle and RPG ability clips wired on the CC Humanoid avatar. FullBuild succeeded with 0 errors. Unity editor motion sample: URSIAN locomotion moved 31/94 bones; Spiks run moved 7/26 bones; Spiks attack moved 4/26 bones. See “Animation wiring and verification” below.
