@@ -16,3 +16,4 @@
 *.wav binary
 *.ogg binary
 *.mp3 binary
+02_Art_Assets/Characters/URSIAN/Untitled.blend filter=lfs diff=lfs merge=lfs -text
