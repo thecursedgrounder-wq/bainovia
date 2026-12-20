@@ -39,6 +39,21 @@ public class GameUI : MonoBehaviour
     public RuneMagicSystem runeSystem;
     public QuestSystem questSystem;
 
+    static Sprite whiteSprite;
+    static Sprite WhiteSprite
+    {
+        get
+        {
+            if (whiteSprite == null)
+            {
+                var tex = Texture2D.whiteTexture;
+                whiteSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                whiteSprite.name = "RuntimeWhiteUISprite";
+            }
+            return whiteSprite;
+        }
+    }
+
     void Start()
     {
         if (player == null)
@@ -50,7 +65,27 @@ public class GameUI : MonoBehaviour
         if (questSystem == null)
             questSystem = FindObjectOfType<QuestSystem>();
 
+        // Image.Type.Filled ignores fillAmount without a sprite (it falls back to
+        // a full quad), which made resource bars look stuck/full. Give every bar
+        // fill a runtime white sprite so Slider.fillAmount renders correctly.
+        EnsureBarVisual(healthBar);
+        EnsureBarVisual(spiritBar);
+        EnsureBarVisual(rageBar);
+        EnsureBarVisual(shieldBar);
+        EnsureBarVisual(questProgress);
+
         AddBuildWatermark();
+    }
+
+    static void EnsureBarVisual(Slider bar)
+    {
+        if (bar == null || bar.fillRect == null) return;
+        var img = bar.fillRect.GetComponent<Image>();
+        if (img == null) return;
+        if (img.sprite == null) img.sprite = WhiteSprite;
+        img.type = Image.Type.Filled;
+        img.fillMethod = Image.FillMethod.Horizontal;
+        img.fillOrigin = 0;
     }
 
     void AddBuildWatermark()
@@ -58,16 +93,16 @@ public class GameUI : MonoBehaviour
         var go = new GameObject("BuildWatermark", typeof(RectTransform), typeof(Text));
         var rt = (RectTransform)go.transform;
         rt.SetParent(transform, false);
-        rt.anchorMin = new Vector2(1f, 1f);
-        rt.anchorMax = new Vector2(1f, 1f);
-        rt.pivot = new Vector2(1f, 1f);
-        rt.anchoredPosition = new Vector2(-6f, -4f);
+        rt.anchorMin = new Vector2(1f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(1f, 0f);
+        rt.anchoredPosition = new Vector2(-16f, 12f);
         rt.sizeDelta = new Vector2(240f, 20f);
         var t = go.GetComponent<Text>();
         t.text = $"BAINOVIA v{Application.version}";
-        t.fontSize = 13;
+        t.fontSize = 12;
         t.alignment = TextAnchor.MiddleRight;
-        t.color = new Color(1f, 1f, 1f, 0.42f);
+        t.color = new Color(0.78f, 0.86f, 1f, 0.38f);
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -94,7 +129,7 @@ public class GameUI : MonoBehaviour
 
         if (healthText != null)
         {
-            healthText.text = $"{Mathf.Round(healthPercent * 100)}%";
+            healthText.text = $"HP {Mathf.Round(healthPercent * 100)}%";
         }
     }
 
@@ -107,7 +142,7 @@ public class GameUI : MonoBehaviour
 
         if (spiritText != null)
         {
-            spiritText.text = $"{Mathf.Round(spiritPercent * 100)}%";
+            spiritText.text = $"SP {Mathf.Round(spiritPercent * 100)}%";
         }
     }
 
@@ -120,7 +155,7 @@ public class GameUI : MonoBehaviour
 
         if (rageText != null)
         {
-            rageText.text = $"{Mathf.Round(ragePercent * 100)}%";
+            rageText.text = $"Rage {Mathf.Round(ragePercent * 100)}%";
         }
 
         if (berserkIndicator != null)
@@ -138,7 +173,7 @@ public class GameUI : MonoBehaviour
 
         if (shieldText != null)
         {
-            shieldText.text = shieldPercent > 0f ? $"{Mathf.Round(shieldPercent * 100)}%" : "";
+            shieldText.text = $"Shield {Mathf.Round(shieldPercent * 100)}%";
         }
     }
 

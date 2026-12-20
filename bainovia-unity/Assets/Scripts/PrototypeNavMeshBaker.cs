@@ -4,66 +4,84 @@ using System.Collections;
 using System.Collections.Generic;
 
 /// <summary>
-/// Bakes a runtime NavMesh from the scene's physics colliders.
-/// Runs before other Awakes so NavMeshAgents can bind to the mesh at startup.
+/// Installs the NavMesh baked by BainoviaSceneBuilder (Assets/Resources/BainoviaNavMesh.asset)
+/// before the first scene loads, so scene NavMeshAgents initialize cleanly.
+/// Falls back to a runtime bake if the baked asset is missing.
 /// </summary>
 [DefaultExecutionOrder(-1000)]
 public class PrototypeNavMeshBaker : MonoBehaviour
 {
+    const string BakedNavMeshResource = "BainoviaNavMesh";
+    static bool installed;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void InstallBakedNavMesh()
+    {
+        installed = false;
+        var data = Resources.Load<NavMeshData>(BakedNavMeshResource);
+        if (data == null)
+        {
+            Debug.LogWarning($"PrototypeNavMeshBaker: Resources/{BakedNavMeshResource}.asset missing - falling back to runtime bake.");
+            return;
+        }
+
+        var instance = NavMesh.AddNavMeshData(data);
+        installed = instance.valid;
+        Debug.Log($"PrototypeNavMeshBaker: installed baked NavMesh '{data.name}' valid={installed}.");
+    }
+
     void Awake()
     {
-        try
-        {
-            var settings = NavMesh.GetSettingsByIndex(0);
-            var bounds = new Bounds(Vector3.zero, new Vector3(200f, 40f, 200f));
-            var sources = new List<NavMeshBuildSource>();
-            var markups = new List<NavMeshBuildMarkup>();
-            NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
+        if (!installed)
+            BakeAtRuntime();
+        else
+            Debug.Log("PrototypeNavMeshBaker: baked NavMesh ready; binding agents.");
 
-            if (sources.Count == 0)
-            {
-                Debug.LogWarning("PrototypeNavMeshBaker: no sources collected.");
-                return;
-            }
-
-            var data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
-            if (data == null)
-            {
-                Debug.LogWarning("PrototypeNavMeshBaker: bake failed.");
-                return;
-            }
-
-            NavMesh.AddNavMeshData(data);
-            Debug.Log($"PrototypeNavMeshBaker: baked {sources.Count} sources.");
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogWarning($"PrototypeNavMeshBaker: {e.Message}");
-        }
+        StartCoroutine(BindAgentsAfterBake());
     }
 
-    /// <summary>
-    /// Agents whose OnEnable ran before the bake complete (player scene order is
-    /// not guaranteed) fail to create. Re-creating them one frame after the mesh
-    /// exists makes pathing reliable in the built player.
-    /// </summary>
-    void Start()
+    void BakeAtRuntime()
     {
-        StartCoroutine(RebindAgents());
+        var settings = NavMesh.GetSettingsByID(0);
+        var bounds = new Bounds(Vector3.zero, new Vector3(200f, 40f, 200f));
+        var sources = new List<NavMeshBuildSource>();
+        var markups = new List<NavMeshBuildMarkup>();
+        int envMask = ~LayerMask.GetMask("Player", "Enemy");
+        NavMeshBuilder.CollectSources(bounds, envMask, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
+
+        var data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+        if (data == null)
+        {
+            Debug.LogError($"PrototypeNavMeshBaker: fallback bake failed with {sources.Count} sources.");
+            return;
+        }
+
+        NavMesh.AddNavMeshData(data);
+        Debug.Log($"PrototypeNavMeshBaker: runtime-baked {sources.Count} sources.");
     }
 
-    IEnumerator RebindAgents()
+    IEnumerator BindAgentsAfterBake()
     {
         yield return null;
-
-        var agents = Object.FindObjectsByType<NavMeshAgent>(
-            FindObjectsInactive.Include, FindObjectsSortMode.None);
-        foreach (var a in agents)
+        int bound = 0;
+        foreach (var agent in FindObjectsByType<NavMeshAgent>(FindObjectsInactive.Exclude))
         {
-            if (a == null) continue;
-            a.enabled = false;
-            a.enabled = true;
+            if (agent == null) continue;
+            if (agent.isOnNavMesh)
+            {
+                bound++;
+                continue;
+            }
+
+            if (NavMesh.SamplePosition(agent.transform.position, out var hit, 5f, agent.areaMask))
+            {
+                agent.Warp(hit.position);
+                if (agent.isOnNavMesh) bound++;
+                else Debug.LogError($"PrototypeNavMeshBaker: {agent.name} could not bind after Warp.");
+            }
+            else Debug.LogError($"PrototypeNavMeshBaker: no NavMesh within 5m of {agent.name} at {agent.transform.position}.");
         }
-        Debug.Log($"PrototypeNavMeshBaker: rebound {agents.Length} agents.");
+
+        Debug.Log($"PrototypeNavMeshBaker: bound {bound} agents.");
     }
 }

@@ -11,17 +11,21 @@ public class CameraController : MonoBehaviour
     [Header("Follow Settings")]
     public Transform playerBody;
     public float followSmooth = 8f;
-    public Vector3 positionOffset = new Vector3(0f, 2f, 0f);
+    public Vector3 positionOffset = new Vector3(0f, 1.2f, 0f);
 
     [Header("View Settings")]
-    public float defaultDistance = 13f;
-    public float defaultPitch = 16f;
+    // Angled third-person view: distance 15.5 keeps the werebear and enemies
+    // large enough to read their silhouettes while still showing the camp and
+    // combat around them. Pitch 46 keeps the crag skyline in frame.
+    public float defaultDistance = 15.5f;
+    public float defaultPitch = 46f;
     public float defaultYaw = 0f;
     public float minDistance = 8f;
-    public float maxDistance = 24f;
+    public float maxDistance = 28f;
     public float zoomSpeed = 3f;
     public float orbitSpeed = 3f;
-    public float fieldOfView = 60f;
+    public float fieldOfView = 45f;
+    public bool invertY = false;
 
     [Header("Combat Camera")]
     public float combatShakeIntensity = 0.4f;
@@ -70,6 +74,8 @@ public class CameraController : MonoBehaviour
 
     void HandleOrbitZoom()
     {
+        if (GameMenuUI.IsOpen) return;
+
         float wheel = Input.GetAxis("Mouse ScrollWheel");
         if (Mathf.Abs(wheel) > 0.001f)
         {
@@ -80,7 +86,8 @@ public class CameraController : MonoBehaviour
         if (orbitHeld && Input.GetMouseButton(1))
         {
             yaw += Input.GetAxis("Mouse X") * orbitSpeed;
-            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * orbitSpeed, 8f, 50f);
+            float pitchDir = invertY ? 1f : -1f;
+            pitch = Mathf.Clamp(pitch + pitchDir * Input.GetAxis("Mouse Y") * orbitSpeed, 8f, 70f);
             orbitActive = true;
         }
         else if (orbitActive)
@@ -97,8 +104,8 @@ public class CameraController : MonoBehaviour
             }
         }
 
-        // Tab re-centers the view (Space is the dodge key).
-        if (Input.GetKeyDown(KeyCode.Tab))
+        // Home re-centers the view (Tab now opens the journal menu; Space is dodge).
+        if (Input.GetKeyDown(KeyCode.Home))
         {
             distance = defaultDistance;
             yaw = defaultYaw;

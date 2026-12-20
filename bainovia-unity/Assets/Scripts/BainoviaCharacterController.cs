@@ -7,7 +7,6 @@ using UnityEngine.AI;
 /// abilities on Q W E R F D aimed at the cursor (backtick = target-only), Space dodge, T interact.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
-[RequireComponent(typeof(Animator))]
 public class BainoviaCharacterController : MonoBehaviour
 {
     [Header("Movement Settings")]
@@ -25,8 +24,6 @@ public class BainoviaCharacterController : MonoBehaviour
     public LayerMask enemyLayers;
 
     [Header("Rune Magic Settings")]
-    public float runeCooldown = 8f;
-    public float spiritCooldown = 15f;
     public int maxSpiritEssence = 100;
     public int currentSpiritEssence;
 
@@ -78,8 +75,6 @@ public class BainoviaCharacterController : MonoBehaviour
     private bool isBerserk;
     private bool isDead;
     private float attackTimer;
-    private float runeTimer;
-    private float spiritTimer;
     private float berserkTimer;
     private float transformationTimer;
     private float rageMeter = 0f;
@@ -143,7 +138,8 @@ public class BainoviaCharacterController : MonoBehaviour
         currentHealth = maxHealth;
         currentShield = 0;
         currentSpiritEssence = maxSpiritEssence;
-        transformationTimer = transformationCooldown;
+        // Start ready; the transformation cooldown begins when form is toggled.
+        transformationTimer = 0f;
 
         // League-style movement uses the NavMeshAgent; the required CharacterController
         // stays disabled so the two motion drivers never fight.
@@ -173,6 +169,7 @@ public class BainoviaCharacterController : MonoBehaviour
     void Update()
     {
         if (isDead) return;
+        if (GameMenuUI.IsOpen) return;
 
         HandleMovement();
         HandleCombat();
@@ -509,10 +506,8 @@ public class BainoviaCharacterController : MonoBehaviour
 
     void HandleTimers()
     {
-        if (attackTimer > 0) attackTimer -= Time.deltaTime;
-        if (runeTimer > 0) runeTimer -= Time.deltaTime;
-        if (spiritTimer > 0) spiritTimer -= Time.deltaTime;
-        if (transformationTimer > 0) transformationTimer -= Time.deltaTime;
+        if (attackTimer > 0) attackTimer = Mathf.Max(0f, attackTimer - Time.deltaTime);
+        if (transformationTimer > 0) transformationTimer = Mathf.Max(0f, transformationTimer - Time.deltaTime);
 
         if (isBerserk)
         {
@@ -561,10 +556,18 @@ public class BainoviaCharacterController : MonoBehaviour
         // Toggle between werebear (URSIAN) and human form, canon: Kaelar "Storm-Breaker".
         if (Input.GetKeyDown(KeyCode.G) && humanModel != null && werebearModel != null)
         {
-            isTransformed = !isTransformed;
-            werebearModel.SetActive(isTransformed);
-            humanModel.SetActive(!isTransformed);
-            Debug.Log(isTransformed ? "Transformed into the werebear." : "Returned to human form.");
+            if (transformationTimer > 0f)
+            {
+                Debug.Log($"Transformation on cooldown ({transformationTimer:0.0}s remaining).");
+            }
+            else
+            {
+                isTransformed = !isTransformed;
+                werebearModel.SetActive(isTransformed);
+                humanModel.SetActive(!isTransformed);
+                transformationTimer = transformationCooldown;
+                Debug.Log(isTransformed ? "Transformed into the werebear." : "Returned to human form.");
+            }
         }
     }
 
@@ -661,7 +664,16 @@ public class BainoviaCharacterController : MonoBehaviour
         rageMeter = 0;
         isBerserk = false;
         isDead = false;
-        if (animator != null) animator.SetBool(IsDeadParam, false);
+        // Die() cancels pending Invokes (ResetAttackState included), so clear the
+        // combat timer/state here or attacks would stay locked after respawning.
+        isAttacking = false;
+        attackTimer = 0f;
+        berserkTimer = 0f;
+        if (animator != null)
+        {
+            animator.SetBool(IsDeadParam, false);
+            animator.SetBool(IsBerserkParam, false);
+        }
         if (navAgent != null)
             navAgent.enabled = true;
         if (controller != null)

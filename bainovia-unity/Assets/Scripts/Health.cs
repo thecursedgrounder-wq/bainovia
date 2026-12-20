@@ -29,9 +29,9 @@ public class Health : MonoBehaviour
 
     private bool isDead;
 
-    void Start()
+    void Awake()
     {
-        currentHealth = maxHealth;
+        currentHealth = Mathf.Clamp(currentHealth <= 0 ? maxHealth : currentHealth, 0, maxHealth);
         regenerationTimer = regenerationDelay;
     }
 
@@ -131,7 +131,7 @@ public class Health : MonoBehaviour
 
     public float GetHealthPercent()
     {
-        return (float)currentHealth / maxHealth;
+        return maxHealth > 0 ? Mathf.Clamp01((float)currentHealth / maxHealth) : 0f;
     }
 
     public bool IsDead()

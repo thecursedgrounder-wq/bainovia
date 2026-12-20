@@ -7,6 +7,7 @@ using UnityEditor.Animations;
 using UnityEditor.Build.Reporting;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 /// <summary>
 /// Editorial tooling that assembles the playable Bainovia prototype scene,
@@ -26,6 +27,13 @@ public static class BainoviaSceneBuilder
     static GameObject uiDialogueHint;
     static GameObject[] uiDialogueOptions;
 
+    // Procedurally generated, project-local art. Keeping these in Resources lets
+    // the runtime world-space enemy bars use the exact same frames as the HUD.
+    static Sprite uiPanelSprite;
+    static Sprite uiFrameSprite;
+    static Texture2D snowGroundTexture;
+    static Texture2D snowDriftTexture;
+
     public static void FullBuild()
     {
         try
@@ -33,6 +41,12 @@ public static class BainoviaSceneBuilder
             // Ensure URSIAN model+anim import as Generic BEFORE any scene code
             // loads them, so FitModel/validation see the true skinned bounds.
             ConfigureWerebearImports();
+            ConfigureSpiksImports();
+            ConfigureThunderWolfImports();
+            ConfigureAncientSpiritImports();
+            ConfigureFrostBruteImports();
+            ConfigureRuneStalkerImports();
+            ConfigureAlphaWolfImports();
 
             BuildPrototypeScene();
 
@@ -45,6 +59,10 @@ public static class BainoviaSceneBuilder
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
+
+            // Product identity in the window title / player data folder. Company
+            // name is left untouched until the studio name is decided.
+            PlayerSettings.productName = "Bainovia";
 
             if (!Directory.Exists(BuildDir))
                 Directory.CreateDirectory(BuildDir);
@@ -173,6 +191,7 @@ public static class BainoviaSceneBuilder
     {
         EnsureLayersAndTags();
         CreateAnimatorControllers();
+        EnsureSnowTextures();
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
@@ -193,6 +212,9 @@ public static class BainoviaSceneBuilder
         CreateSystems(player, null, ui);
         CreateNPC(player, ui);
         CreateItemPickup();
+        // Bake the NavMesh at edit time from the finished environment so the
+        // player never starts with "no valid NavMesh" agent creation errors.
+        BakeNavigationMesh();
         WireDialogueUI();
 
         // Bake references UI -> player systems
@@ -227,6 +249,41 @@ public static class BainoviaSceneBuilder
                 // if our lighting was created differently, skip; otherwise keep default
             }
         }
+    }
+
+    // ---------------------------------------------------------------- navigation
+
+    /// <summary>
+    /// Bakes the walkable NavMesh into Assets/Resources/BainoviaNavMesh.asset.
+    /// PrototypeNavMeshBaker installs this asset before the first scene loads so
+    /// every NavMeshAgent initializes cleanly without duplicating a runtime bake.
+    /// Player/Enemy layers are excluded so character capsules don't carve holes.
+    /// </summary>
+    static void BakeNavigationMesh()
+    {
+        var settings = NavMesh.GetSettingsByID(0);
+        var bounds = new Bounds(Vector3.zero, new Vector3(200f, 40f, 200f));
+        var sources = new List<NavMeshBuildSource>();
+        var markups = new List<NavMeshBuildMarkup>();
+        // EnsureLayersAndTags assigns layer 6 = Player and layer 7 = Enemy.
+        int envMask = ~((1 << 6) | (1 << 7));
+        NavMeshBuilder.CollectSources(bounds, envMask, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
+
+        var data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+        if (data == null)
+        {
+            Debug.LogError($"BakeNavigationMesh: failed with {sources.Count} sources.");
+            return;
+        }
+
+        if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+            AssetDatabase.CreateFolder("Assets", "Resources");
+        const string navPath = "Assets/Resources/BainoviaNavMesh.asset";
+        if (AssetDatabase.LoadAssetAtPath<NavMeshData>(navPath) != null)
+            AssetDatabase.DeleteAsset(navPath);
+        AssetDatabase.CreateAsset(data, navPath);
+        AssetDatabase.SaveAssets();
+        Debug.Log($"BakeNavigationMesh: baked {sources.Count} env sources -> {navPath}");
     }
 
     // ---------------------------------------------------------------- layers
@@ -315,6 +372,20 @@ public static class BainoviaSceneBuilder
         return s;
     }
 
+    /// <summary>
+    /// Built-in sprite shader guaranteed to ship with the player (Sprites/Default
+    /// is used by the UI/rune icons and is compiled into the build). Used instead
+    /// of legacy particle/Unlit shaders whose Shader.Find can yield a missing
+    /// shader (red error material) in standalone builds.
+    /// </summary>
+    static Shader PickSpriteShader()
+    {
+        var s = Shader.Find("Sprites/Default");
+        if (s == null) s = Shader.Find("UI/Default");
+        if (s == null) s = Shader.Find("Standard");
+        return s;
+    }
+
     static Material MakeMat(string name, Color c)
     {
         var m = new Material(PickShader());
@@ -353,13 +424,34 @@ public static class BainoviaSceneBuilder
     {
         var renderers = CollectRenderers(model);
         if (renderers == null || renderers.Length == 0) return;
-        var b = CombineBounds(renderers);
-        float current = fitToWidth ? b.size.x : b.size.y;
+
+        // Normalize the root's pivot first, then measure the renderers' world
+        // AABB. Measuring the *upright world* height matters: the GothicArch GLB
+        // has a baked 90-degree X rotation, so its model-local Y is only the
+        // 0.49m slab thickness while the standing arch is 3.76m tall. Fitting
+        // local Y blew it up to a 30m brown monolith across the camp view.
+        model.transform.localPosition = Vector3.zero;
+        Bounds world = CombineBounds(renderers);
+        if (world.size.sqrMagnitude < 1e-8f) return;
+
+        float current = fitToWidth ? world.size.x : world.size.y;
         if (current < 0.0001f) return;
+
         float k = targetSize / current;
-        model.transform.localScale = new Vector3(k, k, k);
-        var after = CombineBounds(renderers);
-        model.transform.localPosition = new Vector3(0f, -after.min.y, 0f);
+        model.transform.localScale = model.transform.localScale * k;
+
+        // Align the model's world-space bottom to its parent's origin. Uniform
+        // scaling about the model root scales the world AABB's min Y about the
+        // root's world Y, so we can shift analytically without re-querying
+        // renderer bounds in batch mode.
+        float rootWorldY = model.transform.position.y;
+        float newMinY = rootWorldY + (world.min.y - rootWorldY) * k;
+        float parentY = model.transform.parent != null ? model.transform.parent.position.y : 0f;
+        model.transform.position += new Vector3(0f, parentY - newMinY, 0f);
+
+        float fitted = fitToWidth ? world.size.x * k : world.size.y * k;
+        if (Mathf.Abs(fitted - targetSize) > targetSize * 0.05f)
+            Debug.LogWarning($"FitModel {model.name}: fitted {fitted:F2} vs target {targetSize:F2}");
     }
 
     static Bounds ModelLocalBounds(GameObject model)
@@ -442,6 +534,17 @@ public static class BainoviaSceneBuilder
         return t;
     }
 
+    /// <summary>
+    /// Dark outline so world/screen HUD text stays legible over bright snow.
+    /// </summary>
+    static void AddTextOutline(Text t, float distance = 1.2f)
+    {
+        if (t == null) return;
+        var o = t.gameObject.AddComponent<Outline>();
+        o.effectColor = new Color(0f, 0f, 0f, 0.9f);
+        o.effectDistance = new Vector2(distance, -distance);
+    }
+
     static Image MakeImage(RectTransform parent, string name, Color color, Vector2 aMin, Vector2 aMax, Vector2 pos, Vector2 size)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Image));
@@ -478,22 +581,57 @@ public static class BainoviaSceneBuilder
         SetRect(bgr, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         bgr.offsetMin = Vector2.zero;
         bgr.offsetMax = Vector2.zero;
-        bgr.gameObject.GetComponent<Image>().color = new Color(0.08f, 0.08f, 0.1f, 0.95f);
+        var bgImg = bg.GetComponent<Image>();
+        bgImg.color = new Color(0.025f, 0.035f, 0.055f, 0.94f);
+        if (uiPanelSprite != null)
+        {
+            bgImg.sprite = uiPanelSprite;
+            bgImg.type = Image.Type.Sliced;
+        }
+
+        if (uiFrameSprite != null)
+        {
+            var frame = new GameObject("Frame", typeof(RectTransform), typeof(Image));
+            var frameRt = (RectTransform)frame.transform;
+            frameRt.SetParent(rt, false);
+            frameRt.anchorMin = Vector2.zero;
+            frameRt.anchorMax = Vector2.one;
+            frameRt.offsetMin = Vector2.zero;
+            frameRt.offsetMax = Vector2.zero;
+            var fiFrame = frame.GetComponent<Image>();
+            fiFrame.sprite = uiFrameSprite;
+            fiFrame.type = Image.Type.Sliced;
+            fiFrame.color = new Color(0.42f, 0.55f, 0.72f, 0.9f);
+            fiFrame.raycastTarget = false;
+        }
 
         var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
         var fr = (RectTransform)fill.transform;
         fr.SetParent(rt, false);
         SetRect(fr, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        fr.offsetMin = new Vector2(2f, 2f);
-        fr.offsetMax = new Vector2(-2f, -2f);
+        fr.offsetMin = new Vector2(4f, 4f);
+        fr.offsetMax = new Vector2(-4f, -4f);
         var fi = fill.GetComponent<Image>();
         fi.color = fillColor;
         fi.type = Image.Type.Filled;
         fi.fillMethod = Image.FillMethod.Horizontal;
         fi.fillOrigin = 0;
+        fi.fillAmount = 1f;
+
+        var sheen = new GameObject("Sheen", typeof(RectTransform), typeof(Image));
+        var sheenRt = (RectTransform)sheen.transform;
+        sheenRt.SetParent(fr, false);
+        sheenRt.anchorMin = new Vector2(0f, 1f);
+        sheenRt.anchorMax = new Vector2(1f, 1f);
+        sheenRt.pivot = new Vector2(0.5f, 1f);
+        sheenRt.anchoredPosition = Vector2.zero;
+        sheenRt.sizeDelta = new Vector2(0f, 3f);
+        var sheenImg = sheen.GetComponent<Image>();
+        sheenImg.color = new Color(1f, 1f, 1f, 0.16f);
+        sheenImg.raycastTarget = false;
 
         slider.fillRect = fr;
-        slider.targetGraphic = bgr.gameObject.GetComponent<Image>();
+        slider.targetGraphic = bgImg;
         slider.direction = Slider.Direction.LeftToRight;
         slider.interactable = false;
 
@@ -506,12 +644,76 @@ public static class BainoviaSceneBuilder
 
     static GameObject CreateGround()
     {
-        var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-        ground.name = "Ground";
-        ground.transform.position = Vector3.zero;
-        ground.transform.localScale = new Vector3(10f, 1f, 10f);
-        var mr = ground.GetComponent<MeshRenderer>();
-        mr.sharedMaterial = MakeMat("GroundMat", new Color(0.80f, 0.84f, 0.92f, 1f));
+        // Use a Unity Terrain instead of a single plane so the snow floor is
+        // a real terrain surface (heightmap + terrain layer) rather than one
+        // primitive quad. The heightmap stays flat; the snow texture tiles.
+        // TerrainData, the TerrainLayer AND the terrain material must be saved
+        // as project assets: a runtime-created TerrainLayer is not serialized
+        // into the scene and the terrain renders with the magenta error shader
+        // in the built player (the terrain shader would also be stripped).
+        const float groundSize = 140f;
+        var ground = new GameObject("Ground");
+        // Unity terrain spans [position, position + size]; offset by half so the
+        // 140 m snowfield is centred on the origin instead of starting at spawn.
+        ground.transform.position = new Vector3(-groundSize * 0.5f, 0f, -groundSize * 0.5f);
+
+        Directory.CreateDirectory("Assets/Generated");
+
+        const string dataPath = "Assets/Generated/SnowTerrainData.asset";
+        var terrainData = AssetDatabase.LoadAssetAtPath<TerrainData>(dataPath);
+        if (terrainData == null)
+        {
+            terrainData = new TerrainData();
+            AssetDatabase.CreateAsset(terrainData, dataPath);
+        }
+        terrainData.heightmapResolution = 33;
+        terrainData.size = new Vector3(groundSize, 4f, groundSize);
+        terrainData.SetHeights(0, 0, new float[33, 33]);
+        EditorUtility.SetDirty(terrainData);
+
+        const string layerPath = "Assets/Generated/SnowTerrainLayer.terrainlayer";
+        var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(layerPath);
+        if (layer == null)
+        {
+            layer = new TerrainLayer();
+            AssetDatabase.CreateAsset(layer, layerPath);
+        }
+        layer.diffuseTexture = snowGroundTexture;
+        layer.tileSize = new Vector2(12f, 12f);
+        // Keep the snow in the cold storm-night palette instead of blown-out
+        // white: remap max multiplies the diffuse texture (terrain layer tint).
+        layer.diffuseRemapMin = new Vector4(0f, 0f, 0f, 0f);
+        layer.diffuseRemapMax = new Vector4(0.26f, 0.33f, 0.48f, 1f);
+        layer.metallic = 0f;
+        layer.smoothness = 0.12f;
+        EditorUtility.SetDirty(layer);
+
+        terrainData.terrainLayers = new[] { layer };
+        EditorUtility.SetDirty(terrainData);
+
+        const string matPath = "Assets/Generated/SnowTerrainMaterial.mat";
+        var terrainMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (terrainMat == null)
+        {
+            var terrainShader = Shader.Find("Nature/Terrain/Standard");
+            if (terrainShader == null) terrainShader = Shader.Find("Nature/Terrain/Diffuse");
+            if (terrainShader == null) terrainShader = Shader.Find("Nature/Terrain/Specular");
+            if (terrainShader != null)
+            {
+                terrainMat = new Material(terrainShader);
+                AssetDatabase.CreateAsset(terrainMat, matPath);
+            }
+            else
+            {
+                Debug.LogWarning("CreateGround: no built-in terrain shader found; terrain uses default material.");
+            }
+        }
+
+        var terrain = ground.AddComponent<Terrain>();
+        terrain.terrainData = terrainData;
+        if (terrainMat != null) terrain.materialTemplate = terrainMat;
+        ground.AddComponent<TerrainCollider>().terrainData = terrainData;
+
         ground.isStatic = true;
         GroundNavStatic(ground);
         return ground;
@@ -536,81 +738,64 @@ public static class BainoviaSceneBuilder
     /// </summary>
     static void BuildGroundDetail()
     {
-        var driftMat = MakeMat("SnowDriftMat", new Color(0.84f, 0.88f, 0.95f, 1f));
-        driftMat.SetFloat("_Metallic", 0f);
-        driftMat.SetFloat("_Glossiness", 0.12f);
-
-        var rng = new System.Random(20240917);
-
-        // Broad drifts across the play floor.
-        for (int i = 0; i < 26; i++)
-        {
-            double ang = rng.NextDouble() * Mathf.PI * 2f;
-            float rad = 8f + (float)rng.NextDouble() * 36f;
-            float sx = 4f + (float)rng.NextDouble() * 9f;
-            float sy = 0.5f + (float)rng.NextDouble() * 1.7f;
-            float sz = 3.5f + (float)rng.NextDouble() * 8f;
-            PlaceDrift("Drift" + i,
-                new Vector3(Mathf.Cos((float)ang) * rad, 0f, Mathf.Sin((float)ang) * rad),
-                new Vector3(sx, sy, sz), (float)rng.NextDouble() * 360f, driftMat);
-        }
-
-        // Small dusting shelves hugging the crag bases.
-        for (int i = 0; i < 22; i++)
-        {
-            double ang = rng.NextDouble() * Mathf.PI * 2f;
-            float rad = 40f + (float)rng.NextDouble() * 22f;
-            float sy = 0.25f + (float)rng.NextDouble() * 0.6f;
-            PlaceDrift("DriftFoot" + i,
-                new Vector3(Mathf.Cos((float)ang) * rad, 0f, Mathf.Sin((float)ang) * rad),
-                new Vector3(2.2f + (float)rng.NextDouble() * 4.5f, sy, 1.6f + (float)rng.NextDouble() * 3f),
-                (float)rng.NextDouble() * 360f, driftMat);
-        }
-
-        // Taller lee drifts flanking the beaten path.
-        PlaceDrift("LeeDriftA", new Vector3(1.6f, 0f, 4.2f), new Vector3(3.4f, 1.5f, 2.6f), 20f, driftMat);
-        PlaceDrift("LeeDriftB", new Vector3(5.6f, 0f, 7.6f), new Vector3(3.8f, 1.8f, 2.4f), -25f, driftMat);
-
+        // The ground texture, camp trail, soft mist and snow particles carry
+        // the floor now. The old flattened-sphere "drifts" read as hard-edged
+        // dark discs from the angled camera, so no sphere patches are spawned.
         BuildSnowPath();
-    }
-
-    static void PlaceDrift(string name, Vector3 pos, Vector3 scale, float yaw, Material mat)
-    {
-        var drift = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        drift.name = name;
-        drift.transform.position = new Vector3(pos.x, scale.y * 0.5f, pos.z);
-        // Widen the slope: stretch the X/Z a touch under the cap for a mound curve.
-        drift.transform.localScale = new Vector3(scale.x * 1.3f, scale.y, scale.z * 1.3f);
-        drift.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-        var mr = drift.GetComponent<MeshRenderer>();
-        mr.sharedMaterial = mat;
-        Object.DestroyImmediate(drift.GetComponent<Collider>());
-        drift.isStatic = true;
     }
 
     static void BuildSnowPath()
     {
-        var pathMat = MakeMat("SnowPathMat", new Color(0.57f, 0.59f, 0.64f, 1f));
+        // Packed-snow trail made from overlapping low ellipsoids instead of the
+        // old hard-edged cube slabs, which read as a grey table under the hero.
+        var pathMat = MakeMat("SnowPathMat", new Color(0.22f, 0.25f, 0.33f, 1f));
+        if (snowDriftTexture != null)
+        {
+            pathMat.mainTexture = snowDriftTexture;
+            pathMat.mainTextureScale = new Vector2(1.5f, 1.5f);
+        }
         pathMat.SetFloat("_Metallic", 0f);
-        pathMat.SetFloat("_Glossiness", 0.28f);
+        pathMat.SetFloat("_Glossiness", 0.24f);
 
-        // Beaten trail from the spawn apron to the campfire.
-        PlacePathTile("PathToCamp", new Vector3(3.5f, 0.06f, 3.3f), Quaternion.Euler(0f, 42.5f, 0f), new Vector3(2.0f, 0.12f, 13f), pathMat);
-        // Trampled spur on toward the Restless Shrine.
-        PlacePathTile("PathToShrine", new Vector3(10.2f, 0.06f, 5.4f), Quaternion.Euler(0f, -9.5f, 0f), new Vector3(1.6f, 0.12f, 7f), pathMat);
+        Vector3 campStart = new Vector3(0.6f, 0f, 0.4f);
+        Vector3 campEnd = new Vector3(6.5f, 0f, 6.2f);
+        for (int i = 0; i < 14; i++)
+        {
+            float t = i / 13f;
+            Vector3 p = Vector3.Lerp(campStart, campEnd, t);
+            p.x += Mathf.Sin(t * Mathf.PI * 2.4f) * 0.55f;
+            p.z += Mathf.Cos(t * Mathf.PI * 1.7f) * 0.35f;
+            PlaceTrailPatch("TrailCamp" + i, p, 36f + Mathf.Sin(t * 7f) * 14f,
+                new Vector3(1.15f + (i % 3) * 0.25f, 0.035f + (i % 2) * 0.012f, 1.7f + (i % 4) * 0.28f), pathMat);
+        }
+
+        Vector3 shrineStart = new Vector3(6.8f, 0f, 5.9f);
+        Vector3 shrineEnd = new Vector3(13.2f, 0f, 4.9f);
+        for (int i = 0; i < 7; i++)
+        {
+            float t = i / 6f;
+            Vector3 p = Vector3.Lerp(shrineStart, shrineEnd, t);
+            p.z += Mathf.Sin(t * Mathf.PI * 2f) * 0.30f;
+            PlaceTrailPatch("TrailShrine" + i, p, -8f + Mathf.Sin(t * 5f) * 10f,
+                new Vector3(1.0f + (i % 2) * 0.25f, 0.032f + (i % 2) * 0.01f, 1.4f + (i % 3) * 0.25f), pathMat);
+        }
     }
 
-    static void PlacePathTile(string name, Vector3 pos, Quaternion rot, Vector3 scale, Material mat)
+    static void PlaceTrailPatch(string name, Vector3 pos, float yaw, Vector3 scale, Material mat)
     {
-        var tile = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        tile.name = name;
-        tile.transform.position = pos;
-        tile.transform.localRotation = rot;
-        tile.transform.localScale = scale;
-        var mr = tile.GetComponent<MeshRenderer>();
+        // Flat packed-snow decal instead of a flattened sphere: reads as a
+        // snow patch on the terrain and avoids a primitive sphere silhouette.
+        var patch = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        patch.name = name;
+        patch.transform.position = new Vector3(pos.x, 0.015f, pos.z);
+        patch.transform.localRotation = Quaternion.Euler(90f, yaw, 0f);
+        patch.transform.localScale = new Vector3(scale.x, scale.z, 1f);
+        var mr = patch.GetComponent<MeshRenderer>();
         mr.sharedMaterial = mat;
-        Object.DestroyImmediate(tile.GetComponent<Collider>());
-        tile.isStatic = true;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = true;
+        Object.DestroyImmediate(patch.GetComponent<Collider>());
+        patch.isStatic = true;
     }
 
     static GameObject CreateLighting()
@@ -621,25 +806,34 @@ public static class BainoviaSceneBuilder
         var moon = moonGO.AddComponent<Light>();
         moon.type = LightType.Directional;
         // Behind-left of the hero camera so the snow plane is front-lit, not
-        // side-lit into a flat fog wash.
-        moonGO.transform.rotation = Quaternion.Euler(65f, -160f, 0f);
-        moon.intensity = 0.72f;
-        moon.color = new Color(0.72f, 0.74f, 0.9f);
+        // side-lit into a flat fog wash. Soft shadows give the drifts/hero an
+        // anchor on the otherwise flat snow sheet.
+        // Low raking moonlight from behind-left: long soft shadows fall toward
+        // the camera, the snow gets dark blue shadow sides and characters get a
+        // modelling rim instead of a flat, pale front wash.
+        moonGO.transform.rotation = Quaternion.Euler(34f, -142f, 0f);
+        moon.intensity = 1.25f;
+        moon.color = new Color(0.58f, 0.70f, 1.0f);
+        moon.shadows = LightShadows.Soft;
+        moon.shadowStrength = 0.86f;
+        moon.shadowBias = 0.04f;
+        moon.shadowNormalBias = 0.35f;
 
         var fillGO = new GameObject("AuroraFill");
         var fill = fillGO.AddComponent<Light>();
         fill.type = LightType.Directional;
-        fillGO.transform.rotation = Quaternion.Euler(30f, 20f, 0f);
-        fill.intensity = 0.08f;
-        fill.color = new Color(0.6f, 0.8f, 0.85f);
+        fill.shadows = LightShadows.None;
+        fillGO.transform.rotation = Quaternion.Euler(24f, 32f, 0f);
+        fill.intensity = 0.28f;
+        fill.color = new Color(0.30f, 0.70f, 0.86f);
 
-        RenderSettings.ambientLight = new Color(0.18f, 0.22f, 0.34f);
+        RenderSettings.ambientLight = new Color(0.038f, 0.055f, 0.105f);
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
 
         RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.Exponential;
-        RenderSettings.fogDensity = 0.0025f;
-        RenderSettings.fogColor = new Color(0.15f, 0.19f, 0.28f);
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogDensity = 0.0125f;
+        RenderSettings.fogColor = new Color(0.014f, 0.026f, 0.056f);
 
         // Kill the default bright skybox so a stale clearFlags/Camera can never
         // flood the frame with pale blue in the built player.
@@ -655,27 +849,16 @@ public static class BainoviaSceneBuilder
     /// </summary>
     static void CreateAtmosphere()
     {
-        // Deterministic night sky: an inverted dome enclosing the whole canyon,
-        // painted near-black storm blue and fogged out to the storm fog colour at
-        // distance. Reliable in batch/built contexts where skybox shaders are not.
-        var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        dome.name = "NightSkyDome";
-        dome.transform.position = new Vector3(0f, 40f, 0f);
-        dome.transform.localScale = new Vector3(-420f, -420f, -420f);
-        var domeMat = MakeMat("NightSkyMat", new Color(0.025f, 0.04f, 0.075f, 1f));
-        domeMat.EnableKeyword("_EMISSION");
-        domeMat.SetColor("_EmissionColor", new Color(0.04f, 0.06f, 0.12f));
-        domeMat.SetFloat("_Glossiness", 0f);
-        domeMat.SetFloat("_Metallic", 0f);
-        dome.GetComponent<MeshRenderer>().sharedMaterial = domeMat;
-        Object.DestroyImmediate(dome.GetComponent<Collider>());
-        dome.isStatic = true;
+        // Night sky: the camera clears to a solid storm-navy colour and fog
+        // matches it. The old inverted sphere dome is gone: its Unlit/Color
+        // built-in shader is not available in the standalone player, so the
+        // whole background rendered with Unity's red "error shader" colour.
+        // Camera clear colour is guaranteed to render in every build.
 
         // Aurora as billboard glow: particles always face the camera, so we
         // get visible teal-green curtains without fighting plane orientation.
         var auroraTex = ProceduralGlowTexture(128, new Color(0.55f, 1f, 0.9f));
-        var auroraMat = new Material(Shader.Find("Legacy Shaders/Particles/Additive"));
-        if (auroraMat == null) auroraMat = new Material(Shader.Find("Sprites/Default"));
+        var auroraMat = new Material(PickSpriteShader());
         auroraMat.mainTexture = auroraTex;
         auroraMat.color = new Color(0.45f, 0.95f, 0.8f, 0.5f);
 
@@ -689,6 +872,8 @@ public static class BainoviaSceneBuilder
         amain.startSize = new ParticleSystem.MinMaxCurve(2.2f, 5.5f);
         amain.startColor = new Color(0.55f, 1f, 0.9f, 0.7f);
         amain.maxParticles = 260;
+        amain.loop = true;
+        amain.prewarm = true;
         amain.simulationSpace = ParticleSystemSimulationSpace.World;
         amain.gravityModifier = 0f;
         var anoise = aps.noise;
@@ -704,7 +889,7 @@ public static class BainoviaSceneBuilder
         avel.y = new ParticleSystem.MinMaxCurve(0.05f);
         avel.z = new ParticleSystem.MinMaxCurve(0.5f);
         var aem = aps.emission;
-        aem.rateOverTime = 14f;
+        aem.rateOverTime = 28f;
         var ashape = aps.shape;
         ashape.shapeType = ParticleSystemShapeType.Box;
         ashape.scale = new Vector3(92f, 5f, 40f);
@@ -719,8 +904,7 @@ public static class BainoviaSceneBuilder
         var sr = core.AddComponent<SpriteRenderer>();
         var coreTex = ProceduralGlowTexture(128, new Color(0.5f, 1f, 0.85f));
         sr.sprite = Sprite.Create(coreTex, new Rect(0, 0, 128, 128), new Vector2(0.5f, 0.5f), 50f);
-        var coreMat = new Material(Shader.Find("Legacy Shaders/Particles/Additive"));
-        if (coreMat == null) coreMat = new Material(Shader.Find("Sprites/Default"));
+        var coreMat = new Material(PickSpriteShader());
         coreMat.color = new Color(1f, 1f, 1f, 0.42f);
         sr.sharedMaterial = coreMat;
         core.transform.localScale = new Vector3(85f, 30f, 1f);
@@ -742,52 +926,195 @@ public static class BainoviaSceneBuilder
         campFire.transform.position = new Vector3(6.5f, 1.4f, 6f);
         var cf = campFire.AddComponent<Light>();
         cf.type = LightType.Point;
-        cf.color = new Color(1f, 0.58f, 0.25f);
-        cf.range = 9f;
-        cf.intensity = 1.4f;
+        cf.color = new Color(1f, 0.50f, 0.18f);
+        cf.range = 14f;
+        cf.intensity = 4.6f;
 
         // Cold blue glow over the spawn keeps the hero readable.
         var spawnLight = new GameObject("SpawnCoolLight");
         spawnLight.transform.position = new Vector3(0f, 3f, 0f);
         var fl = spawnLight.AddComponent<Light>();
         fl.type = LightType.Point;
-        fl.color = new Color(0.45f, 0.6f, 0.9f);
+        fl.color = new Color(0.38f, 0.58f, 1f);
         fl.range = 9f;
-        fl.intensity = 0.7f;
+        fl.intensity = 1.0f;
 
         // Cold electric-blue accent marking the Restless Shrine.
         var shrineLight = new GameObject("ShrineBlueLight");
         shrineLight.transform.position = new Vector3(13.5f, 2.6f, 4.8f);
         var sl = shrineLight.AddComponent<Light>();
         sl.type = LightType.Point;
-        sl.color = new Color(0.35f, 0.7f, 1f);
-        sl.range = 10f;
-        sl.intensity = 1.6f;
+        sl.color = new Color(0.30f, 0.65f, 1f);
+        sl.range = 12f;
+        sl.intensity = 2.1f;
 
         // Drifting snow across the whole canyon floor.
         var snow = new GameObject("Snowfall");
         snow.transform.position = new Vector3(0f, 12f, 0f);
         var ps = snow.AddComponent<ParticleSystem>();
         var main = ps.main;
-        main.startLifetime = 4f;
-        main.startSpeed = 3.2f;
-        main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.2f);
+        main.startLifetime = 6f;
+        main.startSpeed = 0.5f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.14f);
         main.startColor = new Color(0.9f, 0.94f, 1f, 0.85f);
         main.maxParticles = 900;
+        main.loop = true;
+        main.prewarm = true;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = 0.06f;
         var em = ps.emission;
-        em.rateOverTime = 320f;
+        em.rateOverTime = 290f;
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Box;
         shape.scale = new Vector3(70f, 1f, 70f);
         var vel = ps.velocityOverLifetime;
         vel.enabled = true;
-        vel.x = new ParticleSystem.MinMaxCurve(-1.2f, 1.2f);
-        vel.z = new ParticleSystem.MinMaxCurve(-1.2f, 1.2f);
+        // All three axes in the same (TwoConstants) mode; mixing constant Y with
+        // two-curve X/Z triggered "Particle Velocity curves must all be in the
+        // same mode" every frame.
+        vel.x = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
+        vel.y = new ParticleSystem.MinMaxCurve(0f, 0f);
+        vel.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
         var renderer = ps.GetComponent<ParticleSystemRenderer>();
-        var snowMat = new Material(PickShader());
+        var snowMat = new Material(PickSpriteShader());
+        snowMat.mainTexture = ProceduralGlowTexture(32, Color.white);
         snowMat.color = new Color(0.88f, 0.92f, 1f, 0.8f);
         renderer.sharedMaterial = snowMat;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+
+        CreateCampfireVfx();
+        CreateGroundMist();
+    }
+
+    /// <summary>
+    /// Warm focal point at the rest camp: a low flame, rising embers and the
+    /// existing point light. Gives the cold blue scene one warm anchor.
+    /// </summary>
+    static void CreateCampfireVfx()
+    {
+        var flame = new GameObject("CampfireFlames");
+        flame.transform.position = new Vector3(6.5f, 0.25f, 6f);
+        var ps = flame.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.65f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.32f, 0.85f);
+        main.startColor = new Color(1f, 0.55f, 0.16f, 0.92f);
+        main.maxParticles = 160;
+        main.loop = true;
+        main.prewarm = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = -0.02f;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 52f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 13f;
+        shape.radius = 0.32f;
+
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.x = new ParticleSystem.MinMaxCurve(0f);
+        vel.y = new ParticleSystem.MinMaxCurve(1.05f);
+        vel.z = new ParticleSystem.MinMaxCurve(0f);
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[]
+            {
+                new GradientColorKey(new Color(1f, 0.92f, 0.55f), 0f),
+                new GradientColorKey(new Color(1f, 0.55f, 0.14f), 0.45f),
+                new GradientColorKey(new Color(0.65f, 0.16f, 0.05f), 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(0.95f, 0.12f),
+                new GradientAlphaKey(0.55f, 0.65f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        col.color = new ParticleSystem.MinMaxGradient(grad);
+
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.55f, 1f, 1.15f));
+
+        var flameRenderer = ps.GetComponent<ParticleSystemRenderer>();
+        var flameMat = new Material(PickSpriteShader());
+        flameMat.mainTexture = ProceduralGlowTexture(64, new Color(1f, 0.62f, 0.22f));
+        flameMat.color = new Color(1f, 0.62f, 0.22f, 0.95f);
+        flameRenderer.sharedMaterial = flameMat;
+        flameRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+
+        var embers = new GameObject("CampfireEmbers");
+        embers.transform.position = new Vector3(6.5f, 0.45f, 6f);
+        var eps = embers.AddComponent<ParticleSystem>();
+        var emain = eps.main;
+        emain.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 3.2f);
+        emain.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.55f);
+        emain.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.065f);
+        emain.startColor = new Color(1f, 0.58f, 0.18f, 0.95f);
+        emain.maxParticles = 90;
+        emain.loop = true;
+        emain.prewarm = true;
+        emain.simulationSpace = ParticleSystemSimulationSpace.World;
+        emain.gravityModifier = -0.035f;
+        var eem = eps.emission;
+        eem.rateOverTime = 13f;
+        var eshape = eps.shape;
+        eshape.shapeType = ParticleSystemShapeType.Cone;
+        eshape.angle = 20f;
+        eshape.radius = 0.4f;
+        var evel = eps.velocityOverLifetime;
+        evel.enabled = true;
+        evel.x = new ParticleSystem.MinMaxCurve(0.10f);
+        evel.y = new ParticleSystem.MinMaxCurve(0.55f);
+        evel.z = new ParticleSystem.MinMaxCurve(0.10f);
+        var er = eps.GetComponent<ParticleSystemRenderer>();
+        var emberMat = new Material(PickSpriteShader());
+        emberMat.mainTexture = ProceduralGlowTexture(32, new Color(1f, 0.72f, 0.35f));
+        emberMat.color = new Color(1f, 0.7f, 0.3f, 0.9f);
+        er.sharedMaterial = emberMat;
+        er.renderMode = ParticleSystemRenderMode.Billboard;
+    }
+
+    /// <summary>
+    /// Broad, very faint ground mist. Large soft billboards near the floor give
+    /// the night air volume without the cost/risk of a custom fog shader.
+    /// </summary>
+    static void CreateGroundMist()
+    {
+        var mist = new GameObject("GroundMist");
+        mist.transform.position = new Vector3(0f, 1.1f, 10f);
+        var ps = mist.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(18f, 28f);
+        main.startSpeed = 0.05f;
+        main.startSize = new ParticleSystem.MinMaxCurve(9f, 17f);
+        main.startColor = new Color(0.42f, 0.56f, 0.80f, 0.030f);
+        main.maxParticles = 46;
+        main.loop = true;
+        main.prewarm = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = 0f;
+        var emission = ps.emission;
+        emission.rateOverTime = 1.8f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(100f, 1.2f, 80f);
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.x = new ParticleSystem.MinMaxCurve(0.045f);
+        vel.y = new ParticleSystem.MinMaxCurve(0.005f);
+        vel.z = new ParticleSystem.MinMaxCurve(0.02f);
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        var mat = new Material(PickSpriteShader());
+        mat.mainTexture = ProceduralGlowTexture(128, new Color(0.55f, 0.7f, 1f));
+        mat.color = new Color(0.5f, 0.65f, 0.95f, 0.035f);
+        renderer.sharedMaterial = mat;
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
     }
 
@@ -815,6 +1142,229 @@ public static class BainoviaSceneBuilder
         }
         tex.Apply(false, true);
         return tex;
+    }
+
+    // ------------------------------------------------------- generated texture art
+
+    static void EnsureSnowTextures()
+    {
+        snowGroundTexture = EnsurePngTexture(
+            "Assets/Generated/SnowGround.png", 256,
+            (x, y) => SnowPixel(x, y, 256, 9017, 0.24f),
+            false, Vector4.zero, TextureWrapMode.Repeat, true);
+        snowDriftTexture = EnsurePngTexture(
+            "Assets/Generated/SnowDrift.png", 256,
+            (x, y) => SnowPixel(x, y, 256, 4409, 0.38f),
+            false, Vector4.zero, TextureWrapMode.Repeat, true);
+    }
+
+    static void EnsureUISprites()
+    {
+        const int size = 64;
+        EnsurePngTexture(
+            "Assets/Resources/UI/RoundedPanel.png", size,
+            (x, y) => new Color(1f, 1f, 1f, RoundedRectAlpha(x, y, size, 14f, 0f)),
+            true, new Vector4(16f, 16f, 16f, 16f), TextureWrapMode.Clamp, false);
+        EnsurePngTexture(
+            "Assets/Resources/UI/RoundedFrame.png", size,
+            (x, y) =>
+            {
+                float outer = RoundedRectAlpha(x, y, size, 14f, 0f);
+                float inner = RoundedRectAlpha(x, y, size, 11f, 3f);
+                return new Color(1f, 1f, 1f, Mathf.Clamp01(outer - inner));
+            },
+            true, new Vector4(16f, 16f, 16f, 16f), TextureWrapMode.Clamp, false);
+
+        uiPanelSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Resources/UI/RoundedPanel.png");
+        uiFrameSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Resources/UI/RoundedFrame.png");
+    }
+
+    static Texture2D EnsurePngTexture(string path, int size, System.Func<int, int, Color> pixel,
+        bool asSprite, Vector4 border, TextureWrapMode wrap, bool mipmaps)
+    {
+        string dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            Directory.CreateDirectory(dir);
+
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                tex.SetPixel(x, y, pixel(x, y));
+        tex.Apply(false, false);
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
+
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+        var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (imp != null)
+        {
+            imp.textureType = asSprite ? TextureImporterType.Sprite : TextureImporterType.Default;
+            if (asSprite)
+            {
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.spriteBorder = border;
+                imp.spritePixelsPerUnit = 100f;
+                imp.alphaIsTransparency = true;
+            }
+            imp.wrapMode = wrap;
+            imp.filterMode = FilterMode.Bilinear;
+            imp.mipmapEnabled = mipmaps;
+            imp.sRGBTexture = true;
+            imp.maxTextureSize = 512;
+            imp.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    static Color SnowPixel(int x, int y, int size, int seed, float grain)
+    {
+        float u = x / (float)size;
+        float v = y / (float)size;
+        float broad = TileNoise(u, v, 4, seed);
+        float medium = TileNoise(u, v, 14, seed + 1);
+        float fine = TileNoise(u, v, 40, seed + 2);
+        float wind = Mathf.Sin((v * 5f + broad * 1.8f) * Mathf.PI * 2f) * 0.5f + 0.5f;
+        float n = broad * 0.45f + medium * 0.32f + fine * 0.23f;
+        float value = Mathf.Lerp(0.30f, 0.88f, n);
+        value = Mathf.Lerp(value, 0.42f + wind * 0.36f, 0.22f);
+        if (Hash01(x, y, seed + 9) > 0.9965f) value = 0.97f;
+        if (Hash01(x, y, seed + 13) > 0.9975f) value = 0.20f;
+        value = Mathf.Clamp01(value + grain * 0.08f);
+        return Color.Lerp(new Color(0.32f, 0.37f, 0.47f), new Color(0.80f, 0.85f, 0.94f), value);
+    }
+
+    static float TileNoise(float u, float v, int cells, int seed)
+    {
+        float x = u * cells;
+        float y = v * cells;
+        int x0 = Mathf.FloorToInt(x);
+        int y0 = Mathf.FloorToInt(y);
+        float fx = x - x0;
+        float fy = y - y0;
+        fx = fx * fx * (3f - 2f * fx);
+        fy = fy * fy * (3f - 2f * fy);
+        float a = Hash01(x0 % cells, y0 % cells, seed);
+        float b = Hash01((x0 + 1) % cells, y0 % cells, seed);
+        float c = Hash01(x0 % cells, (y0 + 1) % cells, seed);
+        float d = Hash01((x0 + 1) % cells, (y0 + 1) % cells, seed);
+        return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+    }
+
+    static float Hash01(int x, int y, int seed)
+    {
+        unchecked
+        {
+            uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
+            h = (h ^ (h >> 13)) * 1274126177u;
+            h ^= h >> 16;
+            return (h & 0xFFFFFFu) / 16777215f;
+        }
+    }
+
+    static float RoundedRectAlpha(int x, int y, int size, float radius, float inset)
+    {
+        float half = (size - 1) * 0.5f;
+        float px = Mathf.Abs(x - half) - (half - inset);
+        float py = Mathf.Abs(y - half) - (half - inset);
+        float qx = px - (radius - inset);
+        float qy = py - (radius - inset);
+        float outside = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f));
+        float d = outside + Mathf.Min(Mathf.Max(qx, qy), 0f) - (radius - inset);
+        return Mathf.Clamp01(0.5f - d);
+    }
+
+    /// <summary>
+    /// Rounded dark panel with a thin cold-steel frame, shared by the HUD,
+    /// dialogue, prompt, quest card and world-space enemy bars.
+    /// </summary>
+    static void StylePanel(Image img, Color frameColor, bool addFrame = true)
+    {
+        if (img == null) return;
+        if (uiPanelSprite != null)
+        {
+            img.sprite = uiPanelSprite;
+            img.type = Image.Type.Sliced;
+        }
+        if (!addFrame || uiFrameSprite == null) return;
+        var frame = new GameObject("Frame", typeof(RectTransform), typeof(Image));
+        var fr = (RectTransform)frame.transform;
+        fr.SetParent(img.transform, false);
+        fr.anchorMin = Vector2.zero;
+        fr.anchorMax = Vector2.one;
+        fr.offsetMin = Vector2.zero;
+        fr.offsetMax = Vector2.zero;
+        var fi = frame.GetComponent<Image>();
+        fi.sprite = uiFrameSprite;
+        fi.type = Image.Type.Sliced;
+        fi.color = frameColor;
+        fi.raycastTarget = false;
+    }
+
+    static Texture2D ProceduralRuneRingTexture(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, true);
+        tex.name = "HeroRuneRing";
+        float half = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - half) / half;
+                float dy = (y - half) / half;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float ang = Mathf.Atan2(dy, dx);
+
+                float ringA = Mathf.Exp(-Mathf.Pow((r - 0.40f) / 0.018f, 2f));
+                float ringB = Mathf.Exp(-Mathf.Pow((r - 0.485f) / 0.009f, 2f));
+                float glow = Mathf.Exp(-Mathf.Pow((r - 0.43f) / 0.12f, 2f)) * 0.20f;
+
+                // Six small rune ticks around the ring.
+                float tick = 0f;
+                for (int k = 0; k < 6; k++)
+                {
+                    float ta = k * Mathf.PI / 3f + 0.35f;
+                    float da = Mathf.Abs(Mathf.Atan2(Mathf.Sin(ang - ta), Mathf.Cos(ang - ta)));
+                    float perp = r * Mathf.Sin(da);
+                    float along = r * Mathf.Cos(da);
+                    if (along > 0.27f && along < 0.36f)
+                        tick = Mathf.Max(tick, Mathf.Exp(-Mathf.Pow(perp / 0.018f, 2f)));
+                }
+
+                float a = Mathf.Clamp01(ringA * 0.9f + ringB * 0.55f + glow + tick * 0.8f);
+                a *= Mathf.Clamp01((0.52f - r) / 0.04f);
+                Color c = Color.Lerp(new Color(0.20f, 0.55f, 1f), new Color(0.72f, 0.95f, 1f), ringA + tick);
+                tex.SetPixel(x, y, new Color(c.r, c.g, c.b, a));
+            }
+        }
+        tex.Apply(false, true);
+        return tex;
+    }
+
+    static void CreateHeroAura(GameObject player)
+    {
+        var aura = new GameObject("StormAuraRing");
+        aura.transform.SetParent(player.transform, false);
+        aura.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+        aura.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        aura.transform.localScale = new Vector3(5.2f, 5.2f, 1f);
+        var sr = aura.AddComponent<SpriteRenderer>();
+        sr.sprite = Sprite.Create(ProceduralRuneRingTexture(128), new Rect(0, 0, 128, 128), new Vector2(0.5f, 0.5f), 100f);
+        var auraMat = new Material(PickSpriteShader());
+        auraMat.color = new Color(0.55f, 0.85f, 1f, 0.88f);
+        sr.sharedMaterial = auraMat;
+        sr.sortingOrder = 1;
+
+        // Local electric-blue fill so the werebear's dark fur still separates
+        // from the night snow and the hero reads instantly in a crowd.
+        var heroLight = new GameObject("HeroRuneLight");
+        heroLight.transform.SetParent(player.transform, false);
+        heroLight.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+        var hl = heroLight.AddComponent<Light>();
+        hl.type = LightType.Point;
+        hl.color = new Color(0.34f, 0.66f, 1f);
+        hl.range = 6.5f;
+        hl.intensity = 1.7f;
+        hl.shadows = LightShadows.None;
     }
 
     /// <summary>
@@ -860,11 +1410,100 @@ public static class BainoviaSceneBuilder
             model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
         DestroyChildColliders(model);
+        var tint = DecorTint(name);
+        if (tint != Color.white) TintModel(model, tint, 0.06f);
+        // The skyline crags are tens of metres wide; letting them cast
+        // directional shadows dropped a hard half-screen shadow over the
+        // play floor. They stay as silhouettes, while characters, camp props
+        // and closer rocks still cast grounding shadows.
+        if (name.StartsWith("Crag") || name.StartsWith("MidCrag"))
+        {
+            foreach (var r in CollectRenderers(model))
+                if (r != null) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
         // Non-trigger collider from the model bounds so the runtime NavMesh baker
         // still carves around blocking decor (trees, rocks, ruins, camp props).
         if (blocking)
             AddColliderFromBounds(root, ModelLocalBounds(model)).isTrigger = false;
         root.isStatic = true;
+    }
+
+    /// <summary>
+    /// Night-biased tint per prop family. The source packs mix warm daylight
+    /// browns, greens and bright stone; pulling distant rock/tree/wall families
+    /// toward cold blue-grey makes them read as one Bainovian storm-night
+    /// environment instead of a toy-box collage. Camp props stay warm so the
+    /// fire area keeps its focal contrast.
+    /// </summary>
+    static Color DecorTint(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return Color.white;
+        if (name.StartsWith("ShrineCandles"))
+            return new Color(1f, 0.88f, 0.72f, 1f);
+        // Foreground / field rocks: pull the warm beige source stone fully into
+        // dark blue slate so it frames the snow instead of glowing tan.
+        // Source rock material is orange 'dirt' + cyan 'grass' caps; this tint
+        // turns the body neutral dark slate and the caps deep icy teal.
+        if (name.StartsWith("Rock") || name.StartsWith("SmallRock"))
+            return new Color(0.24f, 0.40f, 0.62f, 1f);
+        if (name.StartsWith("Crag") || name.StartsWith("MidCrag") ||
+            name.StartsWith("Pine") || name.StartsWith("Tree") || name.StartsWith("BlockTree"))
+            return new Color(0.42f, 0.50f, 0.68f, 1f);
+        if (name.StartsWith("GothicArch") || name.StartsWith("Obelisk") ||
+            name.StartsWith("Shrine") || name.StartsWith("RuinedColumn") ||
+            name.StartsWith("BrokenColumn") || name.StartsWith("Pillar"))
+            return new Color(0.66f, 0.73f, 0.88f, 1f);
+        if (name.StartsWith("Village"))
+            return new Color(0.62f, 0.68f, 0.84f, 1f);
+        if (name.StartsWith("Grass") || name.StartsWith("Flower"))
+            return new Color(0.36f, 0.46f, 0.60f, 1f);
+        // Camp props keep warm colour against the cold night, but toned down so
+        // the bright cream tent and pink barrels stop pulling focus from the hero.
+        if (name.StartsWith("Barrel"))
+            return new Color(0.62f, 0.50f, 0.42f, 1f);
+        if (name.StartsWith("Campfire") || name.StartsWith("Tent") || name.StartsWith("LogStack") ||
+            name.StartsWith("Torch") || name.StartsWith("Well"))
+            return new Color(0.78f, 0.70f, 0.60f, 1f);
+        return Color.white;
+    }
+
+    static void TintModel(GameObject model, Color tint, float smoothness)
+    {
+        var clones = new Dictionary<Material, Material>();
+        foreach (var r in CollectRenderers(model))
+        {
+            if (r == null || r.sharedMaterial == null) continue;
+            Material src = r.sharedMaterial;
+            if (!clones.TryGetValue(src, out var clone))
+            {
+                clone = new Material(src);
+                if (clone.HasProperty("_Color"))
+                {
+                    var c = clone.color;
+                    clone.color = new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
+                }
+                if (clone.HasProperty("_BaseColor"))
+                {
+                    var c = clone.GetColor("_BaseColor");
+                    clone.SetColor("_BaseColor", new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                }
+                // glTFast's Built-In PBR shader (glTF/PbrMetallicRoughness) names
+                // its albedo and material factors without underscores. Without
+                // this branch every imported GLB material stayed untinted.
+                if (clone.HasProperty("baseColorFactor"))
+                {
+                    var c = clone.GetColor("baseColorFactor");
+                    clone.SetColor("baseColorFactor", new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                }
+                if (clone.HasProperty("_Glossiness")) clone.SetFloat("_Glossiness", smoothness);
+                if (clone.HasProperty("_Smoothness")) clone.SetFloat("_Smoothness", smoothness);
+                if (clone.HasProperty("_Metallic")) clone.SetFloat("_Metallic", 0f);
+                if (clone.HasProperty("roughnessFactor")) clone.SetFloat("roughnessFactor", Mathf.Clamp01(1f - smoothness));
+                if (clone.HasProperty("metallicFactor")) clone.SetFloat("metallicFactor", 0f);
+                clones[src] = clone;
+            }
+            r.sharedMaterial = clone;
+        }
     }
 
     static void CreateDecor()
@@ -926,6 +1565,18 @@ public static class BainoviaSceneBuilder
         SpawnDecor("local/medieval_houses.gltf", "Village1", new Vector3(22f, 0f, -40f), 7f, false, 15f, true);
         SpawnDecor("local/medieval_houses.gltf", "Village2", new Vector3(-36f, 0f, -30f), 7f, false, -30f, true);
 
+        // Cosmetic foreground scatter south of the spawn apron so the bottom of
+        // the angled camera frame has some near-field detail instead of bare snow.
+        SpawnDecor("decor/rock_small_b.glb", "RockForeA", new Vector3(-5.8f, 0f, -4.4f), 0.62f, false, 35f, true);
+        SpawnDecor("decor/rock_small_b.glb", "RockForeB", new Vector3(5.4f, 0f, -4.7f), 0.55f, false, 140f, true);
+        Vector3[] foreTufts =
+        {
+            new Vector3(-4.3f, 0f, -3.0f), new Vector3(4.0f, 0f, -3.4f), new Vector3(-2.7f, 0f, -5.3f),
+            new Vector3(2.4f, 0f, -5.5f), new Vector3(5.3f, 0f, -1.7f), new Vector3(-5.4f, 0f, -1.4f)
+        };
+        for (int i = 0; i < foreTufts.Length; i++)
+            SpawnDecor("decor/grass.glb", "ForeGrass" + i, foreTufts[i], 0.36f, false, i * 61f, false);
+
         // Grass tufts and flowers (cosmetic, non-blocking).
         Vector3[] tufts =
         {
@@ -949,7 +1600,9 @@ public static class BainoviaSceneBuilder
         var player = new GameObject("Player");
         player.tag = "Player";
         player.layer = LayerMask.NameToLayer("Player");
-        player.transform.position = new Vector3(0f, 1f, 0f);
+        // Feet on the canyon floor: CharacterController spans local y 0..2 and
+        // the NavMeshAgent sits on the y=0 NavMesh.
+        player.transform.position = new Vector3(0f, 0f, 0f);
 
         var cc = player.AddComponent<CharacterController>();
         cc.height = 2f;
@@ -1006,6 +1659,7 @@ public static class BainoviaSceneBuilder
         DestroyChildColliders(bear);
         WireWerebearAnim(bear);
         werebear.SetActive(false);
+        CreateHeroAura(player);
 
         var ap = new GameObject("AttackPoint");
         ap.transform.SetParent(player.transform, false);
@@ -1047,6 +1701,8 @@ public static class BainoviaSceneBuilder
         var skill = player.AddComponent<SkillTreeSystem>();
         skill.player = ctrl;
         skill.runeSystem = rune;
+        skill.allSkills = BuildStarterSkills();
+        skill.totalSkillPoints = 3;
 
         var inv = player.AddComponent<InventorySystem>();
         inv.player = ctrl;
@@ -1059,18 +1715,41 @@ public static class BainoviaSceneBuilder
 
         var camObj = new GameObject("MainCamera");
         camObj.tag = "MainCamera";
-        // Matches CameraController's defaultPitch=16 / distance=13: cinematic
-        // eye level where hero, snow and the aurora sky share the frame.
-        camObj.transform.position = new Vector3(0f, 6.6f, -12.5f);
-        camObj.transform.rotation = Quaternion.Euler(16f, 0f, 0f);
+        // Matches CameraController's defaultDistance=15.5 / defaultPitch=46 /
+        // positionOffset=(0,1.2,0): angled follow camera looking down at the
+        // hero and nearby combat from (0, 12.35, -10.77) with yaw 0. The closer
+        // framing makes characters read clearly instead of small on empty snow.
+        camObj.transform.position = new Vector3(0f, 12.35f, -10.77f);
+        camObj.transform.rotation = Quaternion.Euler(46f, 0f, 0f);
         var cam = camObj.AddComponent<Camera>();
-        cam.fieldOfView = 60f;
+        cam.fieldOfView = 45f;
         cam.nearClipPlane = 0.1f;
-        // Storm night: clear to near-black subtle storm blue (no bright default
-        // skybox). The fogged NightSkyDome and aurora ribbons layer on top of it.
+        cam.farClipPlane = 600f;
+        cam.allowHDR = true;
+        cam.allowMSAA = true;
+        // Storm night: clear to solid dark storm-navy. No skybox/dome shader is
+        // needed, so the background can never fall back to an error material.
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.045f, 0.07f, 0.11f);
+        cam.backgroundColor = new Color(0.018f, 0.030f, 0.060f);
         camObj.AddComponent<AudioListener>();
+
+        var gradeShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/BainoviaGrade.shader");
+        if (gradeShader != null)
+        {
+            var fx = camObj.AddComponent<BainoviaPostFX>();
+            fx.gradeShader = gradeShader;
+            fx.vignette = 0.68f;
+            fx.contrast = 1.22f;
+            fx.saturation = 0.92f;
+            fx.tint = new Color(0.93f, 0.98f, 1.07f, 1f);
+            fx.lift = new Color(0.002f, 0.005f, 0.012f, 1f);
+            fx.shadowTint = new Color(0.10f, 0.22f, 0.48f, 0.35f);
+            fx.grain = 0.014f;
+        }
+        else
+        {
+            Debug.LogWarning("BainoviaGrade shader missing - post FX skipped.");
+        }
         var camCtrl = camObj.AddComponent<CameraController>();
         var camBody = new SerializedObject(camCtrl);
         camBody.FindProperty("playerBody").objectReferenceValue = player.transform;
@@ -1096,6 +1775,73 @@ public static class BainoviaSceneBuilder
         WireStarterSpirit(sp);
 
         return player;
+    }
+
+    /// <summary>
+    /// Skill definitions for the Tab > Skills screen (Combat, Exploration, Social).
+    /// IDs match the effects handled in SkillTreeSystem.ApplySkillEffect.
+    /// </summary>
+    static List<SkillTreeSystem.Skill> BuildStarterSkills()
+    {
+        return new List<SkillTreeSystem.Skill>
+        {
+            new SkillTreeSystem.Skill
+            {
+                skillId = "claw_mastery", skillName = "Claw Mastery",
+                description = "Each level raises claw attack damage by 10%.",
+                branch = SkillTreeSystem.SkillBranch.Combat, maxLevel = 5, currentLevel = 0,
+                skillPointsToUnlock = 1, skillPointsPerLevel = new[] { 1, 1, 2, 2 },
+                prerequisiteSkills = new List<string>()
+            },
+            new SkillTreeSystem.Skill
+            {
+                skillId = "rune_proficiency", skillName = "Rune Proficiency",
+                description = "Each level improves the rune cooldown and power.",
+                branch = SkillTreeSystem.SkillBranch.Combat, maxLevel = 3, currentLevel = 0,
+                skillPointsToUnlock = 2, skillPointsPerLevel = new[] { 2, 2 },
+                prerequisiteSkills = new List<string>()
+            },
+            new SkillTreeSystem.Skill
+            {
+                skillId = "berserk_control", skillName = "Berserk Control",
+                description = "Deepens control over the berserk state. Requires Claw Mastery.",
+                branch = SkillTreeSystem.SkillBranch.Combat, maxLevel = 3, currentLevel = 0,
+                skillPointsToUnlock = 2, skillPointsPerLevel = new[] { 2, 3 },
+                prerequisiteSkills = new List<string> { "claw_mastery" }
+            },
+            new SkillTreeSystem.Skill
+            {
+                skillId = "movement_speed", skillName = "Swift Paws",
+                description = "Each level raises walk and run speed by 5%.",
+                branch = SkillTreeSystem.SkillBranch.Exploration, maxLevel = 5, currentLevel = 0,
+                skillPointsToUnlock = 1, skillPointsPerLevel = new[] { 1, 1, 2, 2 },
+                prerequisiteSkills = new List<string>()
+            },
+            new SkillTreeSystem.Skill
+            {
+                skillId = "spirit_sense", skillName = "Spirit Sense",
+                description = "Sharpens the sense for nearby spirits. Requires Swift Paws.",
+                branch = SkillTreeSystem.SkillBranch.Exploration, maxLevel = 3, currentLevel = 0,
+                skillPointsToUnlock = 2, skillPointsPerLevel = new[] { 2, 2 },
+                prerequisiteSkills = new List<string> { "movement_speed" }
+            },
+            new SkillTreeSystem.Skill
+            {
+                skillId = "dialogue_persuasion", skillName = "Silver Tongue",
+                description = "Opens extra dialogue options in tense talks.",
+                branch = SkillTreeSystem.SkillBranch.Social, maxLevel = 3, currentLevel = 0,
+                skillPointsToUnlock = 1, skillPointsPerLevel = new[] { 1, 2 },
+                prerequisiteSkills = new List<string>()
+            },
+            new SkillTreeSystem.Skill
+            {
+                skillId = "trading_bonus", skillName = "Trade Sense",
+                description = "Improves prices with friendly factions. Requires Silver Tongue.",
+                branch = SkillTreeSystem.SkillBranch.Social, maxLevel = 3, currentLevel = 0,
+                skillPointsToUnlock = 2, skillPointsPerLevel = new[] { 2, 2 },
+                prerequisiteSkills = new List<string> { "dialogue_persuasion" }
+            }
+        };
     }
 
     /// <summary>
@@ -1152,8 +1898,8 @@ public static class BainoviaSceneBuilder
     // ---------------------------------------------------------------- werebear animation
 
     /// <summary>
-    /// Configures the URSIAN model + idle FBX + RPG clip FBX as Humanoid so Unity
-    /// retargets the animation pack clips onto the CC/AccuRig skeleton at runtime.
+    /// Keeps the original CC model as the Humanoid avatar source. The retopo
+    /// mesh can remain Generic while its animator uses this verified avatar.
     /// </summary>
     static void ConfigureWerebearImports()
     {
@@ -1169,7 +1915,12 @@ public static class BainoviaSceneBuilder
                 imp.animationType = ModelImporterAnimationType.Human;
                 dirty = true;
             }
-            if (!imp.optimizeGameObjects)
+            if (imp.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+            {
+                imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                dirty = true;
+            }
+            if (imp.optimizeGameObjects)
             {
                 imp.optimizeGameObjects = false;
                 dirty = true;
@@ -1178,7 +1929,7 @@ public static class BainoviaSceneBuilder
             if (dirty)
             {
                 imp.SaveAndReimport();
-                Debug.Log($"Werebear import configured (Human) -> {file}");
+                Debug.Log($"Werebear avatar source configured (Humanoid) -> {file}");
             }
         }
 
@@ -1198,7 +1949,7 @@ public static class BainoviaSceneBuilder
                     imp.animationType = ModelImporterAnimationType.Human;
                     dirty = true;
                 }
-                if (!imp.optimizeGameObjects)
+                if (imp.optimizeGameObjects)
                 {
                     imp.optimizeGameObjects = false;
                     dirty = true;
@@ -1218,6 +1969,528 @@ public static class BainoviaSceneBuilder
                 }
             }
         }
+
+        // Clean in-place run cycle derived from the RPG HumanoidRun take.
+        // The raw take opens with a ~1.3 s stand/wind-up; this asset is one
+        // seamless, root-free stride loop meant to be played on loop. Import it
+        // as Humanoid so it retargets onto the URSIAN avatar.
+        string runCyclePath = "Assets/Animations/Player/WerebearRunCycle.FBX";
+        var runImp = AssetImporter.GetAtPath(runCyclePath) as ModelImporter;
+        if (runImp != null)
+        {
+            bool dirty = false;
+            if (runImp.animationType != ModelImporterAnimationType.Human)
+            {
+                runImp.animationType = ModelImporterAnimationType.Human;
+                dirty = true;
+            }
+            if (runImp.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+            {
+                runImp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                dirty = true;
+            }
+            if (runImp.optimizeGameObjects)
+            {
+                runImp.optimizeGameObjects = false;
+                dirty = true;
+            }
+            if (SetImportedLoop(runImp, "", true, true)) dirty = true;
+            if (dirty)
+            {
+                runImp.SaveAndReimport();
+                Debug.Log($"Run cycle import configured (Human, loop) -> {runCyclePath}");
+            }
+        }
+    }
+
+    static void ConfigureSpiksImports()
+    {
+        // The lion FBX contains bespoke takes (Idle/Walk/Run/Swipe/Roar/Pounce),
+        // but its importer had an empty clip list. Import those takes as Generic
+        // clips so their original bone curves stay paired with the Spiks rig.
+        var spiksModelPath = ModelPath("enemies/spiks_lion.fbx");
+        var spiksModelImporter = AssetImporter.GetAtPath(spiksModelPath) as ModelImporter;
+        if (spiksModelImporter != null)
+        {
+            bool dirty = false;
+            if (spiksModelImporter.animationType != ModelImporterAnimationType.Generic)
+            {
+                spiksModelImporter.animationType = ModelImporterAnimationType.Generic;
+                dirty = true;
+            }
+            if (spiksModelImporter.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+            {
+                spiksModelImporter.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                dirty = true;
+            }
+            var takes = spiksModelImporter.defaultClipAnimations;
+            if (takes != null && takes.Length > 1)
+            {
+                foreach (var take in takes)
+                {
+                    string takeName = string.IsNullOrEmpty(take.takeName) ? take.name : take.takeName;
+                    take.name = takeName.Replace(".tak", "").Trim();
+                    string lower = take.name.ToLowerInvariant();
+                    take.loopTime = lower.Contains("idle") || lower.Contains("walk") || lower.Contains("run") || lower.Contains("enrage");
+                }
+                if (spiksModelImporter.clipAnimations.Length != takes.Length)
+                {
+                    spiksModelImporter.clipAnimations = takes;
+                    dirty = true;
+                }
+            }
+            else if (takes != null && takes.Length == 1 && spiksModelImporter.clipAnimations.Length == 0)
+            {
+                // Some Unity versions expose all FBX takes through the single
+                // default clip. Keep that clip rather than importing no motion.
+                spiksModelImporter.clipAnimations = takes;
+                dirty = true;
+            }
+            if (dirty)
+            {
+                spiksModelImporter.SaveAndReimport();
+                Debug.Log($"Spiks rig/takes configured (Generic, {spiksModelImporter.clipAnimations.Length} clips).");
+            }
+        }
+
+        // Spiks textures ship as separate 2K PNGs. Make sure the normal map is
+        // imported as a normal map (linear, no sRGB) and the data maps are
+        // linear so the Standard shader reads them correctly.
+        string[] srgbMaps = { "enemies/spiks_lion_albedo.png", "enemies/spiks_lion_emission.png" };
+        foreach (var f in srgbMaps)
+        {
+            var path = ModelPath(f);
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp == null) continue;
+            bool dirty = false;
+            if (imp.textureType != TextureImporterType.Default) { imp.textureType = TextureImporterType.Default; dirty = true; }
+            if (!imp.sRGBTexture) { imp.sRGBTexture = true; dirty = true; }
+            if (dirty) { imp.SaveAndReimport(); Debug.Log("Spiks texture configured (sRGB) -> " + f); }
+        }
+        string[] linearMaps = { "enemies/spiks_lion_normal.png", "enemies/spiks_lion_metalsmooth.png", "enemies/spiks_lion_orm.png" };
+        foreach (var f in linearMaps)
+        {
+            var path = ModelPath(f);
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp == null) continue;
+            bool dirty = false;
+            if (f.EndsWith("normal.png"))
+            {
+                if (imp.textureType != TextureImporterType.NormalMap) { imp.textureType = TextureImporterType.NormalMap; dirty = true; }
+            }
+            else
+            {
+                if (imp.textureType != TextureImporterType.Default) { imp.textureType = TextureImporterType.Default; dirty = true; }
+            }
+            if (imp.sRGBTexture) { imp.sRGBTexture = false; dirty = true; }
+            if (dirty) { imp.SaveAndReimport(); Debug.Log("Spiks texture configured (linear) -> " + f); }
+        }
+    }
+
+    static void ConfigureThunderWolfImports()
+    {
+        var p = ModelPath("enemies/thunder_wolf.fbx");
+        var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+        if (imp == null) return;
+        bool dirty = false;
+        if (imp.animationType != ModelImporterAnimationType.Generic)
+        {
+            imp.animationType = ModelImporterAnimationType.Generic;
+            dirty = true;
+        }
+        if (imp.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+        {
+            imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            dirty = true;
+        }
+        // Import the 1K albedo as sRGB
+        var albedoPath = ModelPath("enemies/thunder_wolf_albedo.png");
+        var imp2 = AssetImporter.GetAtPath(albedoPath) as TextureImporter;
+        if (imp2 != null && !imp2.sRGBTexture) { imp2.sRGBTexture = true; imp2.SaveAndReimport(); }
+        // Normal map linear
+        var normalPath = ModelPath("enemies/thunder_wolf_normal.png");
+        var impN = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+        if (impN != null)
+        {
+            if (impN.textureType != TextureImporterType.NormalMap) { impN.textureType = TextureImporterType.NormalMap; dirty = true; }
+            if (impN.sRGBTexture) { impN.sRGBTexture = false; dirty = true; }
+            impN.SaveAndReimport();
+        }
+        // Roughness linear
+        var roughPath = ModelPath("enemies/thunder_wolf_roughness.png");
+        var impR = AssetImporter.GetAtPath(roughPath) as TextureImporter;
+        if (impR != null)
+        {
+            if (impR.sRGBTexture) { impR.sRGBTexture = false; dirty = true; }
+            impR.SaveAndReimport();
+        }
+        if (dirty) { imp.SaveAndReimport(); Debug.Log("Thunder Wolf imports configured (Generic)."); }
+    }
+
+    static void ConfigureAncientSpiritImports()
+    {
+        var p = ModelPath("enemies/ancient_spirit.fbx");
+        var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+        if (imp == null) return;
+        bool dirty = false;
+        if (imp.animationType != ModelImporterAnimationType.Generic)
+        {
+            imp.animationType = ModelImporterAnimationType.Generic;
+            dirty = true;
+        }
+        if (imp.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+        {
+            imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            dirty = true;
+        }
+        // Albedo sRGB
+        var albedoPath = ModelPath("enemies/ancient_spirit_albedo.png");
+        var impA = AssetImporter.GetAtPath(albedoPath) as TextureImporter;
+        if (impA != null && !impA.sRGBTexture) { impA.sRGBTexture = true; impA.SaveAndReimport(); }
+        // Normal map linear
+        var normalPath = ModelPath("enemies/ancient_spirit_normal.png");
+        var impN = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+        if (impN != null)
+        {
+            if (impN.textureType != TextureImporterType.NormalMap) { impN.textureType = TextureImporterType.NormalMap; dirty = true; }
+            if (impN.sRGBTexture) { impN.sRGBTexture = false; dirty = true; }
+            impN.SaveAndReimport();
+        }
+        if (dirty) { imp.SaveAndReimport(); Debug.Log("Ancient Spirit imports configured (Generic)."); }
+    }
+
+    static void ConfigureFrostBruteImports()
+    {
+        var p = ModelPath("enemies/frost_brute.fbx");
+        var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+        if (imp == null) return;
+        bool dirty = false;
+        if (imp.animationType != ModelImporterAnimationType.Generic) { imp.animationType = ModelImporterAnimationType.Generic; dirty = true; }
+        if (imp.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel) { imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; dirty = true; }
+        if (dirty) { imp.SaveAndReimport(); Debug.Log("Frost Brute imports configured (Generic)."); }
+    }
+
+    static void ConfigureRuneStalkerImports()
+    {
+        var p = ModelPath("enemies/rune_stalker.fbx");
+        var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+        if (imp == null) return;
+        bool dirty = false;
+        if (imp.animationType != ModelImporterAnimationType.Generic)
+        {
+            imp.animationType = ModelImporterAnimationType.Generic;
+            dirty = true;
+        }
+        if (imp.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+        {
+            imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            dirty = true;
+        }
+        var albedoPath = ModelPath("enemies/rune_stalker_albedo.png");
+        var impA = AssetImporter.GetAtPath(albedoPath) as TextureImporter;
+        if (impA != null && !impA.sRGBTexture) { impA.sRGBTexture = true; impA.SaveAndReimport(); }
+        var normalPath = ModelPath("enemies/rune_stalker_normal.png");
+        var impN = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+        if (impN != null)
+        {
+            if (impN.textureType != TextureImporterType.NormalMap) { impN.textureType = TextureImporterType.NormalMap; dirty = true; }
+            if (impN.sRGBTexture) { impN.sRGBTexture = false; dirty = true; }
+            impN.SaveAndReimport();
+        }
+        var roughPath = ModelPath("enemies/rune_stalker_roughness.png");
+        var impR = AssetImporter.GetAtPath(roughPath) as TextureImporter;
+        if (impR != null)
+        {
+            if (impR.sRGBTexture) { impR.sRGBTexture = false; dirty = true; }
+            impR.SaveAndReimport();
+        }
+        if (dirty) { imp.SaveAndReimport(); Debug.Log("Rune Stalker imports configured (Generic)."); }
+    }
+
+    static void ConfigureAlphaWolfImports()
+    {
+        var p = ModelPath("enemies/alpha_wolf.fbx");
+        var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+        if (imp == null) return;
+        bool dirty = false;
+        if (imp.animationType != ModelImporterAnimationType.Generic) { imp.animationType = ModelImporterAnimationType.Generic; dirty = true; }
+        if (imp.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel) { imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; dirty = true; }
+        var albedoPath = ModelPath("enemies/alpha_wolf_albedo.png");
+        var impA = AssetImporter.GetAtPath(albedoPath) as TextureImporter;
+        if (impA != null && !impA.sRGBTexture) { impA.sRGBTexture = true; impA.SaveAndReimport(); }
+        var normalPath = ModelPath("enemies/alpha_wolf_normal.png");
+        var impN = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+        if (impN != null)
+        {
+            if (impN.textureType != TextureImporterType.NormalMap) { impN.textureType = TextureImporterType.NormalMap; dirty = true; }
+            if (impN.sRGBTexture) { impN.sRGBTexture = false; dirty = true; }
+            impN.SaveAndReimport();
+        }
+        var roughPath = ModelPath("enemies/alpha_wolf_roughness.png");
+        var impR = AssetImporter.GetAtPath(roughPath) as TextureImporter;
+        if (impR != null)
+        {
+            if (impR.sRGBTexture) { impR.sRGBTexture = false; dirty = true; }
+            impR.SaveAndReimport();
+        }
+        if (dirty) { imp.SaveAndReimport(); Debug.Log("Alpha Wolf imports configured (Generic)."); }
+    }
+
+    static void WireAncientSpiritMaterials(GameObject model, Color tint)
+    {
+        var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/ancient_spirit_albedo.png"));
+        var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/ancient_spirit_normal.png"));
+        var rough = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/ancient_spirit_roughness.png"));
+
+        var clones = new Dictionary<Material, Material>();
+        foreach (var r in CollectRenderers(model))
+        {
+            if (r == null || r.sharedMaterial == null) continue;
+            Material src = r.sharedMaterial;
+            if (!clones.TryGetValue(src, out var clone))
+            {
+                clone = new Material(src);
+                if (albedo != null)
+                {
+                    if (clone.HasProperty("_MainTex")) clone.mainTexture = albedo;
+                    if (clone.HasProperty("_BaseMap")) clone.SetTexture("_BaseMap", albedo);
+                }
+                if (normal != null)
+                {
+                    if (clone.HasProperty("_BumpMap")) clone.SetTexture("_BumpMap", normal);
+                    clone.EnableKeyword("_NORMALMAP");
+                    if (clone.HasProperty("_BumpScale")) clone.SetFloat("_BumpScale", 1f);
+                }
+                if (rough != null && clone.HasProperty("_MetallicGlossMap"))
+                {
+                    clone.SetTexture("_MetallicGlossMap", rough);
+                }
+                if (clone.HasProperty("_Color"))
+                {
+                    var c = clone.color;
+                    clone.color = new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
+                }
+                if (clone.HasProperty("_BaseColor"))
+                {
+                    var c = clone.GetColor("_BaseColor");
+                    clone.SetColor("_BaseColor", new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                }
+                clones[src] = clone;
+            }
+            r.sharedMaterial = clone;
+        }
+        Debug.Log($"Ancient Spirit materials wired: albedo={albedo != null} normal={normal != null} rough={rough != null}");
+    }
+
+    static void WireThunderWolfMaterials(GameObject model, Color tint)
+    {
+        var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/thunder_wolf_albedo.png"));
+        var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/thunder_wolf_normal.png"));
+        var rough = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/thunder_wolf_roughness.png"));
+
+        var clones = new Dictionary<Material, Material>();
+        foreach (var r in CollectRenderers(model))
+        {
+            if (r == null || r.sharedMaterial == null) continue;
+            Material src = r.sharedMaterial;
+            if (!clones.TryGetValue(src, out var clone))
+            {
+                clone = new Material(src);
+                if (albedo != null)
+                {
+                    if (clone.HasProperty("_MainTex")) clone.mainTexture = albedo;
+                    if (clone.HasProperty("_BaseMap")) clone.SetTexture("_BaseMap", albedo);
+                }
+                if (normal != null)
+                {
+                    if (clone.HasProperty("_BumpMap")) clone.SetTexture("_BumpMap", normal);
+                    clone.EnableKeyword("_NORMALMAP");
+                    if (clone.HasProperty("_BumpScale")) clone.SetFloat("_BumpScale", 1f);
+                }
+                if (rough != null && clone.HasProperty("_MetallicGlossMap"))
+                {
+                    clone.SetTexture("_MetallicGlossMap", rough);
+                }
+                if (clone.HasProperty("_Color"))
+                {
+                    var c = clone.color;
+                    clone.color = new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
+                }
+                if (clone.HasProperty("_BaseColor"))
+                {
+                    var c = clone.GetColor("_BaseColor");
+                    clone.SetColor("_BaseColor", new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                }
+                clones[src] = clone;
+            }
+            r.sharedMaterial = clone;
+        }
+        Debug.Log($"Thunder Wolf materials wired: albedo={albedo != null} normal={normal != null} rough={rough != null}");
+    }
+
+    static void WireRuneStalkerMaterials(GameObject model, Color tint)
+    {
+        var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/rune_stalker_albedo.png"));
+        var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/rune_stalker_normal.png"));
+        var rough = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/rune_stalker_roughness.png"));
+
+        var clones = new Dictionary<Material, Material>();
+        foreach (var r in CollectRenderers(model))
+        {
+            if (r == null || r.sharedMaterial == null) continue;
+            Material src = r.sharedMaterial;
+            if (!clones.TryGetValue(src, out var clone))
+            {
+                clone = new Material(src);
+                if (albedo != null)
+                {
+                    if (clone.HasProperty("_MainTex")) clone.mainTexture = albedo;
+                    if (clone.HasProperty("_BaseMap")) clone.SetTexture("_BaseMap", albedo);
+                }
+                if (normal != null)
+                {
+                    if (clone.HasProperty("_BumpMap")) clone.SetTexture("_BumpMap", normal);
+                    clone.EnableKeyword("_NORMALMAP");
+                    if (clone.HasProperty("_BumpScale")) clone.SetFloat("_BumpScale", 1f);
+                }
+                if (rough != null && clone.HasProperty("_MetallicGlossMap"))
+                {
+                    clone.SetTexture("_MetallicGlossMap", rough);
+                }
+                if (clone.HasProperty("_Color"))
+                {
+                    var c = clone.color;
+                    clone.color = new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
+                }
+                if (clone.HasProperty("_BaseColor"))
+                {
+                    var c = clone.GetColor("_BaseColor");
+                    clone.SetColor("_BaseColor", new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                }
+                clones[src] = clone;
+            }
+            r.sharedMaterial = clone;
+        }
+        Debug.Log($"Rune Stalker materials wired: albedo={albedo != null} normal={normal != null} rough={rough != null}");
+    }
+
+    static void WireAlphaWolfMaterials(GameObject model, Color tint)
+    {
+        var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/alpha_wolf_albedo.png"));
+        var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/alpha_wolf_normal.png"));
+        var rough = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/alpha_wolf_roughness.png"));
+
+        var clones = new Dictionary<Material, Material>();
+        foreach (var r in CollectRenderers(model))
+        {
+            if (r == null || r.sharedMaterial == null) continue;
+            Material src = r.sharedMaterial;
+            if (!clones.TryGetValue(src, out var clone))
+            {
+                clone = new Material(src);
+                if (albedo != null)
+                {
+                    if (clone.HasProperty("_MainTex")) clone.mainTexture = albedo;
+                    if (clone.HasProperty("_BaseMap")) clone.SetTexture("_BaseMap", albedo);
+                }
+                if (normal != null)
+                {
+                    if (clone.HasProperty("_BumpMap")) clone.SetTexture("_BumpMap", normal);
+                    clone.EnableKeyword("_NORMALMAP");
+                    if (clone.HasProperty("_BumpScale")) clone.SetFloat("_BumpScale", 1f);
+                }
+                if (rough != null && clone.HasProperty("_MetallicGlossMap"))
+                {
+                    clone.SetTexture("_MetallicGlossMap", rough);
+                }
+                if (clone.HasProperty("_Color"))
+                {
+                    var c = clone.color;
+                    clone.color = new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
+                }
+                if (clone.HasProperty("_BaseColor"))
+                {
+                    var c = clone.GetColor("_BaseColor");
+                    clone.SetColor("_BaseColor", new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                }
+                clones[src] = clone;
+            }
+            r.sharedMaterial = clone;
+        }
+        Debug.Log($"Alpha Wolf materials wired: albedo={albedo != null} normal={normal != null} rough={rough != null}");
+    }
+
+    static void WireSpiksMaterials(GameObject model, Color tint)
+    {
+        var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/spiks_lion_albedo.png"));
+        var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/spiks_lion_normal.png"));
+        var metalsmooth = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/spiks_lion_metalsmooth.png"));
+        var emission = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/spiks_lion_emission.png"));
+        var orm = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelPath("enemies/spiks_lion_orm.png"));
+
+        var clones = new Dictionary<Material, Material>();
+        foreach (var r in CollectRenderers(model))
+        {
+            if (r == null || r.sharedMaterial == null) continue;
+            Material src = r.sharedMaterial;
+            if (!clones.TryGetValue(src, out var clone))
+            {
+                clone = new Material(src);
+
+                // Albedo
+                if (albedo != null)
+                {
+                    if (clone.HasProperty("_MainTex")) clone.mainTexture = albedo;
+                    if (clone.HasProperty("_BaseMap")) clone.SetTexture("_BaseMap", albedo);
+                }
+                // Normal
+                if (normal != null)
+                {
+                    if (clone.HasProperty("_BumpMap")) clone.SetTexture("_BumpMap", normal);
+                    clone.EnableKeyword("_NORMALMAP");
+                    if (clone.HasProperty("_BumpScale")) clone.SetFloat("_BumpScale", 1f);
+                }
+                // Metalsmooth (metallic R, smoothness A)
+                if (metalsmooth != null)
+                {
+                    if (clone.HasProperty("_MetallicGlossMap")) clone.SetTexture("_MetallicGlossMap", metalsmooth);
+                    clone.EnableKeyword("_METALLICGLOSSMAP");
+                    if (clone.HasProperty("_Metallic")) clone.SetFloat("_Metallic", 1f);
+                    if (clone.HasProperty("_Glossiness")) clone.SetFloat("_Glossiness", 1f);
+                    if (clone.HasProperty("_Smoothness")) clone.SetFloat("_Smoothness", 1f);
+                }
+                // Occlusion (from ORM red channel)
+                if (orm != null && clone.HasProperty("_OcclusionMap"))
+                {
+                    clone.SetTexture("_OcclusionMap", orm);
+                    if (clone.HasProperty("_OcclusionStrength")) clone.SetFloat("_OcclusionStrength", 1f);
+                }
+                // Emission
+                if (emission != null)
+                {
+                    if (clone.HasProperty("_EmissionMap")) clone.SetTexture("_EmissionMap", emission);
+                    clone.EnableKeyword("_EMISSION");
+                    if (clone.HasProperty("_EmissionColor"))
+                        clone.SetColor("_EmissionColor", new Color(tint.r, tint.g, tint.b, 1f));
+                }
+
+                // Subtle albedo tint, preserving texture detail (no PBR wash-out).
+                if (clone.HasProperty("_Color"))
+                {
+                    var c = clone.color;
+                    clone.color = new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
+                }
+                if (clone.HasProperty("_BaseColor"))
+                {
+                    var c = clone.GetColor("_BaseColor");
+                    clone.SetColor("_BaseColor", new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a));
+                }
+
+                clones[src] = clone;
+            }
+            r.sharedMaterial = clone;
+        }
+        Debug.Log($"Spiks materials wired: albedo={albedo != null} normal={normal != null} metalsmooth={metalsmooth != null} emission={emission != null} orm={orm != null}");
     }
 
     /// <summary>
@@ -1226,6 +2499,349 @@ public static class BainoviaSceneBuilder
     /// Humanoid; Unity retargets the packed clips onto the CC/AccuRig skeleton.
     /// Falls back to a generic avatar when the model exposes no humanoid avatar.
     /// </summary>
+    static void WireSpiksAnim(GameObject spiks)
+    {
+        // Prefer authored Spiks take clips; shared Humanoid clips are a fallback
+        // only for exports that do not include the expected takes.
+        AnimationClip idle = FindAnimClip("enemies/spiks_lion.fbx", "Idle");
+        AnimationClip walk = FindAnimClip("enemies/spiks_lion.fbx", "Walk");
+        AnimationClip run = FindAnimClip("enemies/spiks_lion.fbx", "Run");
+        AnimationClip swipe = FindAnimClip("enemies/spiks_lion.fbx", "Swipe");
+        AnimationClip hit = FindAnimClip("enemies/spiks_lion.fbx", "Hit");
+        AnimationClip stun = FindAnimClip("enemies/spiks_lion.fbx", "Stun");
+        AnimationClip death = FindAnimClip("enemies/spiks_lion.fbx", "Death");
+        if (idle == null) idle = FindRpgClip("HumanoidIdle");
+        if (walk == null) walk = FindRpgClip("HumanoidRun");
+        if (run == null) run = FindRpgClip("HumanoidRun");
+        if (swipe == null) swipe = FindRpgClip("Unarmed-Attack-R1");
+        if (hit == null) hit = FindRpgClip("Unarmed-GetHit-B1");
+        if (stun == null) stun = FindRpgClip("Unarmed-Fall");
+        if (death == null) death = FindRpgClip("2Hand-Sword-Death1");
+        if (idle == null) { Debug.LogWarning("Spiks: no clips found."); return; }
+        if (walk == null) walk = idle;
+        if (run == null) run = walk;
+        if (swipe == null) swipe = idle;
+        if (hit == null) hit = idle;
+        if (stun == null) stun = idle;
+        if (death == null) death = idle;
+
+        var anim = spiks.GetComponent<Animator>();
+        bool hadAnimator = anim != null;
+        if (anim == null) anim = spiks.AddComponent<Animator>();
+
+        Avatar avatar = null;
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ModelPath("enemies/spiks_lion.fbx")))
+        {
+            if (o is Avatar a && a.isValid) { avatar = a; break; }
+        }
+        // Generic transform curves are relative to the imported model root.
+        anim.avatar = avatar;
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        if (idle != null) SetLoop(idle, true);
+        SetLoop(walk, true);
+        SetLoop(run, true);
+        SetLoop(stun, true);
+        SetLoop(swipe, false);
+        SetLoop(hit, false);
+        SetLoop(death, false);
+
+        const string ctrlPath = "Assets/Animators/SpiksAnimator.controller";
+        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
+            AssetDatabase.DeleteAsset(ctrlPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+
+        ctrl.parameters = new AnimatorControllerParameter[0];
+        AddBool(ctrl, "IsWalking", false);
+        AddBool(ctrl, "IsRunning", false);
+        AddBool(ctrl, "IsAttacking", false);
+        AddBool(ctrl, "IsStunned", false);
+        AddBool(ctrl, "IsDead", false);
+        AddTrigger(ctrl, "Attack");
+
+        var root = ctrl.layers[0].stateMachine;
+        root.states = new ChildAnimatorState[0];
+        root.anyStateTransitions = new AnimatorStateTransition[0];
+        root.defaultState = null;
+
+        var stIdle = AddClipState(root, "Idle", idle);
+        var stWalk = AddClipState(root, "Walk", walk);
+        var stRun = AddClipState(root, "Run", run);
+        var stAttack = AddClipState(root, "Attack", swipe);
+        var stHit = AddClipState(root, "Hit", hit);
+        var stStun = AddClipState(root, "Stun", stun);
+        var stDeath = AddClipState(root, "Death", death);
+
+        root.defaultState = stIdle;
+
+        // Patrol and chase flags drive distinct cadence states. Walk uses the
+        // run take at a lower playback speed so the AI has a readable patrol gait.
+        stWalk.speed = 0.62f;
+        AddConditionTransition(stIdle, stWalk, "IsWalking", true);
+        AddConditionTransition(stWalk, stIdle, "IsWalking", false);
+        AddConditionTransition(stIdle, stRun, "IsRunning", true);
+        AddConditionTransition(stRun, stIdle, "IsRunning", false);
+        AddConditionTransition(stWalk, stRun, "IsRunning", true);
+        AddConditionTransition(stRun, stWalk, "IsRunning", false);
+
+        // Attack trigger
+        foreach (var s in new[] { stIdle, stWalk, stRun })
+            AddTriggerTransition(s, stAttack, "Attack");
+        AddReturnTransition(stAttack, stIdle);
+        AddReturnTransition(stHit, stIdle);
+
+        // Stun
+        foreach (var s in new[] { stIdle, stWalk, stRun, stAttack, stHit })
+            AddConditionTransition(s, stStun, "IsStunned", true);
+        AddConditionTransition(stStun, stIdle, "IsStunned", false);
+
+        // Any -> Death
+        foreach (var s in new[] { stIdle, stWalk, stRun, stAttack, stStun })
+            AddConditionTransition(s, stDeath, "IsDead", true);
+
+        anim.runtimeAnimatorController = ctrl;
+        Debug.Log($"Spiks animation wired: idle={idle.name}, locomotion={walk.name}/{run.name}, attack={swipe.name}, hit={hit.name}, death={death.name}; avatar={(avatar == null ? "missing" : avatar.isHuman ? "Humanoid" : "Generic")}");
+    }
+    static void WireFrostBruteAnim(GameObject brute)
+    {
+        AnimationClip idle = FindAnimClip("enemies/frost_brute.fbx", "Idle");
+        AnimationClip walk = FindAnimClip("enemies/frost_brute.fbx", "Walk");
+        AnimationClip run = FindAnimClip("enemies/frost_brute.fbx", "Run");
+        AnimationClip attack = FindAnimClip("enemies/frost_brute.fbx", "Attack");
+        AnimationClip stun = FindAnimClip("enemies/frost_brute.fbx", "Stunned");
+        AnimationClip death = FindAnimClip("enemies/frost_brute.fbx", "Death");
+        if (idle == null) { Debug.LogWarning("FrostBrute: no clips found."); return; }
+        if (walk == null) walk = idle;
+        if (run == null) run = walk;
+        if (attack == null) attack = idle;
+        if (stun == null) stun = idle;
+        if (death == null) death = idle;
+
+        var anim = brute.GetComponent<Animator>();
+        if (anim == null) anim = brute.AddComponent<Animator>();
+
+        Avatar avatar = null;
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ModelPath("enemies/frost_brute.fbx")))
+        {
+            if (o is Avatar a && a.isValid) { avatar = a; break; }
+        }
+        anim.avatar = avatar;
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        if (idle != null) SetLoop(idle, true);
+        SetLoop(walk, true);
+        SetLoop(run, true);
+        SetLoop(stun, false);
+        SetLoop(attack, false);
+        SetLoop(death, false);
+
+        const string ctrlPath = "Assets/Animators/FrostBruteAnimator.controller";
+        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
+            AssetDatabase.DeleteAsset(ctrlPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+
+        ctrl.parameters = new AnimatorControllerParameter[0];
+        AddBool(ctrl, "IsWalking", false);
+        AddBool(ctrl, "IsRunning", false);
+        AddBool(ctrl, "IsAttacking", false);
+        AddBool(ctrl, "IsStunned", false);
+        AddBool(ctrl, "IsDead", false);
+        AddTrigger(ctrl, "Attack");
+
+        var root = ctrl.layers[0].stateMachine;
+        root.states = new ChildAnimatorState[0];
+        root.anyStateTransitions = new AnimatorStateTransition[0];
+        root.defaultState = null;
+
+        var stIdle = AddClipState(root, "Idle", idle);
+        var stWalk = AddClipState(root, "Walk", walk);
+        var stRun = AddClipState(root, "Run", run);
+        var stAttack = AddClipState(root, "Attack", attack);
+        var stStun = AddClipState(root, "Stun", stun);
+        var stDeath = AddClipState(root, "Death", death);
+
+        root.defaultState = stIdle;
+
+        stWalk.speed = 0.62f;
+        AddConditionTransition(stIdle, stWalk, "IsWalking", true);
+        AddConditionTransition(stWalk, stIdle, "IsWalking", false);
+        AddConditionTransition(stIdle, stRun, "IsRunning", true);
+        AddConditionTransition(stRun, stIdle, "IsRunning", false);
+        AddConditionTransition(stWalk, stRun, "IsRunning", true);
+        AddConditionTransition(stRun, stWalk, "IsRunning", false);
+
+        foreach (var s in new[] { stIdle, stWalk, stRun })
+            AddTriggerTransition(s, stAttack, "Attack");
+        AddReturnTransition(stAttack, stIdle);
+
+        foreach (var s in new[] { stIdle, stWalk, stRun, stAttack })
+            AddConditionTransition(s, stStun, "IsStunned", true);
+        AddConditionTransition(stStun, stIdle, "IsStunned", false);
+
+        foreach (var s in new[] { stIdle, stWalk, stRun, stAttack, stStun })
+            AddConditionTransition(s, stDeath, "IsDead", true);
+
+        anim.runtimeAnimatorController = ctrl;
+        Debug.Log($"FrostBrute animation wired: idle={idle.name}, walk={walk.name}, run={run.name}, attack={attack.name}, stun={stun.name}, death={death.name}");
+    }
+
+    static void WireThunderWolfAnim(GameObject wolf)
+    {
+        AnimationClip idle = FindAnimClip("enemies/thunder_wolf.fbx", "Idle");
+        AnimationClip walk = FindAnimClip("enemies/thunder_wolf.fbx", "Walk");
+        AnimationClip run = FindAnimClip("enemies/thunder_wolf.fbx", "Run");
+        AnimationClip attack = FindAnimClip("enemies/thunder_wolf.fbx", "Attack");
+        AnimationClip stun = FindAnimClip("enemies/thunder_wolf.fbx", "Stunned");
+        AnimationClip death = FindAnimClip("enemies/thunder_wolf.fbx", "Death");
+        if (idle == null) { Debug.LogWarning("ThunderWolf: no clips found."); return; }
+        if (walk == null) walk = idle;
+        if (run == null) run = walk;
+        if (attack == null) attack = idle;
+        if (stun == null) stun = idle;
+        if (death == null) death = idle;
+
+        var anim = wolf.GetComponent<Animator>();
+        if (anim == null) anim = wolf.AddComponent<Animator>();
+
+        Avatar avatar = null;
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ModelPath("enemies/thunder_wolf.fbx")))
+        {
+            if (o is Avatar a && a.isValid) { avatar = a; break; }
+        }
+        anim.avatar = avatar;
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        if (idle != null) SetLoop(idle, true);
+        SetLoop(walk, true);
+        SetLoop(run, true);
+        SetLoop(stun, false);
+        SetLoop(attack, false);
+        SetLoop(death, false);
+
+        const string ctrlPath = "Assets/Animators/ThunderWolfAnimator.controller";
+        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
+            AssetDatabase.DeleteAsset(ctrlPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+
+        ctrl.parameters = new AnimatorControllerParameter[0];
+        AddBool(ctrl, "IsWalking", false);
+        AddBool(ctrl, "IsRunning", false);
+        AddBool(ctrl, "IsAttacking", false);
+        AddBool(ctrl, "IsStunned", false);
+        AddBool(ctrl, "IsDead", false);
+        AddTrigger(ctrl, "Attack");
+
+        var root = ctrl.layers[0].stateMachine;
+        root.states = new ChildAnimatorState[0];
+        root.anyStateTransitions = new AnimatorStateTransition[0];
+        root.defaultState = null;
+
+        var stIdle = AddClipState(root, "Idle", idle);
+        var stWalk = AddClipState(root, "Walk", walk);
+        var stRun = AddClipState(root, "Run", run);
+        var stAttack = AddClipState(root, "Attack", attack);
+        var stStun = AddClipState(root, "Stun", stun);
+        var stDeath = AddClipState(root, "Death", death);
+
+        root.defaultState = stIdle;
+
+        stWalk.speed = 0.62f;
+        AddConditionTransition(stIdle, stWalk, "IsWalking", true);
+        AddConditionTransition(stWalk, stIdle, "IsWalking", false);
+        AddConditionTransition(stIdle, stRun, "IsRunning", true);
+        AddConditionTransition(stRun, stIdle, "IsRunning", false);
+        AddConditionTransition(stWalk, stRun, "IsRunning", true);
+        AddConditionTransition(stRun, stWalk, "IsRunning", false);
+
+        foreach (var s in new[] { stIdle, stWalk, stRun })
+            AddTriggerTransition(s, stAttack, "Attack");
+        AddReturnTransition(stAttack, stIdle);
+
+        foreach (var s in new[] { stIdle, stWalk, stRun, stAttack })
+            AddConditionTransition(s, stStun, "IsStunned", true);
+        AddConditionTransition(stStun, stIdle, "IsStunned", false);
+
+        foreach (var s in new[] { stIdle, stWalk, stRun, stAttack, stStun })
+            AddConditionTransition(s, stDeath, "IsDead", true);
+
+        anim.runtimeAnimatorController = ctrl;
+        Debug.Log($"ThunderWolf animation wired: idle={idle.name}, walk={walk.name}, run={run.name}, attack={attack.name}, stun={stun.name}, death={death.name}");
+    }
+
+    static void WireAncientSpiritAnim(GameObject spirit)
+    {
+        AnimationClip idle = FindAnimClip("enemies/ancient_spirit.fbx", "Idle");
+        AnimationClip walk = FindAnimClip("enemies/ancient_spirit.fbx", "Walk");
+        AnimationClip cast = FindAnimClip("enemies/ancient_spirit.fbx", "Cast");
+        AnimationClip death = FindAnimClip("enemies/ancient_spirit.fbx", "Death");
+        if (idle == null) { Debug.LogWarning("AncientSpirit: no clips found."); return; }
+        if (walk == null) walk = idle;
+        if (cast == null) cast = idle;
+        if (death == null) death = idle;
+
+        var anim = spirit.GetComponent<Animator>();
+        if (anim == null) anim = spirit.AddComponent<Animator>();
+
+        Avatar avatar = null;
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ModelPath("enemies/ancient_spirit.fbx")))
+        {
+            if (o is Avatar a && a.isValid) { avatar = a; break; }
+        }
+        anim.avatar = avatar;
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        if (idle != null) SetLoop(idle, true);
+        SetLoop(walk, true);
+        SetLoop(cast, false);
+        SetLoop(death, false);
+
+        const string ctrlPath = "Assets/Animators/AncientSpiritAnimator.controller";
+        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
+            AssetDatabase.DeleteAsset(ctrlPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+
+        ctrl.parameters = new AnimatorControllerParameter[0];
+        AddBool(ctrl, "IsWalking", false);
+        AddBool(ctrl, "IsRunning", false);
+        AddBool(ctrl, "IsAttacking", false);
+        AddBool(ctrl, "IsStunned", false);
+        AddBool(ctrl, "IsDead", false);
+        AddTrigger(ctrl, "Attack");
+        AddTrigger(ctrl, "Cast");
+
+        var root = ctrl.layers[0].stateMachine;
+        root.states = new ChildAnimatorState[0];
+        root.anyStateTransitions = new AnimatorStateTransition[0];
+        root.defaultState = null;
+
+        var stIdle = AddClipState(root, "Idle", idle);
+        var stWalk = AddClipState(root, "Walk", walk);
+        var stCast = AddClipState(root, "Cast", cast);
+        var stDeath = AddClipState(root, "Death", death);
+
+        root.defaultState = stIdle;
+
+        AddConditionTransition(stIdle, stWalk, "IsWalking", true);
+        AddConditionTransition(stWalk, stIdle, "IsWalking", false);
+
+        foreach (var s in new[] { stIdle, stWalk })
+        {
+            AddTriggerTransition(s, stCast, "Attack");
+            AddTriggerTransition(s, stCast, "Cast");
+        }
+        AddReturnTransition(stCast, stIdle);
+
+        foreach (var s in new[] { stIdle, stWalk, stCast })
+            AddConditionTransition(s, stDeath, "IsDead", true);
+
+        anim.runtimeAnimatorController = ctrl;
+        Debug.Log($"AncientSpirit animation wired: idle={idle.name}, walk={walk.name}, cast={cast.name}, death={death.name}");
+    }
+
     static void WireWerebearAnim(GameObject bear)
     {
         AnimationClip idle = FindAnimClip("ursian/idle.fbx", "idle");
@@ -1239,32 +2855,16 @@ public static class BainoviaSceneBuilder
         bool hadAnimator = anim != null;
         if (anim == null) anim = bear.AddComponent<Animator>();
 
-        // Prefer the humanoid avatar baked into the URSIAN model import.
-        Avatar avatar = null;
+        // Map the original CC Humanoid definition onto the retopo hierarchy.
+        Avatar sourceAvatar = null;
         foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ModelPath("ursian/UNITY CHAR.fbx")))
         {
-            if (o is Avatar a && a.isHuman) { avatar = a; break; }
+            if (o is Avatar a && a.isValid && a.isHuman) { sourceAvatar = a; break; }
         }
-        if (avatar == null)
-        {
-            Transform rootBone = null;
-            var smr0 = bear.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (smr0 != null) rootBone = smr0.rootBone;
-            var av = AvatarBuilder.BuildGenericAvatar(bear, rootBone != null ? rootBone.name : null);
-            if (av != null)
-            {
-                av.name = "WerebearGenericAvatar";
-                string avPath = "Assets/Animators/WerebearGenericAvatar.asset";
-                var existing = AssetDatabase.LoadAssetAtPath<Avatar>(avPath);
-                if (existing == null)
-                {
-                    AssetDatabase.CreateAsset(av, avPath);
-                    existing = AssetDatabase.LoadAssetAtPath<Avatar>(avPath);
-                }
-                avatar = existing != null ? existing : av;
-            }
-        }
-        if (avatar != null) anim.avatar = avatar;
+        // CreatePlayer instantiates UNITY CHAR itself, so its imported avatar
+        // already contains the correct rest pose and scale for this skeleton.
+        if (sourceAvatar == null) throw new System.InvalidOperationException("Missing CC avatar");
+        anim.avatar = sourceAvatar;
 
         string avatarFinal = anim.avatar == null ? "none" : (anim.avatar.isHuman ? "human" : "generic");
         Debug.Log($"Werebear animator: hadAnimator={hadAnimator} finalAvatar={avatarFinal}");
@@ -1276,17 +2876,18 @@ public static class BainoviaSceneBuilder
             $"{smr.sharedMesh.boneWeights.Length} weights, rootBone={(smr.rootBone != null ? smr.rootBone.name : "null")}, {smr.bones.Length} bones";
         Debug.Log($"Werebear debug: avatar={anim.avatar != null} smr={smrInfo} root={bear.name} children={bear.transform.childCount}");
 
-        // Outsourced ability clips (retargeted onto the URSIAN avatar).
-        var clipAttack = FindRpgClip("2Hand-Sword-Attack1");
-        var clipHeavy = FindRpgClip("2Hand-Sword-Attack2");
-        var clipCast = FindRpgClip("Unarmed-Attack-R1");
-        var clipHurt = FindRpgClip("Unarmed-GetHit-B1");
-        var clipDeath = FindRpgClip("2Hand-Sword-Death1");
+        // Retarget pack clips through the CC Humanoid avatar. Keep attacks
+        // unarmed to suit URSIAN's claws; use the fall clip as the berserk tell.
+        AnimationClip clipAttack = FindRpgClip("Unarmed-Attack-R1");
+        AnimationClip clipHeavy = FindRpgClip("Unarmed-Attack-L1");
+        AnimationClip clipCast = FindRpgClip("Unarmed-Jump");
+        AnimationClip clipHurt = FindRpgClip("Unarmed-GetHit-B1");
+        AnimationClip clipDeath = FindRpgClip("2Hand-Sword-Death1");
         Debug.Log($"Werebear rpg clips: idle={idle.name} attack={(clipAttack != null ? clipAttack.name : "none")} " +
             $"heavy={(clipHeavy != null ? clipHeavy.name : "none")} cast={(clipCast != null ? clipCast.name : "none")} " +
             $"hurt={(clipHurt != null ? clipHurt.name : "none")} death={(clipDeath != null ? clipDeath.name : "none")}");
 
-        SetLoop(idle, true);
+        if (idle != null) SetLoop(idle, true);
         if (clipAttack != null) SetLoop(clipAttack, false);
         if (clipHeavy != null) SetLoop(clipHeavy, false);
         if (clipCast != null) SetLoop(clipCast, false);
@@ -1313,7 +2914,8 @@ public static class BainoviaSceneBuilder
         root.anyStateTransitions = new AnimatorStateTransition[0];
         root.defaultState = null;
 
-        var runClip = FindRpgClip("HumanoidRun") ?? FindRpgClip("Run");
+        AnimationClip runClip = FindClipAtPath("Assets/Animations/Player/WerebearRunCycle.FBX", "");
+        if (runClip == null) runClip = FindRpgClip("HumanoidRun");
 
         // Hub state: 1D blend of idle/run driven by the runtime Speed param.
         AnimationClip hubMotion = null;
@@ -1344,18 +2946,13 @@ public static class BainoviaSceneBuilder
         var stHurt = AddClipState(root, "Hurt", clipHurt);
         var stDeath = AddClipState(root, "Death", clipDeath);
 
-        // Berserk reuses a closet attack pose as a looping frenzy stance. Clone the
-        // clip so the one-shot Attack state stays non-looping, and add the clone to
-        // the controller asset so its motion reference survives serialization.
-        AnimationClip berserkClip = clipAttack != null ? Object.Instantiate(clipAttack) : null;
-        if (berserkClip != null)
-        {
-            berserkClip.name = "BerserkFrenzy-" + clipAttack.name;
-            berserkClip.hideFlags = HideFlags.None;
-            AssetDatabase.AddObjectToAsset(berserkClip, ctrl);
-        }
-        SetLoop(berserkClip, true);
-        var stBerserk = AddClipState(root, "Berserk", berserkClip);
+        var stBerserk = root.AddState("Berserk");
+        stBerserk.motion = stLoc.motion;
+        stBerserk.speed = 1.2f;
+        AddTriggerTransition(stBerserk, stAttack, "Attack");
+        AddTriggerTransition(stBerserk, stHeavy, "HeavyAttack");
+        AddTriggerTransition(stBerserk, stCast, "Cast");
+        AddTriggerTransition(stBerserk, stHurt, "Hurt");
 
         // Locomotion transitions into abilities and berserk.
         AddTriggerTransition(stLoc, stAttack, "Attack");
@@ -1378,23 +2975,39 @@ public static class BainoviaSceneBuilder
         anim.runtimeAnimatorController = ctrl;
         anim.updateMode = AnimatorUpdateMode.Normal;
 
-        // Re-fit after reimport so the skinned bounds' lowest point lands on y=0.
-        FitModel(bear, 2.3f, false);
+        // AttachModel already fitted the mesh to world height. Re-fitting a
+        // skinned model after assigning its avatar scales the full hierarchy a
+        // second time and breaks bone proportions.
         Debug.Log($"Werebear animation wired: idle={idle.name} ({idle.length:F2}s) run={(hubMotion != null ? hubMotion.name : "none")} states=Attack/HeavyAttack/Cast/Hurt/Death/Berserk.");
     }
 
     static AnimationClip FindAnimClip(string modelRelativePath, string namePart)
     {
-        var all = AssetDatabase.LoadAllAssetsAtPath(ModelPath(modelRelativePath));
+        return FindClipAtPath(ModelPath(modelRelativePath), namePart);
+    }
+
+    static AnimationClip FindClipAtPath(string assetPath, string namePart)
+    {
+        var all = AssetDatabase.LoadAllAssetsAtPath(assetPath);
         List<AnimationClip> clips = new List<AnimationClip>();
         foreach (var o in all) if (o is AnimationClip c) clips.Add(c);
-        foreach (var c in clips) Debug.Log($"Werebear {modelRelativePath} clip: '{c.name}' ({c.length:F3}s)");
-        foreach (var c in clips) if (c.name.ToLowerInvariant().Contains(namePart)) return c;
-        if (clips.Count == 1) return clips[0];
+        string query = string.IsNullOrWhiteSpace(namePart) ? "" : namePart.Trim().ToLowerInvariant();
+        foreach (var c in clips) Debug.Log($"Animation {assetPath} clip: '{c.name}' ({c.length:F3}s)");
+        foreach (var c in clips)
+            if (!c.name.ToLowerInvariant().StartsWith("__preview__") && query.Length > 0 && c.name.ToLowerInvariant().Contains(query)) return c;
+        if (clips.Count == 1 && !clips[0].name.ToLowerInvariant().StartsWith("__preview__")) return clips[0];
         return clips.Find(c =>
             !c.name.ToLowerInvariant().Contains("preview") &&
             !c.name.ToLowerInvariant().Contains("pose") &&
+            !c.name.ToLowerInvariant().Contains("t-pose") &&
             c.length > 0.05f) ?? clips.Find(c => !c.name.ToLowerInvariant().StartsWith("__preview__")) ?? (clips.Count > 0 ? clips[0] : null);
+    }
+
+    static AnimationClip FindFirstClip(string assetPath)
+    {
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(assetPath))
+            if (o is AnimationClip c && !c.name.StartsWith("__preview__")) return c;
+        return null;
     }
 
     static AnimationClip FindRpgClip(string namePart)
@@ -1500,16 +3113,62 @@ public static class BainoviaSceneBuilder
 
     static void CreateEnemies()
     {
-        CreateEnemy("Frost Brute", new Vector3(6f, 0f, 8f), "kaykit/barbarian.glb", 2.2f,
-            new Color(0.75f, 0.16f, 0.16f, 1f), 120, 14, "frost_brute");
+        // The colour is the cold tint multiplied onto the pastel source pack
+        // materials, so every enemy sits in the Bainovia storm-night palette.
+        var frostBrute = CreateEnemy("Frost Brute", new Vector3(6f, 0f, 8f), "enemies/frost_brute.fbx", 2.2f,
+            new Color(0.55f, 0.70f, 0.92f, 1f), 120, 14, "frost_brute");
+        if (frostBrute != null)
+        {
+            var model = frostBrute.transform.Find("Model").gameObject;
+            Object.DestroyImmediate(frostBrute.GetComponent<Animator>());
+            WireFrostBruteAnim(model);
+            var ai = frostBrute.GetComponent<EnemyAI>();
+            if (ai != null) ai.animator = model.GetComponent<Animator>();
+        }
 
-        CreateEnemy("Thunder Wolf", new Vector3(-8f, 0f, 10f), "kenney/wolf.glb", 1.1f,
-            new Color(0.85f, 0.75f, 0.2f, 1f), 60, 8, "thunder_wolf");
-        CreateEnemy("Thunder Wolf", new Vector3(-10f, 0f, 6f), "kenney/wolf.glb", 1.1f,
-            new Color(0.85f, 0.75f, 0.2f, 1f), 60, 8, "thunder_wolf");
+        var thunderWolf = CreateEnemy("Thunder Wolf", new Vector3(-8f, 0f, 10f), "enemies/thunder_wolf.fbx", 1.8f,
+            new Color(0.36f, 0.42f, 0.62f, 1f), 60, 8, "thunder_wolf");
+        if (thunderWolf != null)
+        {
+            var model = thunderWolf.transform.Find("Model").gameObject;
+            Object.DestroyImmediate(thunderWolf.GetComponent<Animator>());
+            WireThunderWolfAnim(model);
+            var ai = thunderWolf.GetComponent<EnemyAI>();
+            if (ai != null) ai.animator = model.GetComponent<Animator>();
+        }
 
-        CreateEnemy("Rune Stalker", new Vector3(8f, 0f, -6f), "kaykit/skeleton_rogue.glb", 1.9f,
-            new Color(0.4f, 0.2f, 0.6f, 1f), 80, 12, "rune_stalker");
+        var ancientEnemy = CreateEnemy("Ancient Spirit", new Vector3(0f, 0f, -12f), "enemies/ancient_spirit.fbx", 3.0f,
+            new Color(0.55f, 0.55f, 0.85f, 1f), 250, 25, "ancient_spirit");
+        if (ancientEnemy != null)
+        {
+            var ancientAgent = ancientEnemy.GetComponent<NavMeshAgent>();
+            if (ancientAgent != null) ancientAgent.stoppingDistance = 1.5f;
+            var ancientAI = ancientEnemy.GetComponent<EnemyAI>();
+            if (ancientAI != null) { ancientAI.attackRange = 3.5f; ancientAI.isCaster = true; }
+            var model = ancientEnemy.transform.Find("Model").gameObject;
+            Object.DestroyImmediate(ancientEnemy.GetComponent<Animator>());
+            WireAncientSpiritAnim(model);
+            if (ancientAI != null) ancientAI.animator = model.GetComponent<Animator>();
+        }
+
+        CreateEnemy("Rune Stalker", new Vector3(8f, 0f, -6f), "enemies/rune_stalker.fbx", 1.9f,
+            new Color(0.50f, 0.40f, 0.72f, 1f), 80, 12, "rune_stalker");
+
+        var spiksEnemy = CreateEnemy("Spiks Champion", new Vector3(14f, 0f, -8f), "enemies/spiks_lion.fbx", 2.4f,
+            new Color(0.85f, 0.88f, 0.95f, 1f), 200, 18, "spiks_champion");
+        if (spiksEnemy != null)
+        {
+            // Larger model: default stoppingDistance (2.0) keeps the agent just
+            // outside attackRange (2.5), so it never attacks. Tighten here.
+            var spiksAgent = spiksEnemy.GetComponent<NavMeshAgent>();
+            if (spiksAgent != null) spiksAgent.stoppingDistance = 0.5f;
+            var spiksAI = spiksEnemy.GetComponent<EnemyAI>();
+            if (spiksAI != null) spiksAI.attackRange = 3.0f;
+            var model = spiksEnemy.transform.Find("Model").gameObject;
+            Object.DestroyImmediate(spiksEnemy.GetComponent<Animator>());
+            WireSpiksAnim(model);
+            spiksAI.animator = model.GetComponent<Animator>();
+        }
     }
 
     static GameObject CreateEnemy(string name, Vector3 position, string modelFile, float modelHeight, Color color, int maxHealth, int damage, string targetId)
@@ -1530,6 +3189,26 @@ public static class BainoviaSceneBuilder
             model.GetComponent<MeshRenderer>().sharedMaterial = MakeMat(name + "Mat", color);
         }
         DestroyChildColliders(model);
+        if (modelFile != null && modelFile.IndexOf("spiks_lion", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            WireSpiksMaterials(model, color);
+        }
+        else if (modelFile != null && modelFile.IndexOf("ancient_spirit", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            WireAncientSpiritMaterials(model, color);
+        }
+        else if (modelFile != null && modelFile.IndexOf("thunder_wolf", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            WireThunderWolfMaterials(model, color);
+        }
+        else if (modelFile != null && modelFile.IndexOf("rune_stalker", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            WireRuneStalkerMaterials(model, color);
+        }
+        else
+        {
+            TintModel(model, color, 0.12f);
+        }
         AddColliderFromBounds(enemy, ModelLocalBounds(model));
 
         var agent = enemy.AddComponent<NavMeshAgent>();
@@ -1572,7 +3251,7 @@ public static class BainoviaSceneBuilder
         boss.layer = LayerMask.NameToLayer("Enemy");
         boss.transform.position = new Vector3(30f, 0f, -26f);
 
-        var model = AttachModel(boss, "Model", "kenney/wolf.glb", 2.4f, false);
+        var model = AttachModel(boss, "Model", "enemies/alpha_wolf.fbx", 2.4f, false);
         if (model == null)
         {
             model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -1584,10 +3263,8 @@ public static class BainoviaSceneBuilder
         }
         DestroyChildColliders(model);
 
-        // Dark storm-tinted hide so the pack leader reads as "not a normal wolf".
-        var tint = MakeMat("AlphaWolfMat", new Color(0.3f, 0.29f, 0.42f, 1f));
-        foreach (var r in model.GetComponentsInChildren<MeshRenderer>(true))
-            r.sharedMaterial = tint;
+        // PBR textures from the Alpha Wolf GLB, storm-tinted.
+        WireAlphaWolfMaterials(model, new Color(0.28f, 0.33f, 0.62f, 1f));
 
         AddColliderFromBounds(boss, ModelLocalBounds(model));
 
@@ -1616,15 +3293,27 @@ public static class BainoviaSceneBuilder
         bossAI.health = health;
         bossAI.animator = animator;
         bossAI.tempestAura = CreateTempestAura(boss);
-        bossAI.lightingWarningPrefab = CreateLightningWarning();
+        // Template only: keep the warning cylinder hidden in the scene, otherwise
+        // its 1x2m translucent yellow body renders permanently at the world origin
+        // on top of the hero. BossAI activates each spawned telegraph instance.
+        var lightningWarningTemplate = CreateLightningWarning();
+        lightningWarningTemplate.SetActive(false);
+        bossAI.lightingWarningPrefab = lightningWarningTemplate;
 
-        // Static storm glow ring under the boss as a visual "arena marker".
-        var glow = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        // Arcane storm sigil under the boss as a subtle "arena marker". A flat
+        // lit cylinder ignored alpha (Standard shader opaque) and painted a big
+        // cyan disc over the snow; a textured sprite quad keeps soft alpha.
+        var glow = GameObject.CreatePrimitive(PrimitiveType.Quad);
         glow.name = "StormGlow";
         glow.transform.SetParent(boss.transform, false);
         glow.transform.localPosition = new Vector3(0f, 0.05f, 0f);
-        glow.transform.localScale = new Vector3(6f, 0.05f, 6f);
-        glow.GetComponent<MeshRenderer>().sharedMaterial = MakeMat("BossStormGlow", new Color(0.35f, 0.6f, 1f, 0.35f));
+        glow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        glow.transform.localScale = new Vector3(8.2f, 8.2f, 1f);
+        var glowMat = new Material(PickSpriteShader());
+        glowMat.color = new Color(0.48f, 0.76f, 1f, 0.42f);
+        glowMat.mainTexture = ProceduralRuneRingTexture(128);
+        glow.GetComponent<MeshRenderer>().sharedMaterial = glowMat;
+        glow.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         DestroyChildColliders(glow);
 
         Debug.Log("Boss Alpha Loup-Tonnerre placed at " + boss.transform.position);
@@ -1636,13 +3325,16 @@ public static class BainoviaSceneBuilder
         aura.transform.SetParent(boss.transform, false);
         aura.transform.localPosition = new Vector3(0f, 2.4f, 0f);
 
-        var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        var ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
         ring.name = "AuraRing";
         ring.transform.SetParent(aura.transform, false);
-        ring.transform.localScale = new Vector3(5f, 0.12f, 5f);
-        var mat = new Material(Shader.Find("Sprites/Default"));
-        mat.color = new Color(0.4f, 0.65f, 1f, 0.4f);
+        ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        ring.transform.localScale = new Vector3(7.5f, 7.5f, 1f);
+        var mat = new Material(PickSpriteShader());
+        mat.color = new Color(0.55f, 0.80f, 1f, 0.65f);
+        mat.mainTexture = ProceduralRuneRingTexture(128);
         ring.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        ring.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         DestroyChildColliders(ring);
 
         aura.SetActive(false);
@@ -1651,13 +3343,21 @@ public static class BainoviaSceneBuilder
 
     static GameObject CreateLightningWarning()
     {
-        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        go.name = "LightningWarning";
-        var mr = go.GetComponent<MeshRenderer>();
-        var mat = new Material(Shader.Find("Sprites/Default"));
+        // Flat rune disc instead of a solid cylinder. BossAI scales the root
+        // uniformly, so keep the disc as a child and let the root carry scale.
+        var go = new GameObject("LightningWarning");
+        var disc = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        disc.name = "Disc";
+        disc.transform.SetParent(go.transform, false);
+        disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        disc.transform.localScale = Vector3.one;
+        var mr = disc.GetComponent<MeshRenderer>();
+        var mat = new Material(PickSpriteShader());
         mat.color = new Color(1f, 0.92f, 0.35f, 0.5f);
+        mat.mainTexture = ProceduralRuneRingTexture(128);
         mr.sharedMaterial = mat;
-        Object.DestroyImmediate(go.GetComponent<Collider>());
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        Object.DestroyImmediate(disc.GetComponent<Collider>());
         return go;
     }
 
@@ -1671,22 +3371,30 @@ public static class BainoviaSceneBuilder
         Vector3 pos = new Vector3(-3.5f, 0f, 7f);
         sanctuary.transform.position = pos;
 
-        // Stone altar base.
-        var altar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        altar.name = "Altar";
-        altar.transform.SetParent(sanctuary.transform, false);
-        altar.transform.localPosition = new Vector3(0f, 0.22f, 0f);
-        altar.transform.localScale = new Vector3(1.8f, 0.22f, 1.8f);
-        altar.GetComponent<MeshRenderer>().sharedMaterial = MakeMat("SanctuaryAltar", new Color(0.24f, 0.26f, 0.34f, 1f));
+        // Sanctuary altar: use a real model instead of a cylinder primitive.
+        var altar = AttachModel(sanctuary, "Altar", "kaykit/pillar.glb", 1.1f, false);
+        if (altar == null)
+        {
+            altar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            altar.name = "Altar";
+            altar.transform.SetParent(sanctuary.transform, false);
+            altar.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+            altar.transform.localScale = new Vector3(1.8f, 0.22f, 1.8f);
+            altar.GetComponent<MeshRenderer>().sharedMaterial = MakeMat("SanctuaryAltar", new Color(0.24f, 0.26f, 0.34f, 1f));
+        }
         DestroyChildColliders(altar);
 
-        // Brazier holding the soul-flame.
-        var brazier = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        brazier.name = "Brazier";
-        brazier.transform.SetParent(sanctuary.transform, false);
-        brazier.transform.localPosition = new Vector3(0f, 0.7f, 0f);
-        brazier.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
-        brazier.GetComponent<MeshRenderer>().sharedMaterial = MakeMat("SanctuaryBrazier", new Color(0.1f, 0.12f, 0.16f, 1f));
+        // Brazier: use a campfire stone ring instead of a sphere primitive.
+        var brazier = AttachModel(sanctuary, "Brazier", "decor/campfire_stones.glb", 0.9f, false);
+        if (brazier == null)
+        {
+            brazier = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            brazier.name = "Brazier";
+            brazier.transform.SetParent(sanctuary.transform, false);
+            brazier.transform.localPosition = new Vector3(0f, 0.7f, 0f);
+            brazier.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
+            brazier.GetComponent<MeshRenderer>().sharedMaterial = MakeMat("SanctuaryBrazier", new Color(0.1f, 0.12f, 0.16f, 1f));
+        }
         DestroyChildColliders(brazier);
 
         // Flame glow (hidden until kindled).
@@ -1694,13 +3402,17 @@ public static class BainoviaSceneBuilder
         flame.transform.SetParent(sanctuary.transform, false);
         flame.transform.localPosition = new Vector3(0f, 1.05f, 0f);
 
-        var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        // Use a sprite quad glow instead of a sphere primitive.
+        var orb = GameObject.CreatePrimitive(PrimitiveType.Quad);
         orb.name = "FlameGlow";
         orb.transform.SetParent(flame.transform, false);
-        orb.transform.localScale = new Vector3(0.4f, 0.6f, 0.4f);
-        var orbMat = new Material(Shader.Find("Sprites/Default"));
+        orb.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        orb.transform.localScale = new Vector3(0.5f, 0.5f, 1f);
+        var orbMat = new Material(PickSpriteShader());
         orbMat.color = new Color(1f, 0.62f, 0.15f, 0.95f);
+        orbMat.mainTexture = ProceduralGlowTexture(64, new Color(1f, 0.62f, 0.22f));
         orb.GetComponent<MeshRenderer>().sharedMaterial = orbMat;
+        orb.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         DestroyChildColliders(orb);
 
         var flameLight = flame.AddComponent<Light>();
@@ -2001,6 +3713,7 @@ public static class BainoviaSceneBuilder
     static GameObject CreateUI()
     {
         EnsureRuneIconSprites();
+        EnsureUISprites();
         var canvas = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvas.transform.SetParent(null);
         var c = canvas.GetComponent<Canvas>();
@@ -2011,54 +3724,107 @@ public static class BainoviaSceneBuilder
         scaler.matchWidthOrHeight = 0.5f;
         var rt = (RectTransform)canvas.transform;
 
-        // ---------------- top-left status bars ----------------
-        var health = MakeSlider(rt, "HealthBar", new Color(0.8f, 0.15f, 0.15f, 1f));
-        SetRect((RectTransform)health.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -30), new Vector2(300, 22));
-        AddAsChild(rt, health.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -30), new Vector2(300, 22));
-        var healthTxt = MakeText(rt, "HealthText", "100%", 12, new Color(1, 1, 1, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(165, -30), new Vector2(150, 20), TextAnchor.MiddleLeft);
+        // ---------------- top-left status card ----------------
+        // A framed dark card groups the four resource bars and their readable
+        // numeric labels so the HUD reads as one dark-fantasy panel instead of
+        // four loose progress bars floating over bright snow.
+        Vector2 barSize = new Vector2(300, 22);
+        Vector2 labelPos = new Vector2(402, 0);
+        Vector2 labelSize = new Vector2(176, 24);
+        Color labelColor = new Color(0.90f, 0.94f, 1f, 1f);
 
-        var spirit = MakeSlider(rt, "SpiritBar", new Color(0.2f, 0.5f, 0.9f, 1f));
-        AddAsChild(rt, spirit.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -62), new Vector2(300, 22));
+        var statusPanel = MakeImage(rt, "StatusPanel", new Color(0.020f, 0.030f, 0.052f, 0.72f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(270, -114), new Vector2(520, 204));
+        StylePanel(statusPanel, new Color(0.36f, 0.50f, 0.70f, 0.9f));
+        var statusTitle = MakeText((RectTransform)statusPanel.transform, "StatusTitle", "KAELAR  ·  STORM-BREAKER", 12, new Color(0.64f, 0.80f, 1f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(472f, 18f), TextAnchor.MiddleCenter);
+        AddTextOutline(statusTitle, 0.8f);
+        MakeImage((RectTransform)statusPanel.transform, "StatusRule", new Color(0.46f, 0.62f, 0.86f, 0.35f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(468f, 1f));
 
-        var rage = MakeSlider(rt, "RageBar", new Color(0.9f, 0.5f, 0.1f, 1f));
-        AddAsChild(rt, rage.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -94), new Vector2(300, 22));
+        var health = MakeSlider(rt, "HealthBar", new Color(0.86f, 0.16f, 0.18f, 1f));
+        AddAsChild(rt, health.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -54), barSize);
+        var healthTxt = MakeText(rt, "HealthText", "HP 100%", 14, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -54), labelSize, TextAnchor.MiddleLeft);
+        AddTextOutline(healthTxt, 1.0f);
 
-        var shield = MakeSlider(rt, "ShieldBar", new Color(0.5f, 0.75f, 1f, 1f));
-        AddAsChild(rt, shield.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -126), new Vector2(300, 22));
-        var shieldTxt = MakeText(rt, "ShieldText", "", 12, new Color(0.8f, 0.9f, 1f, 1f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(165, -126), new Vector2(150, 20), TextAnchor.MiddleLeft);
+        var spirit = MakeSlider(rt, "SpiritBar", new Color(0.22f, 0.55f, 0.98f, 1f));
+        AddAsChild(rt, spirit.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -86), barSize);
+        var spiritTxt = MakeText(rt, "SpiritText", "SP 100%", 14, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -86), labelSize, TextAnchor.MiddleLeft);
+        AddTextOutline(spiritTxt, 1.0f);
+
+        var rage = MakeSlider(rt, "RageBar", new Color(0.98f, 0.55f, 0.12f, 1f));
+        AddAsChild(rt, rage.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -118), barSize);
+        var rageTxt = MakeText(rt, "RageText", "Rage 0%", 14, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -118), labelSize, TextAnchor.MiddleLeft);
+        AddTextOutline(rageTxt, 1.0f);
+
+        var shield = MakeSlider(rt, "ShieldBar", new Color(0.45f, 0.80f, 1f, 1f));
+        AddAsChild(rt, shield.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -150), barSize);
+        var shieldTxt = MakeText(rt, "ShieldText", "Shield 0%", 14, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -150), labelSize, TextAnchor.MiddleLeft);
+        AddTextOutline(shieldTxt, 1.0f);
 
         // Berserk indicator
-        var berserk = MakeImage(rt, "BerserkIndicator", new Color(0.95f, 0.35f, 0.05f, 0.9f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -158), new Vector2(120, 26));
+        var berserk = MakeImage(rt, "BerserkIndicator", new Color(0.95f, 0.35f, 0.05f, 0.92f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -184), new Vector2(130, 24));
+        if (uiPanelSprite != null) { berserk.sprite = uiPanelSprite; berserk.type = Image.Type.Sliced; }
         var bText = MakeText((RectTransform)berserk.transform, "BerserkText", "BERSERK", 12, Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         bText.transform.SetParent(berserk.transform, false);
+        AddTextOutline(bText, 0.8f);
         berserk.gameObject.SetActive(false);
 
-        // Rune cooldown icons (top-right): static base + radial fill overlay.
-        // Base shows the per-rune icon art (Assets/UI/Icons); the overlay is
-        // tinted in the rune's element color and drains radially on cooldown.
+        // ---------------- top-right rune attunement card ----------------
+        // Framed dark card, 54px icon wells with rune-coloured borders, and
+        // key labels tucked below the icons so they no longer clip the screen top.
+        var runePanel = MakeImage(rt, "RunePanel", new Color(0.020f, 0.030f, 0.052f, 0.70f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-293, -68), new Vector2(432, 116));
+        StylePanel(runePanel, new Color(0.36f, 0.50f, 0.70f, 0.9f));
+        var runeTitle = MakeText((RectTransform)runePanel.transform, "RuneTitle", "RUNE ATTUNEMENT", 10, new Color(0.58f, 0.72f, 0.92f, 0.9f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(260f, 14f), TextAnchor.MiddleCenter);
+        AddTextOutline(runeTitle, 0.7f);
+
         var runeImages = new Image[6];
         for (int i = 0; i < 6; i++)
         {
-            var baseIcon = MakeImage(rt, "RuneCooldown" + i, new Color(0.12f, 0.15f, 0.22f, 0.95f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-120 - i * 70, -40), new Vector2(50, 50));
+            float rx = -120f - i * 70f;
+            var baseIcon = MakeImage(rt, "RuneCooldown" + i, new Color(0.025f, 0.035f, 0.056f, 0.96f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(rx, -58), new Vector2(54, 54));
+            if (uiPanelSprite != null) { baseIcon.sprite = uiPanelSprite; baseIcon.type = Image.Type.Sliced; }
             var iconSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/Icons/Rune_" + RuneName(i) + ".png");
-            if (iconSprite != null) baseIcon.sprite = iconSprite;
+            if (iconSprite != null)
+            {
+                var icon = MakeImage((RectTransform)baseIcon.transform, "Icon" + i, new Color(0.92f, 0.96f, 1f, 0.95f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                icon.sprite = iconSprite;
+                var iconRect = (RectTransform)icon.transform;
+                iconRect.offsetMin = new Vector2(6f, 6f);
+                iconRect.offsetMax = new Vector2(-6f, -6f);
+                icon.raycastTarget = false;
+            }
             else Debug.LogWarning($"Rune HUD icon missing (not a Sprite yet?): Assets/UI/Icons/Rune_{RuneName(i)}.png");
+
             var overlay = MakeImage((RectTransform)baseIcon.transform, "Overlay" + i, RuneOverlayColor(i), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            // Filled Images need a sprite or fillAmount is ignored and the whole
+            // quad paints over the rune art (the old solid-color squares).
+            if (uiPanelSprite != null) overlay.sprite = uiPanelSprite;
             overlay.type = Image.Type.Filled;
             overlay.fillMethod = Image.FillMethod.Radial360;
             overlay.fillOrigin = 0;
             overlay.fillClockwise = true;
             overlay.fillAmount = 0f;
+            overlay.raycastTarget = false;
             var overlayRect = (RectTransform)overlay.transform;
-            overlayRect.offsetMin = Vector2.zero;
-            overlayRect.offsetMax = Vector2.zero;
-            MakeText(rt, "RuneLabel" + i, RuneLabel(i), 10, new Color(0.8f, 0.9f, 1f, 1f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-120 - i * 70, -18), new Vector2(60, 16));
-            MakeText(rt, "RuneCooldownText" + i, "", 14, Color.white, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-120 - i * 70, -40), new Vector2(50, 50));
+            overlayRect.offsetMin = new Vector2(5f, 5f);
+            overlayRect.offsetMax = new Vector2(-5f, -5f);
+
+            if (uiFrameSprite != null)
+            {
+                var runeFrame = MakeImage((RectTransform)baseIcon.transform, "Frame" + i, new Color(RuneOverlayColor(i).r, RuneOverlayColor(i).g, RuneOverlayColor(i).b, 0.95f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                runeFrame.sprite = uiFrameSprite;
+                runeFrame.type = Image.Type.Sliced;
+                runeFrame.raycastTarget = false;
+            }
+
+            var rl = MakeText(rt, "RuneLabel" + i, RuneLabel(i), 10, new Color(0.78f, 0.87f, 1f, 0.95f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(rx, -93), new Vector2(66, 16));
+            AddTextOutline(rl, 0.8f);
+            var ct = MakeText(rt, "RuneCooldownText" + i, "", 14, Color.white, new Vector2(1, 1), new Vector2(1, 1), new Vector2(rx, -58), new Vector2(50, 50));
+            AddTextOutline(ct, 0.9f);
             runeImages[i] = overlay;
         }
 
         // Quest panel (left)
-        var questPanel = MakeImage(rt, "QuestPanel", new Color(0.08f, 0.1f, 0.16f, 0.85f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(160, -150), new Vector2(360, 150));
+        var questPanel = MakeImage(rt, "QuestPanel", new Color(0.025f, 0.035f, 0.056f, 0.88f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(196, -150), new Vector2(360, 150));
+        StylePanel(questPanel, new Color(0.42f, 0.55f, 0.74f, 0.85f));
         var qt = MakeText((RectTransform)questPanel.transform, "QuestTitle", "", 15, new Color(1f, 0.9f, 0.5f, 1f), new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -18), new Vector2(330, 22), TextAnchor.MiddleLeft);
         qt.transform.SetParent(questPanel.transform, false);
         var qd = MakeText((RectTransform)questPanel.transform, "QuestDescription", "", 12, Color.white, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, -14), new Vector2(330, 44), TextAnchor.MiddleLeft);
@@ -2070,13 +3836,16 @@ public static class BainoviaSceneBuilder
         qp.transform.SetParent(questPanel.transform, false);
 
         // Interaction prompt (bottom center)
-        var prompt = MakeImage(rt, "InteractionPrompt", new Color(0.05f, 0.06f, 0.1f, 0.85f), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(520, 46));
-        var pt = MakeText((RectTransform)prompt.transform, "PromptText", "", 15, new Color(0.9f, 0.95f, 1f, 1f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        var prompt = MakeImage(rt, "InteractionPrompt", new Color(0.022f, 0.032f, 0.054f, 0.86f), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(520, 46));
+        StylePanel(prompt, new Color(0.42f, 0.56f, 0.78f, 0.9f));
+        var pt = MakeText((RectTransform)prompt.transform, "PromptText", "", 15, new Color(0.92f, 0.96f, 1f, 1f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         pt.transform.SetParent(prompt.transform, false);
+        AddTextOutline(pt, 0.8f);
         prompt.gameObject.SetActive(true);
 
         // Dialogue panel (anchored bottom-center; 265px tall so 9 numbered options never overlap the body)
-        var dlgPanel = MakeImage(rt, "DialoguePanel", new Color(0.05f, 0.06f, 0.1f, 0.92f), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(900, 265));
+        var dlgPanel = MakeImage(rt, "DialoguePanel", new Color(0.022f, 0.032f, 0.054f, 0.94f), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(900, 265));
+        StylePanel(dlgPanel, new Color(0.48f, 0.60f, 0.80f, 0.92f));
         var dlgTitle = MakeText((RectTransform)dlgPanel.transform, "DialogueSpeaker", "", 16, new Color(1f, 0.85f, 0.5f, 1f), new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -18), new Vector2(860, 22), TextAnchor.MiddleLeft);
         dlgTitle.transform.SetParent(dlgPanel.transform, false);
         var dlgBody = MakeText((RectTransform)dlgPanel.transform, "DialogueBody", "", 14, Color.white, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -52), new Vector2(860, 34), TextAnchor.UpperLeft);
@@ -2102,8 +3871,9 @@ public static class BainoviaSceneBuilder
         gameUI.healthBar = health;
         gameUI.healthText = healthTxt;
         gameUI.spiritBar = spirit;
+        gameUI.spiritText = spiritTxt;
         gameUI.rageBar = rage;
-        gameUI.rageText = null;
+        gameUI.rageText = rageTxt;
         gameUI.berserkIndicator = berserk.gameObject;
         gameUI.shieldBar = shield;
         gameUI.shieldText = shieldTxt;
@@ -2134,6 +3904,18 @@ public static class BainoviaSceneBuilder
             so2.FindProperty("promptText").objectReferenceValue = pt;
             so2.ApplyModifiedProperties();
         }
+
+        // Tab menu + settings window. Other systems are resolved in its Start().
+        var gameMenu = canvas.gameObject.AddComponent<GameMenuUI>();
+        if (player != null)
+        {
+            gameMenu.player = player.GetComponent<BainoviaCharacterController>();
+            gameMenu.runeSystem = player.GetComponent<RuneMagicSystem>();
+            gameMenu.inventory = player.GetComponent<InventorySystem>();
+            gameMenu.skillSystem = player.GetComponent<SkillTreeSystem>();
+            gameMenu.spiritSystem = player.GetComponent<SpiritCompanionSystem>();
+        }
+        gameMenu.cameraController = Object.FindObjectOfType<CameraController>();
 
         return canvas.gameObject;
     }

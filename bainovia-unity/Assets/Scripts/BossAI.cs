@@ -79,7 +79,16 @@ public class BossAI : MonoBehaviour
 
     void Update()
     {
-        if (isDead || transitioning || charging || telegraphing || attacking)
+        if (isDead)
+            return;
+
+        // Ability cooldown runs on its own clock, independent of range/state.
+        // (It used to be set after an attack and never decremented, so the boss
+        // attacked once and then stood idle for the rest of the fight.)
+        if (attackTimer > 0f)
+            attackTimer = Mathf.Max(0f, attackTimer - Time.deltaTime);
+
+        if (transitioning || charging || telegraphing || attacking)
             return;
 
         if (health != null && health.IsDead())
@@ -151,6 +160,7 @@ public class BossAI : MonoBehaviour
         attacking = true;
         float dist = Vector3.Distance(transform.position, player.transform.position);
         int choice = PickAttack(dist);
+        Debug.Log($"{gameObject.name} uses {AttackName(choice)} (phase {currentPhase})");
 
         switch (choice)
         {
@@ -171,6 +181,17 @@ public class BossAI : MonoBehaviour
         attacking = false;
         actionRoutine = null;
         attackTimer = AttackCooldownForPhase();
+    }
+
+    string AttackName(int choice)
+    {
+        switch (choice)
+        {
+            case 0: return "Claw Combo";
+            case 1: return "Pack Roar";
+            case 2: return "Storm Call";
+            default: return "Thunder Charge";
+        }
     }
 
     int PickAttack(float distance)
@@ -251,6 +272,7 @@ public class BossAI : MonoBehaviour
         {
             warning = Instantiate(lightingWarningPrefab, strikePoint, Quaternion.identity);
             warning.transform.localScale = Vector3.one * (lightningRadius * 2f);
+            warning.SetActive(true);
         }
 
         yield return new WaitForSecondsRealtime(lightningWindup);

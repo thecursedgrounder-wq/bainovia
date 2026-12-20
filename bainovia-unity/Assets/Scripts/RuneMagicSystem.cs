@@ -84,7 +84,7 @@ public class RuneMagicSystem : MonoBehaviour
                 type = rune,
                 name = rune.ToString(),
                 spiritCost = GetSpiritCost(rune),
-                cooldown = runeCooldown,
+                cooldown = GetBaseCooldown(rune),
                 damage = GetDamage(rune),
                 range = GetRange(rune),
                 level = 1
@@ -101,9 +101,17 @@ public class RuneMagicSystem : MonoBehaviour
         {
             if (runeCooldowns[rune] > 0)
             {
-                runeCooldowns[rune] -= Time.deltaTime;
+                // Clamp at zero so a finished cooldown is exactly "ready", never a
+                // lingering negative value.
+                runeCooldowns[rune] = Mathf.Max(0f, runeCooldowns[rune] - Time.deltaTime);
             }
         }
+    }
+
+    /// <summary>Base cooldown for a rune before upgrades: the Spirit rune uses spiritCooldown, all others runeCooldown.</summary>
+    float GetBaseCooldown(RuneType runeType)
+    {
+        return runeType == RuneType.Spirit ? spiritCooldown : runeCooldown;
     }
 
     void UpdateComboTimer()
@@ -423,6 +431,10 @@ public class RuneMagicSystem : MonoBehaviour
         rune.damage *= 1.2f;
         rune.cooldown *= 0.9f;
 
+        // An in-flight cooldown must not outlast the new (shorter) maximum.
+        if (runeCooldowns.TryGetValue(runeType, out float remaining) && remaining > rune.cooldown)
+            runeCooldowns[runeType] = rune.cooldown;
+
         Debug.Log($"Upgraded {rune.name} to level {rune.level}");
     }
 
@@ -440,7 +452,7 @@ public class RuneMagicSystem : MonoBehaviour
         if (!runeCooldowns.ContainsKey(runeType))
             return 0f;
 
-        return runeCooldowns[runeType];
+        return Mathf.Max(0f, runeCooldowns[runeType]);
     }
 
     public float GetRuneCooldownMax(RuneType runeType)

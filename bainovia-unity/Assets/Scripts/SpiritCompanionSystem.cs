@@ -86,13 +86,18 @@ public class SpiritCompanionSystem : MonoBehaviour
         {
             if (spiritCooldowns[spiritId] > 0)
             {
-                spiritCooldowns[spiritId] -= Time.deltaTime;
+                spiritCooldowns[spiritId] = Mathf.Max(0f, spiritCooldowns[spiritId] - Time.deltaTime);
             }
         }
     }
 
     void HandleSpiritInput()
     {
+        // Summons/dismiss are gameplay input: ignore them while paused in the menu
+        // or while the hero is dead.
+        if (GameMenuUI.IsOpen) return;
+        if (player != null && player.IsDead()) return;
+
         // Summon active spirits (7-9 keys; 1-6 are reserved for runes)
         for (int i = 0; i < collectedSpirits.Count && i < maxActiveSpirits; i++)
         {
@@ -308,7 +313,7 @@ public class SpiritCompanionSystem : MonoBehaviour
         if (!spiritCooldowns.ContainsKey(spiritId))
             return 0f;
 
-        return spiritCooldowns[spiritId];
+        return Mathf.Max(0f, spiritCooldowns[spiritId]);
     }
 
     public int GetCollectedCount()

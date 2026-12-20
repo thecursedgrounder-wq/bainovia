@@ -1,0 +1,309 @@
+DIAG_BEGIN
+==== Assets/Models/ursian/UNITY CHAR.fbx
+UNITY CHAR lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True Animator ctrl=null avatar=UNITY CHARAvatar
+  node_0 lp=(0.00, 0.00, 0.00) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=node_0 verts=43443 bounds=Center: (0.00, 0.53, 0.04), Extents: (0.74, 0.65, 0.36) localBounds=Center: (0.00, -0.06, 0.03), Extents: (0.74, 0.61, 0.25) rootBone=CC_Base_Hip bones=94 mats=1 updateWhenOffscreen=False
+  root lp=(0.00, 0.00, 0.00) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+    CC_Base_Hip lp=(0.00, 0.00, 0.58) lr=(79.18, 359.92, 0.01) ls=(1.00, 1.00, 1.00) active=True
+      CC_Base_Pelvis lp=(0.00, 0.00, 0.00) lr=(11.86, 0.00, 359.99) ls=(1.00, 1.00, 1.00) active=True
+        CC_Base_L_Thigh lp=(-0.09, -0.05, 0.02) lr=(357.74, 359.96, 182.64) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_L_Calf lp=(0.00, 0.26, 0.00) lr=(355.89, 359.57, 356.89) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_CalfTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 1.23, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_CalfTwist02 lp=(0.00, 0.11, 0.00) lr=(0.00, 355.07, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_Foot lp=(0.00, 0.21, 0.00) lr=(75.03, 10.64, 0.52) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_ToeBase lp=(0.00, 0.12, 0.00) lr=(20.37, 357.38, 1.82) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_BigToe1 lp=(-0.03, 0.02, 0.00) lr=(352.36, 350.05, 1.99) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_IndexToe1 lp=(-0.01, 0.02, 0.00) lr=(333.65, 343.49, 3.71) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_MidToe1 lp=(0.00, 0.02, 0.00) lr=(335.30, 344.17, 4.82) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_PinkyToe1 lp=(0.02, 0.00, 0.00) lr=(333.05, 343.45, 9.43) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_RingToe1 lp=(0.01, 0.01, 0.00) lr=(327.86, 341.20, 7.80) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_ToeBaseShareBone lp=(0.00, 0.12, 0.00) lr=(20.37, 357.36, 1.82) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_KneeShareBone lp=(0.00, 0.00, 0.00) lr=(2.00, 1.12, 1.55) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_L_ThighTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 359.71, 0.01) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_ThighTwist02 lp=(0.00, 0.13, 0.00) lr=(0.00, 0.29, 359.99) ls=(1.00, 1.00, 1.00) active=True
+        CC_Base_R_Thigh lp=(0.09, -0.06, 0.01) lr=(357.69, 0.02, 177.24) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_R_Calf lp=(0.00, 0.25, 0.00) lr=(357.38, 0.36, 2.90) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_CalfTwist01 lp=(0.00, 0.00, 0.00) lr=(359.99, 359.14, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_CalfTwist02 lp=(0.00, 0.11, 0.00) lr=(0.01, 4.89, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_Foot lp=(0.00, 0.21, 0.00) lr=(74.02, 350.98, 1.34) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_ToeBase lp=(0.00, 0.11, 0.00) lr=(20.39, 2.62, 358.18) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_BigToe1 lp=(0.03, 0.02, 0.00) lr=(352.36, 9.81, 358.06) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_IndexToe1 lp=(0.01, 0.02, 0.00) lr=(333.64, 16.36, 356.34) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_MidToe1 lp=(0.00, 0.02, 0.00) lr=(335.26, 15.69, 355.23) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_PinkyToe1 lp=(-0.02, 0.00, 0.00) lr=(333.04, 16.41, 350.62) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_RingToe1 lp=(-0.01, 0.01, 0.00) lr=(327.85, 18.65, 352.25) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_ToeBaseShareBone lp=(0.00, 0.11, 0.00) lr=(20.39, 2.64, 358.18) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_KneeShareBone lp=(0.00, 0.00, 0.00) lr=(1.28, 359.21, 358.55) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_R_ThighTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 0.24, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_ThighTwist02 lp=(0.00, 0.13, 0.00) lr=(0.00, 359.76, 0.00) ls=(1.00, 1.00, 1.00) active=True
+      CC_Base_Waist lp=(0.00, 0.05, 0.01) lr=(9.04, 0.00, 359.92) ls=(1.00, 1.00, 1.00) active=True
+        CC_Base_Spine01 lp=(0.00, 0.03, 0.00) lr=(0.57, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_Spine02 lp=(0.00, 0.07, 0.00) lr=(340.37, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_Clavicle lp=(-0.11, 0.17, 0.01) lr=(20.37, 345.76, 85.33) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_Upperarm lp=(0.00, 0.09, 0.00) lr=(13.23, 359.82, 359.53) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_Forearm lp=(0.00, 0.18, 0.00) lr=(0.14, 0.20, 0.04) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_UpperarmTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 0.02, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_RibsTwist lp=(-0.05, 0.03, 0.05) lr=(280.92, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_Breast lp=(0.00, 0.01, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_NeckTwist01 lp=(0.00, 0.15, 0.00) lr=(61.34, 0.86, 2.46) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_NeckTwist02 lp=(0.00, 0.03, 0.00) lr=(0.00, -0.01, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_Head lp=(0.00, 0.03, 0.00) lr=(346.49, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_Clavicle lp=(0.11, 0.17, 0.02) lr=(20.37, 14.23, 274.65) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_Upperarm lp=(0.00, 0.09, 0.00) lr=(13.23, 0.18, 0.47) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_Forearm lp=(0.00, 0.20, 0.00) lr=(0.14, 359.80, 359.96) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_UpperarmTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 359.98, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_RibsTwist lp=(0.05, 0.03, 0.05) lr=(280.92, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_Breast lp=(0.00, 0.01, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+  CLIP '0_T-Pose' len=0.02 humanMotion=True legacy=False
+  CLIP '0_T-Pose(0)' len=0.02 humanMotion=True legacy=False
+  AVATAR UNITY CHARAvatar isHuman=True isValid=True generic=False
+    humanDescription skeleton=97 humanBones=46 upperArmTwist=0.5 armStretch=0.05 legStretch=0.05 feetSpacing=0
+    human Hips -> CC_Base_Hip (limit 0,0)
+    human LeftUpperLeg -> CC_Base_L_Thigh (limit 0,0)
+    human RightUpperLeg -> CC_Base_R_Thigh (limit 0,0)
+    human LeftLowerLeg -> CC_Base_L_Calf (limit 0,0)
+    human RightLowerLeg -> CC_Base_R_Calf (limit 0,0)
+    human LeftFoot -> CC_Base_L_Foot (limit 0,0)
+    human RightFoot -> CC_Base_R_Foot (limit 0,0)
+    human Spine -> CC_Base_Waist (limit 0,0)
+    human Chest -> CC_Base_Spine01 (limit 0,0)
+    human Neck -> CC_Base_NeckTwist01 (limit 0,0)
+    human Head -> CC_Base_Head (limit 0,0)
+    human LeftShoulder -> CC_Base_L_Clavicle (limit 0,0)
+    human RightShoulder -> CC_Base_R_Clavicle (limit 0,0)
+    human LeftUpperArm -> CC_Base_L_Upperarm (limit 0,0)
+    human RightUpperArm -> CC_Base_R_Upperarm (limit 0,0)
+    human LeftLowerArm -> CC_Base_L_Forearm (limit 0,0)
+    human RightLowerArm -> CC_Base_R_Forearm (limit 0,0)
+    human LeftHand -> CC_Base_L_Hand (limit 0,0)
+    human RightHand -> CC_Base_R_Hand (limit 0,0)
+    human LeftToes -> CC_Base_L_ToeBase (limit 0,0)
+    human RightToes -> CC_Base_R_ToeBase (limit 0,0)
+    human Left Thumb Proximal -> CC_Base_L_Thumb1 (limit 0,0)
+    human Left Thumb Intermediate -> CC_Base_L_Thumb2 (limit 0,0)
+    human Left Thumb Distal -> CC_Base_L_Thumb3 (limit 0,0)
+    human Left Index Proximal -> CC_Base_L_Index1 (limit 0,0)
+    human Left Index Intermediate -> CC_Base_L_Index2 (limit 0,0)
+    human Left Index Distal -> CC_Base_L_Index3 (limit 0,0)
+    human Left Middle Proximal -> CC_Base_L_Mid1 (limit 0,0)
+    human Left Middle Intermediate -> CC_Base_L_Mid2 (limit 0,0)
+    human Left Middle Distal -> CC_Base_L_Mid3 (limit 0,0)
+    human Left Little Proximal -> CC_Base_L_Pinky1 (limit 0,0)
+    human Left Little Intermediate -> CC_Base_L_Pinky2 (limit 0,0)
+    human Left Little Distal -> CC_Base_L_Pinky3 (limit 0,0)
+    human Right Thumb Proximal -> CC_Base_R_Thumb1 (limit 0,0)
+    human Right Thumb Intermediate -> CC_Base_R_Thumb2 (limit 0,0)
+    human Right Thumb Distal -> CC_Base_R_Thumb3 (limit 0,0)
+    human Right Index Proximal -> CC_Base_R_Index1 (limit 0,0)
+    human Right Index Intermediate -> CC_Base_R_Index2 (limit 0,0)
+    human Right Index Distal -> CC_Base_R_Index3 (limit 0,0)
+    human Right Middle Proximal -> CC_Base_R_Mid1 (limit 0,0)
+    human Right Middle Intermediate -> CC_Base_R_Mid2 (limit 0,0)
+    human Right Middle Distal -> CC_Base_R_Mid3 (limit 0,0)
+    human Right Little Proximal -> CC_Base_R_Pinky1 (limit 0,0)
+    human Right Little Intermediate -> CC_Base_R_Pinky2 (limit 0,0)
+    human Right Little Distal -> CC_Base_R_Pinky3 (limit 0,0)
+    human UpperChest -> CC_Base_Spine02 (limit 0,0)
+  CLIP '__preview__0_T-Pose' len=1.00 humanMotion=True legacy=False
+  CLIP '__preview__0_T-Pose(0)' len=1.00 humanMotion=True legacy=False
+==== Assets/Models/ursian/idle.fbx
+idle lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True Animator ctrl=null avatar=idleAvatar
+  root lp=(0.00, 0.00, 0.00) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+    CC_Base_Hip lp=(0.00, 0.00, 0.53) lr=(74.92, 0.11, 359.92) ls=(1.00, 1.00, 1.00) active=True
+      CC_Base_Pelvis lp=(0.00, 0.00, 0.00) lr=(16.37, 0.03, 0.18) ls=(1.00, 1.00, 1.00) active=True
+        CC_Base_L_Thigh lp=(-0.09, -0.01, 0.00) lr=(358.25, 0.02, 183.42) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_L_Calf lp=(0.00, 0.23, 0.00) lr=(358.38, 359.81, 355.78) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_CalfTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 0.64, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_CalfTwist02 lp=(0.00, 0.11, 0.00) lr=(0.00, 355.25, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_Foot lp=(0.00, 0.22, 0.00) lr=(72.61, 10.48, 1.13) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_ToeBase lp=(0.00, 0.11, 0.00) lr=(20.37, 357.38, 1.82) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_BigToe1 lp=(-0.03, 0.01, 0.00) lr=(352.37, 349.80, 2.08) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_IndexToe1 lp=(-0.01, 0.02, 0.00) lr=(333.67, 343.21, 3.81) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_MidToe1 lp=(0.00, 0.02, 0.00) lr=(335.31, 343.88, 4.92) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_PinkyToe1 lp=(0.02, 0.00, 0.00) lr=(333.07, 343.16, 9.53) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_RingToe1 lp=(0.01, 0.01, 0.00) lr=(327.89, 340.90, 7.91) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_ToeBaseShareBone lp=(0.00, 0.11, 0.00) lr=(20.37, 357.36, 1.82) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_KneeShareBone lp=(0.00, 0.00, 0.00) lr=(0.77, 0.59, 2.11) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_L_ThighTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 359.84, 0.01) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_ThighTwist02 lp=(0.00, 0.11, 0.00) lr=(0.00, 0.16, 359.99) ls=(1.00, 1.00, 1.00) active=True
+        CC_Base_R_Thigh lp=(0.09, -0.02, 0.00) lr=(358.20, 359.99, 176.76) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_R_Calf lp=(0.00, 0.22, 0.00) lr=(358.50, 0.21, 3.75) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_CalfTwist01 lp=(0.00, 0.00, 0.00) lr=(359.99, 359.38, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_CalfTwist02 lp=(0.00, 0.11, 0.00) lr=(0.01, 4.74, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_Foot lp=(0.00, 0.22, 0.00) lr=(71.89, 350.54, 0.51) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_ToeBase lp=(0.00, 0.10, 0.00) lr=(20.39, 2.62, 358.18) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_BigToe1 lp=(0.03, 0.01, 0.00) lr=(352.36, 9.92, 358.02) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_IndexToe1 lp=(0.01, 0.02, 0.00) lr=(333.65, 16.47, 356.30) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_MidToe1 lp=(0.00, 0.02, 0.00) lr=(335.27, 15.80, 355.19) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_PinkyToe1 lp=(-0.02, 0.00, 0.00) lr=(333.05, 16.52, 350.58) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_RingToe1 lp=(-0.01, 0.01, 0.00) lr=(327.86, 18.77, 352.21) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_ToeBaseShareBone lp=(0.00, 0.10, 0.00) lr=(20.39, 2.64, 358.18) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_KneeShareBone lp=(0.00, 0.00, 0.00) lr=(0.72, 359.43, 358.13) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_R_ThighTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 0.17, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_ThighTwist02 lp=(0.00, 0.11, 0.00) lr=(0.00, 359.83, 0.00) ls=(1.00, 1.00, 1.00) active=True
+      CC_Base_Waist lp=(0.00, 0.07, 0.01) lr=(9.50, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        CC_Base_Spine01 lp=(0.00, 0.03, 0.00) lr=(0.14, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_Spine02 lp=(0.00, 0.08, 0.00) lr=(351.77, 359.98, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_Clavicle lp=(-0.08, 0.19, 0.01) lr=(13.45, 346.33, 87.32) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_Upperarm lp=(0.00, 0.12, 0.00) lr=(13.23, 359.82, 359.53) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_Forearm lp=(0.00, 0.15, 0.00) lr=(0.14, 0.20, 0.04) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_UpperarmTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 0.02, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_RibsTwist lp=(-0.06, 0.04, 0.05) lr=(280.92, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_Breast lp=(0.00, 0.01, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_NeckTwist01 lp=(0.00, 0.17, 0.00) lr=(59.44, 0.92, 1.95) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_NeckTwist02 lp=(0.00, 0.03, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_Head lp=(0.00, 0.03, 0.00) lr=(346.49, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_Clavicle lp=(0.09, 0.19, 0.01) lr=(13.36, 13.75, 273.03) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_Upperarm lp=(0.00, 0.11, 0.00) lr=(13.23, 0.18, 0.47) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_Forearm lp=(0.00, 0.16, 0.00) lr=(0.14, 359.80, 359.96) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_UpperarmTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 359.98, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_RibsTwist lp=(0.06, 0.04, 0.05) lr=(280.92, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_Breast lp=(0.00, 0.01, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+  CLIP '0_T-Pose' len=0.02 humanMotion=True legacy=False
+  CLIP 'relax-378947' len=17.67 humanMotion=True legacy=False
+  AVATAR idleAvatar isHuman=True isValid=True generic=False
+    humanDescription skeleton=96 humanBones=49 upperArmTwist=0.5 armStretch=0.05 legStretch=0.05 feetSpacing=0
+    human Hips -> CC_Base_Hip (limit 0,0)
+    human LeftUpperLeg -> CC_Base_L_Thigh (limit 0,0)
+    human RightUpperLeg -> CC_Base_R_Thigh (limit 0,0)
+    human LeftLowerLeg -> CC_Base_L_Calf (limit 0,0)
+    human RightLowerLeg -> CC_Base_R_Calf (limit 0,0)
+    human LeftFoot -> CC_Base_L_Foot (limit 0,0)
+    human RightFoot -> CC_Base_R_Foot (limit 0,0)
+    human Spine -> CC_Base_Waist (limit 0,0)
+    human Chest -> CC_Base_Spine01 (limit 0,0)
+    human Neck -> CC_Base_NeckTwist01 (limit 0,0)
+    human Head -> CC_Base_Head (limit 0,0)
+    human LeftShoulder -> CC_Base_L_Clavicle (limit 0,0)
+    human RightShoulder -> CC_Base_R_Clavicle (limit 0,0)
+    human LeftUpperArm -> CC_Base_L_Upperarm (limit 0,0)
+    human RightUpperArm -> CC_Base_R_Upperarm (limit 0,0)
+    human LeftLowerArm -> CC_Base_L_Forearm (limit 0,0)
+    human RightLowerArm -> CC_Base_R_Forearm (limit 0,0)
+    human LeftHand -> CC_Base_L_Hand (limit 0,0)
+    human RightHand -> CC_Base_R_Hand (limit 0,0)
+    human LeftToes -> CC_Base_L_ToeBase (limit 0,0)
+    human RightToes -> CC_Base_R_ToeBase (limit 0,0)
+    human LeftEye -> CC_Base_L_Eye (limit 0,0)
+    human RightEye -> CC_Base_R_Eye (limit 0,0)
+    human Jaw -> CC_Base_UpperJaw (limit 0,0)
+    human Left Thumb Proximal -> CC_Base_L_Thumb1 (limit 0,0)
+    human Left Thumb Intermediate -> CC_Base_L_Thumb2 (limit 0,0)
+    human Left Thumb Distal -> CC_Base_L_Thumb3 (limit 0,0)
+    human Left Index Proximal -> CC_Base_L_Index1 (limit 0,0)
+    human Left Index Intermediate -> CC_Base_L_Index2 (limit 0,0)
+    human Left Index Distal -> CC_Base_L_Index3 (limit 0,0)
+    human Left Middle Proximal -> CC_Base_L_Mid1 (limit 0,0)
+    human Left Middle Intermediate -> CC_Base_L_Mid2 (limit 0,0)
+    human Left Middle Distal -> CC_Base_L_Mid3 (limit 0,0)
+    human Left Little Proximal -> CC_Base_L_Pinky1 (limit 0,0)
+    human Left Little Intermediate -> CC_Base_L_Pinky2 (limit 0,0)
+    human Left Little Distal -> CC_Base_L_Pinky3 (limit 0,0)
+    human Right Thumb Proximal -> CC_Base_R_Thumb1 (limit 0,0)
+    human Right Thumb Intermediate -> CC_Base_R_Thumb2 (limit 0,0)
+    human Right Thumb Distal -> CC_Base_R_Thumb3 (limit 0,0)
+    human Right Index Proximal -> CC_Base_R_Index1 (limit 0,0)
+    human Right Index Intermediate -> CC_Base_R_Index2 (limit 0,0)
+    human Right Index Distal -> CC_Base_R_Index3 (limit 0,0)
+    human Right Middle Proximal -> CC_Base_R_Mid1 (limit 0,0)
+    human Right Middle Intermediate -> CC_Base_R_Mid2 (limit 0,0)
+    human Right Middle Distal -> CC_Base_R_Mid3 (limit 0,0)
+    human Right Little Proximal -> CC_Base_R_Pinky1 (limit 0,0)
+    human Right Little Intermediate -> CC_Base_R_Pinky2 (limit 0,0)
+    human Right Little Distal -> CC_Base_R_Pinky3 (limit 0,0)
+    human UpperChest -> CC_Base_Spine02 (limit 0,0)
+  CLIP '__preview__0_T-Pose' len=1.00 humanMotion=True legacy=False
+  CLIP '__preview__relax-378947' len=17.67 humanMotion=True legacy=False
+CLIP Assets/Animations/RPG/RPG-Character@HumanoidIdle.FBX: animType=Human clipAnimType?
+   clip '__preview__Take 001' len=36.67 humanMotion=True legacy=False empty=False
+   clip 'HumanoidIdle' len=1.00 humanMotion=False legacy=False empty=True
+CLIP Assets/Animations/RPG/RPG-Character@HumanoidRun.FBX: animType=Human clipAnimType?
+   clip '__preview__Take 001' len=19.17 humanMotion=True legacy=False empty=False
+   clip 'HumanoidRun' len=1.00 humanMotion=False legacy=False empty=True
+CLIP Assets/Animations/RPG/RPG-Character@2Hand-Sword-Attack1.FBX: animType=Human clipAnimType?
+   clip '__preview__Take 001' len=1.20 humanMotion=True legacy=False empty=False
+   clip '2Hand-Sword-Attack1' len=1.20 humanMotion=True legacy=False empty=False
+Player lp=(0.00, 1.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True Animator ctrl=null avatar=null
+  HumanModel lp=(0.00, -0.89, 0.00) lr=(0.00, 0.00, 0.00) ls=(0.68, 0.68, 0.68) active=True Animator ctrl=null avatar=null
+    Rig lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+      Knight_ArmLeft lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=Cube.125 verts=486 bounds=Center: (-0.35, 0.88, 0.00), Extents: (0.32, 0.10, 0.12) localBounds=Center: (-0.51, 1.12, -0.01), Extents: (0.46, 0.15, 0.18) rootBone=root bones=41 mats=1 updateWhenOffscreen=True
+      Knight_ArmRight lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=Cube.126 verts=486 bounds=Center: (0.35, 0.88, 0.00), Extents: (0.32, 0.10, 0.12) localBounds=Center: (0.51, 1.12, -0.01), Extents: (0.46, 0.15, 0.18) rootBone=root bones=41 mats=1 updateWhenOffscreen=True
+      Knight_Body lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=PrototypePete_body.020 verts=1141 bounds=Center: (0.00, 0.69, -0.01), Extents: (0.27, 0.31, 0.26) localBounds=Center: (0.00, 0.83, -0.01), Extents: (0.40, 0.46, 0.38) rootBone=root bones=41 mats=1 updateWhenOffscreen=True
+      Knight_Head lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=PrototypePete_head.001 verts=727 bounds=Center: (0.00, 1.32, 0.02), Extents: (0.37, 0.38, 0.35) localBounds=Center: (0.00, 1.77, 0.02), Extents: (0.54, 0.55, 0.51) rootBone=root bones=41 mats=1 updateWhenOffscreen=True
+      Knight_LegLeft lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=Cube.128 verts=438 bounds=Center: (-0.12, 0.24, 0.03), Extents: (0.08, 0.24, 0.19) localBounds=Center: (-0.17, 0.18, 0.04), Extents: (0.12, 0.35, 0.29) rootBone=root bones=41 mats=1 updateWhenOffscreen=True
+      Knight_LegRight lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=Cube.127 verts=438 bounds=Center: (0.12, 0.24, 0.03), Extents: (0.08, 0.24, 0.19) localBounds=Center: (0.17, 0.18, 0.04), Extents: (0.12, 0.35, 0.29) rootBone=root bones=41 mats=1 updateWhenOffscreen=True
+      root lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        hips lp=(0.00, 0.41, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+          spine lp=(0.00, 0.19, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+            chest lp=(0.00, 0.37, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              upperarm.l lp=(-0.21, 0.13, 0.00) lr=(270.00, 86.72, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                lowerarm.l lp=(0.00, 0.24, 0.00) lr=(0.00, 0.00, 6.34) ls=(1.00, 1.00, 1.00) active=True
+              upperarm.r lp=(0.21, 0.13, 0.00) lr=(270.00, 273.28, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                lowerarm.r lp=(0.00, 0.24, 0.00) lr=(0.00, 0.00, 353.66) ls=(1.00, 1.00, 1.00) active=True
+              head lp=(0.00, 0.27, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                Knight_Helmet lp=(0.00, -0.03, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True MR bounds=Center: (0.00, 1.34, 0.06), Extents: (0.39, 0.46, 0.43)
+              Knight_Cape lp=(0.00, 0.24, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True MR bounds=Center: (0.00, 0.57, -0.15), Extents: (0.33, 0.39, 0.12)
+          upperleg.l lp=(-0.17, 0.11, 0.00) lr=(1.99, 180.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+            lowerleg.l lp=(0.00, 0.23, 0.00) lr=(12.20, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              foot.l lp=(0.00, 0.15, 0.00) lr=(305.84, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                toes.l lp=(0.00, 0.17, 0.00) lr=(46.04, 180.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+          upperleg.r lp=(0.17, 0.11, 0.00) lr=(1.99, 180.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+            lowerleg.r lp=(0.00, 0.23, 0.00) lr=(12.20, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              foot.r lp=(0.00, 0.15, 0.00) lr=(305.84, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                toes.r lp=(0.00, 0.17, 0.00) lr=(46.04, 180.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        kneeIK.l lp=(-0.17, 0.29, 0.58) lr=(90.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        control-toe-roll.l lp=(-0.17, 0.03, 0.25) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+          control-heel-roll.l lp=(0.00, 0.36, 0.00) lr=(0.00, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+            control-foot-roll.l lp=(0.00, 0.21, 0.00) lr=(313.96, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+              heelIK.l lp=(0.00, 0.17, 0.00) lr=(313.96, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              IK-foot.l lp=(0.00, 0.17, 0.00) lr=(0.00, 180.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+            IK-toe.l lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        kneeIK.r lp=(0.17, 0.29, 0.58) lr=(90.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        control-toe-roll.r lp=(0.17, 0.03, 0.25) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+          control-heel-roll.r lp=(0.00, 0.36, 0.00) lr=(0.00, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+            control-foot-roll.r lp=(0.00, 0.21, 0.00) lr=(313.96, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+              heelIK.r lp=(0.00, 0.17, 0.00) lr=(313.96, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              IK-foot.r lp=(0.00, 0.17, 0.00) lr=(0.00, 180.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+            IK-toe.r lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        elbowIK.l lp=(-0.45, 1.11, -0.59) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        handIK.l lp=(-0.71, 1.11, 0.00) lr=(270.00, 90.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        elbowIK.r lp=(0.45, 1.11, -0.59) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        handIK.r lp=(0.71, 1.11, 0.00) lr=(270.00, 270.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+  WerebearModel lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=False
+    Model lp=(0.00, -0.09, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True Animator ctrl=WerebearAnimator avatar=UNITY CHARAvatar
+      node_0 lp=(0.00, 0.00, 0.00) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True SMR mesh=node_0 verts=43443 bounds=Center: (0.00, 1.44, 0.04), Extents: (0.74, 0.65, 0.36) localBounds=Center: (0.00, -0.06, 0.03), Extents: (0.74, 0.61, 0.25) rootBone=CC_Base_Hip bones=94 mats=1 updateWhenOffscreen=False
+      root lp=(0.00, 0.00, 0.00) lr=(270.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        CC_Base_Hip lp=(0.00, 0.00, 0.58) lr=(79.18, 359.92, 0.01) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_Pelvis lp=(0.00, 0.00, 0.00) lr=(11.86, 0.00, 359.99) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_L_Thigh lp=(-0.09, -0.05, 0.02) lr=(357.74, 359.96, 182.64) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_Calf lp=(0.00, 0.26, 0.00) lr=(355.89, 359.57, 356.89) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_CalfTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 1.23, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_Foot lp=(0.00, 0.21, 0.00) lr=(75.03, 10.64, 0.52) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_KneeShareBone lp=(0.00, 0.00, 0.00) lr=(2.00, 1.12, 1.55) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_L_ThighTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 359.71, 0.01) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_ThighTwist02 lp=(0.00, 0.13, 0.00) lr=(0.00, 0.29, 359.99) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_R_Thigh lp=(0.09, -0.06, 0.01) lr=(357.69, 0.02, 177.24) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_Calf lp=(0.00, 0.25, 0.00) lr=(357.38, 0.36, 2.90) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_CalfTwist01 lp=(0.00, 0.00, 0.00) lr=(359.99, 359.14, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_Foot lp=(0.00, 0.21, 0.00) lr=(74.02, 350.98, 1.34) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_KneeShareBone lp=(0.00, 0.00, 0.00) lr=(1.28, 359.21, 358.55) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_R_ThighTwist01 lp=(0.00, 0.00, 0.00) lr=(0.00, 0.24, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_ThighTwist02 lp=(0.00, 0.13, 0.00) lr=(0.00, 359.76, 0.00) ls=(1.00, 1.00, 1.00) active=True
+          CC_Base_Waist lp=(0.00, 0.05, 0.01) lr=(9.04, 0.00, 359.92) ls=(1.00, 1.00, 1.00) active=True
+            CC_Base_Spine01 lp=(0.00, 0.03, 0.00) lr=(0.57, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+              CC_Base_Spine02 lp=(0.00, 0.07, 0.00) lr=(340.37, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_Clavicle lp=(-0.11, 0.17, 0.01) lr=(20.37, 345.76, 85.33) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_L_RibsTwist lp=(-0.05, 0.03, 0.05) lr=(280.92, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_NeckTwist01 lp=(0.00, 0.15, 0.00) lr=(61.34, 0.86, 2.46) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_Clavicle lp=(0.11, 0.17, 0.02) lr=(20.37, 14.23, 274.65) ls=(1.00, 1.00, 1.00) active=True
+                CC_Base_R_RibsTwist lp=(0.05, 0.03, 0.05) lr=(280.92, 0.00, 180.00) ls=(1.00, 1.00, 1.00) active=True
+  AttackPoint lp=(0.00, 1.30, 1.60) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+  SpiritSpawnPoint lp=(0.00, 2.50, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+  WolfSpiritModel lp=(0.00, -1.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(0.57, 0.57, 0.57) active=False Animator ctrl=null avatar=null
+    animal-dog lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+      root lp=(0.00, 0.00, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True
+        body lp=(0.00, 0.18, 0.00) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True MR bounds=Center: (0.00, 0.50, 0.07), Extents: (0.36, 0.40, 0.43)
+        leg-back-left lp=(-0.25, 0.30, -0.25) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True MR bounds=Center: (-0.14, 0.09, -0.14), Extents: (0.11, 0.09, 0.11)
+        leg-back-right lp=(0.25, 0.30, -0.25) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True MR bounds=Center: (0.14, 0.09, -0.14), Extents: (0.11, 0.09, 0.11)
+        leg-front-left lp=(-0.25, 0.30, 0.25) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True MR bounds=Center: (-0.14, 0.09, 0.14), Extents: (0.11, 0.09, 0.11)
+        leg-front-right lp=(0.25, 0.30, 0.25) lr=(0.00, 0.00, 0.00) ls=(1.00, 1.00, 1.00) active=True MR bounds=Center: (0.14, 0.09, 0.14), Extents: (0.11, 0.09, 0.11)
+DIAG_END
