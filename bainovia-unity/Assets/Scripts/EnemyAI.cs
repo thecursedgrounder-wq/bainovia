@@ -41,24 +41,12 @@ public class EnemyAI : MonoBehaviour
         navAgent = GetComponent<NavMeshAgent>();
         if (health == null) health = GetComponent<Health>();
         if (animator == null) animator = GetComponent<Animator>();
-        if (gameObject.name == "Ancient Spirit" || gameObject.name.Contains("Ancient") || gameObject.name == "Thunder Wolf" || gameObject.name.Contains("Thunder"))
-        {
-            var smr = GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (smr != null && (gameObject.name.Contains("Ancient") || gameObject.name.Contains("Thunder")))
-            {
-                string boneNames = "";
-                for (int i = 0; i < Mathf.Min(smr.bones.Length, 6); i++) boneNames += smr.bones[i].name + ",";
-                Debug.Log(gameObject.name + " BONES: smr.bones=" + smr.bones.Length + " rootBone=" + (smr.rootBone!=null?smr.rootBone.name:"null") + " first6=" + boneNames);
-
-            }
-            Debug.Log($"{gameObject.name} DEBUG: animator={(animator!=null)}, controller={(animator!=null && animator.runtimeAnimatorController!=null?animator.runtimeAnimatorController.name:"none")}, avatar={(animator!=null && animator.avatar!=null?animator.avatar.name+" valid="+animator.avatar.isValid:"none")}, smr={(smr!=null?smr.name+" bones="+smr.bones.Length+" weights="+smr.sharedMesh.boneWeights.Length+" rootBone="+(smr.rootBone!=null?smr.rootBone.name:"null"):"none")}, childCount={transform.childCount}");
-        }
-
         if (player == null)
             player = FindObjectOfType<BainoviaCharacterController>();
 
         currentState = AIState.Patrol;
-        navAgent.speed = patrolSpeed;
+        if (navAgent != null) navAgent.speed = patrolSpeed;
+        SyncAnimator();
     }
 
     void Update()
@@ -75,40 +63,61 @@ public class EnemyAI : MonoBehaviour
             Die();
             return;
         }
-        if ((gameObject.name.Contains("Ancient") || gameObject.name.Contains("Thunder")) && Time.frameCount % 60 == 0)
-        {
-            if (animator != null)
-            {
-                var st = animator.GetCurrentAnimatorStateInfo(0);
-                bool isDeadParam = animator.GetBool("IsDead");
-                bool isWalkingParam = animator.GetBool("IsWalking");
-                string stateName = st.IsName("Idle") ? "Idle" : st.IsName("Walk") ? "Walk" : st.IsName("Cast") ? "Cast" : st.IsName("Death") ? "Death" : "OTHER";
-                var smr2 = GetComponentInChildren<SkinnedMeshRenderer>(true);
-                string boneInfo = "";
-                if (smr2 != null && smr2.bones.Length > 5)
-                {
-                    var b = smr2.bones[5];
-                    boneInfo = " HeadPos=" + b.position.ToString("F3") + " HeadRot=" + b.rotation.eulerAngles.ToString("F1");
-                }
-                Debug.Log(gameObject.name + " RUNTIME: state=" + stateName + " normalizedTime=" + st.normalizedTime.ToString("F2") + " speed=" + st.speed.ToString("F2") + " isDeadParam=" + isDeadParam + boneInfo);
-            }
-        }
-
         // Do not chase/attack a dead player (it would otherwise be a forever-loop).
         if (player != null && player.IsDead())
         {
             if (navAgent != null && navAgent.hasPath)
                 navAgent.ResetPath();
-            if (animator != null)
-            {
-                animator.SetBool("IsRunning", false);
-                animator.SetBool("IsAttacking", false);
-            }
+            currentState = AIState.Idle;
+            SyncAnimator();
             return;
         }
 
         HandleStun();
         UpdateAIState();
+        SyncAnimator();
+    }
+
+    /// <summary>
+    /// Central animator sync. The flags are mutually exclusive so the state
+    /// machine always picks the right clip: Walk/Run for locomotion, a one-shot
+    /// Attack/Cast trigger while attacking, Stun while stunned, Death on death.
+    /// Driving every bool from the authoritative AI state here prevents stale
+    /// flags (e.g. IsWalking staying true while chasing, or IsRunning staying
+    /// true while attacking) that used to freeze enemies in the wrong clip.
+    /// </summary>
+    void SyncAnimator()
+    {
+        if (animator == null) return;
+
+        bool moving = navAgent != null && navAgent.enabled &&
+                      navAgent.velocity.sqrMagnitude > 0.04f;
+        bool walking = currentState == AIState.Patrol && moving;
+        bool running = (currentState == AIState.Chase || currentState == AIState.Flee) && moving;
+        bool attacking = currentState == AIState.Attack;
+        bool stunned = currentState == AIState.Stunned;
+
+        // Highest-priority states suppress the lower-priority flags, otherwise
+        // the Idle -> Walk/Run transitions are evaluated before Stun/Death and
+        // would win the race.
+        if (isDead)
+        {
+            walking = running = attacking = stunned = false;
+        }
+        else if (stunned)
+        {
+            walking = running = attacking = false;
+        }
+        else if (attacking)
+        {
+            walking = running = false;
+        }
+
+        animator.SetBool("IsWalking", walking);
+        animator.SetBool("IsRunning", running);
+        animator.SetBool("IsAttacking", attacking);
+        animator.SetBool("IsStunned", stunned);
+        animator.SetBool("IsDead", isDead);
     }
 
     void HandleStun()
@@ -119,8 +128,6 @@ public class EnemyAI : MonoBehaviour
             if (stunTimer <= 0)
             {
                 currentState = AIState.Chase;
-                if (animator != null)
-                    animator.SetBool("IsStunned", false);
             }
         }
     }
@@ -190,12 +197,6 @@ public class EnemyAI : MonoBehaviour
         {
             currentPatrolIndex = (currentPatrolIndex + 1) % patrolPoints.Length;
         }
-
-        // Update animator
-        if (animator != null)
-        {
-            animator.SetBool("IsWalking", navAgent.velocity.magnitude > 0.1f);
-        }
     }
 
     void HandleChase()
@@ -227,12 +228,6 @@ public class EnemyAI : MonoBehaviour
         // Chase player
         navAgent.SetDestination(player.transform.position);
         navAgent.speed = chaseSpeed;
-
-        // Update animator
-        if (animator != null)
-        {
-            animator.SetBool("IsRunning", true);
-        }
     }
 
     void HandleAttack()
@@ -249,11 +244,6 @@ public class EnemyAI : MonoBehaviour
         if (distanceToPlayer > attackRange * 1.2f)
         {
             currentState = AIState.Chase;
-            if (animator != null)
-            {
-                animator.SetBool("IsRunning", true);
-                animator.SetBool("IsAttacking", false);
-            }
             return;
         }
 
@@ -267,13 +257,6 @@ public class EnemyAI : MonoBehaviour
         {
             PerformAttack();
             attackTimer = attackCooldown;
-        }
-
-        // Update animator
-        if (animator != null)
-        {
-            animator.SetBool("IsAttacking", true);
-            animator.SetBool("IsRunning", false);
         }
     }
 
@@ -318,8 +301,6 @@ public class EnemyAI : MonoBehaviour
             if (isCaster)
             {
                 animator.SetTrigger("Cast");
-                // TEMP VERIFICATION HACK: kill caster shortly after casting so Death plays.
-                StartCoroutine(DieAfterCastDebug());
             }
             else
                 animator.SetTrigger("Attack");
@@ -333,7 +314,7 @@ public class EnemyAI : MonoBehaviour
 
     bool DetectPlayer()
     {
-        if (player == null) return false;
+        if (player == null || player.IsDead()) return false;
 
         float distanceToPlayer = Vector3.Distance(transform.position, player.transform.position);
         return distanceToPlayer <= detectionRange;
@@ -347,10 +328,7 @@ public class EnemyAI : MonoBehaviour
         if (navAgent != null)
             navAgent.ResetPath();
 
-        if (animator != null)
-        {
-            animator.SetBool("IsStunned", true);
-        }
+        SyncAnimator();
     }
 
     public void Flee()
@@ -364,21 +342,16 @@ public class EnemyAI : MonoBehaviour
         if (animator != null) animator.SetTrigger("Cast");
     }
 
-    System.Collections.IEnumerator DieAfterCastDebug()
-    {
-        yield return new WaitForSeconds(1.5f);
-        if (!isDead) Die();
-    }
-
     void Die()
     {
         isDead = true;
-        navAgent.enabled = false;
-
-        if (animator != null)
+        if (navAgent != null)
         {
-            animator.SetBool("IsDead", true);
+            if (navAgent.hasPath) navAgent.ResetPath();
+            navAgent.enabled = false;
         }
+
+        SyncAnimator();
 
         // Disable this script
         this.enabled = false;
