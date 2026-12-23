@@ -37,6 +37,7 @@ public class CameraController : MonoBehaviour
     private float distance;
     private float shakeTimer;
     private bool orbitActive;
+    private bool cameraLocked;
 
     void Start()
     {
@@ -67,14 +68,18 @@ public class CameraController : MonoBehaviour
 
     void LateUpdate()
     {
-        HandleOrbitZoom();
+        // Space locks the camera to the player (League-style). Holding Space
+        // keeps the camera centred on the player; releasing it frees the camera.
+        cameraLocked = Input.GetKey(KeyCode.Space);
+        if (!cameraLocked)
+            HandleOrbitZoom();
         ApplyTransforms(false);
         HandleCameraShake();
     }
 
     void HandleOrbitZoom()
     {
-        if (GameMenuUI.IsOpen) return;
+        if (GameMenuUI.IsOpen || GameScreensUI.IsBlocking) return;
 
         float wheel = Input.GetAxis("Mouse ScrollWheel");
         if (Mathf.Abs(wheel) > 0.001f)
@@ -119,19 +124,29 @@ public class CameraController : MonoBehaviour
         if (playerBody == null)
             return;
 
-        Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
-        Vector3 targetPosition = playerBody.position + positionOffset + rotation * (Vector3.back * distance);
+        if (cameraLocked)
+        {
+            // Locked: camera sits behind and above the player, following tightly.
+            Quaternion rotation = Quaternion.Euler(defaultPitch, defaultYaw, 0f);
+            Vector3 targetPosition = playerBody.position + positionOffset + rotation * (Vector3.back * defaultDistance);
+            transform.position = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime * followSmooth * 2f);
+            transform.rotation = rotation;
+            return;
+        }
+
+        Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+        Vector3 targetPos = playerBody.position + positionOffset + rot * (Vector3.back * distance);
 
         if (snap)
         {
-            transform.position = targetPosition;
+            transform.position = targetPos;
         }
         else
         {
-            transform.position = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime * followSmooth);
+            transform.position = Vector3.Lerp(transform.position, targetPos, Time.deltaTime * followSmooth);
         }
 
-        transform.rotation = rotation;
+        transform.rotation = rot;
     }
 
     void HandleCameraShake()

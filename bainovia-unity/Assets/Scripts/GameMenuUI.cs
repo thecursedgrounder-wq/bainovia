@@ -57,8 +57,8 @@ public class GameMenuUI : MonoBehaviour
     bool showHealthBars;
     float masterVolume = 0.8f;
     float sfxVolume = 1f;
+    float ambienceVolume = 0.7f;
     float sensitivity = 100f;
-    readonly Dictionary<AudioSource, float> baseSourceVolumes = new Dictionary<AudioSource, float>();
 
     void Start()
     {
@@ -71,9 +71,6 @@ public class GameMenuUI : MonoBehaviour
         if (spiritSystem == null) spiritSystem = FindObjectOfType<SpiritCompanionSystem>();
         if (cameraController == null) cameraController = FindObjectOfType<CameraController>();
         if (dialogueSystem == null) dialogueSystem = FindObjectOfType<DialogueSystem>();
-
-        foreach (var src in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            if (src != null && !baseSourceVolumes.ContainsKey(src)) baseSourceVolumes[src] = src.volume;
 
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         BuildResolutions();
@@ -88,7 +85,7 @@ public class GameMenuUI : MonoBehaviour
         if (IsOpen)
         {
             IsOpen = false;
-            Time.timeScale = savedTimeScale;
+            Time.timeScale = GameScreensUI.IsBlocking ? 0f : savedTimeScale;
         }
     }
 
@@ -97,7 +94,7 @@ public class GameMenuUI : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Tab))
         {
             if (IsOpen) CloseMenu();
-            else if (dialogueSystem == null || !dialogueSystem.IsDialogueActive()) OpenMenu();
+            else if (!GameScreensUI.IsBlocking && (dialogueSystem == null || !dialogueSystem.IsDialogueActive())) OpenMenu();
         }
         else if (IsOpen && Input.GetKeyDown(KeyCode.Escape))
         {
@@ -109,12 +106,23 @@ public class GameMenuUI : MonoBehaviour
     {
         if (IsOpen) return;
         IsOpen = true;
-        savedTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
+        // When opened over a full-screen menu (main menu / pause) the game
+        // must stay frozen after the journal closes again.
+        savedTimeScale = (Time.timeScale > 0f && !GameScreensUI.IsBlocking) ? Time.timeScale : 1f;
         Time.timeScale = 0f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         RebuildContent();
         root.SetActive(true);
+        GameScreensUI.SetHudVisible(false);
+    }
+
+    /// <summary>Open the journal directly on the Settings tab (from the main / pause menu).</summary>
+    public void OpenAtSettings()
+    {
+        currentTab = TabSettings;
+        if (IsOpen) { RebuildContent(); return; }
+        OpenMenu();
     }
 
     public void CloseMenu()
@@ -122,8 +130,10 @@ public class GameMenuUI : MonoBehaviour
         if (!IsOpen) return;
         IsOpen = false;
         root.SetActive(false);
-        Time.timeScale = savedTimeScale;
+        Time.timeScale = GameScreensUI.IsBlocking ? 0f : savedTimeScale;
         SaveSettings();
+        if (GameScreensUI.IsBlocking) GameScreensUI.NotifyJournalClosed();
+        else GameScreensUI.SetHudVisible(true);
     }
 
     // ---------------------------------------------------------------- visual helpers
@@ -187,6 +197,11 @@ public class GameMenuUI : MonoBehaviour
         cb.colorMultiplier = 1f;
         btn.colors = cb;
         btn.navigation = new Navigation { mode = Navigation.Mode.None };
+        btn.onClick.AddListener(() => AudioManager.Play("ui_click"));
+        var hover = img.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+        var enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
+        enter.callback.AddListener(_ => AudioManager.Play("ui_hover"));
+        hover.triggers.Add(enter);
         if (onClick != null) btn.onClick.AddListener(onClick);
         var t = MakeText(img.transform, "Label", label, fontSize, TextCol, 0, 0, w, h, TextAnchor.MiddleCenter);
         Stretch((RectTransform)t.transform, 6, 6, 0, 0);
@@ -600,8 +615,8 @@ public class GameMenuUI : MonoBehaviour
     void BuildSettingsTab()
     {
         // Four visible windows at once: Display, Audio, Gameplay, Controls.
-        var display = MakeWindow("DISPLAY", 0, 0, 590, 400);
-        var audio = MakeWindow("AUDIO", 0, 416, 590, 344);
+        var display = MakeWindow("DISPLAY", 0, 0, 590, 340);
+        var audio = MakeWindow("AUDIO", 0, 356, 590, 404);
         var gameplay = MakeWindow("GAMEPLAY", 610, 0, 590, 430);
         var controls = MakeWindow("CONTROLS", 610, 446, 590, 314);
 
@@ -632,18 +647,23 @@ public class GameMenuUI : MonoBehaviour
         MakeButton(display, "DefaultsBtn", "Restore Default Settings", x1, y, 300, 36, RestoreDefaults, 15);
 
         // --- Audio
-        y = 56f;
+        y = 52f;
         MakeText(audio, "MasterLabel", "Master Volume", 16, TextCol, x1, y, 200, 26, TextAnchor.MiddleLeft);
         var masterVal = MakeText(audio, "MasterValue", Mathf.RoundToInt(masterVolume * 100f) + "%", 16, Gold, 470, y, 100, 26, TextAnchor.MiddleRight);
-        MakeSlider(audio, "MasterSlider", 20, y + 34, 550, 24, 0f, 1f, masterVolume, v => { masterVolume = v; masterVal.text = Mathf.RoundToInt(v * 100f) + "%"; ApplyAudio(); });
+        MakeSlider(audio, "MasterSlider", 20, y + 32, 550, 24, 0f, 1f, masterVolume, v => { masterVolume = v; masterVal.text = Mathf.RoundToInt(v * 100f) + "%"; ApplyAudio(); });
 
-        y += 96f;
+        y += 82f;
         MakeText(audio, "SfxLabel", "Effects Volume", 16, TextCol, x1, y, 200, 26, TextAnchor.MiddleLeft);
         var sfxVal = MakeText(audio, "SfxValue", Mathf.RoundToInt(sfxVolume * 100f) + "%", 16, Gold, 470, y, 100, 26, TextAnchor.MiddleRight);
-        MakeSlider(audio, "SfxSlider", 20, y + 34, 550, 24, 0f, 1f, sfxVolume, v => { sfxVolume = v; sfxVal.text = Mathf.RoundToInt(v * 100f) + "%"; ApplyAudio(); });
+        MakeSlider(audio, "SfxSlider", 20, y + 32, 550, 24, 0f, 1f, sfxVolume, v => { sfxVolume = v; sfxVal.text = Mathf.RoundToInt(v * 100f) + "%"; ApplyAudio(); });
 
-        y += 100f;
-        MakeText(audio, "AudioHint", "Volume changes apply immediately and are saved when you close the menu.", 13, Dim, x1, y, 550, 40);
+        y += 82f;
+        MakeText(audio, "AmbLabel", "Ambience Volume", 16, TextCol, x1, y, 200, 26, TextAnchor.MiddleLeft);
+        var ambVal = MakeText(audio, "AmbValue", Mathf.RoundToInt(ambienceVolume * 100f) + "%", 16, Gold, 470, y, 100, 26, TextAnchor.MiddleRight);
+        MakeSlider(audio, "AmbSlider", 20, y + 32, 550, 24, 0f, 1f, ambienceVolume, v => { ambienceVolume = v; ambVal.text = Mathf.RoundToInt(v * 100f) + "%"; ApplyAudio(); });
+
+        y += 86f;
+        MakeText(audio, "AudioHint", "Volume changes apply immediately and are saved when you close the menu. Ambience drops while a menu is open.", 13, Dim, x1, y, 550, 44);
 
         // --- Gameplay
         y = 56f;
@@ -663,18 +683,21 @@ public class GameMenuUI : MonoBehaviour
         MakeText(gameplay, "GameHint", "Changes apply immediately. Sensitivity scales Alt + right-drag camera orbit.", 13, Dim, x1, y + 6, 550, 40);
 
         // --- Controls (read-only reference)
-        string[] lines =
+        var lines = new List<string>
         {
             "Right Mouse  —  Move / attack-move / heavy attack",
             "Left Mouse  —  Attack target under cursor",
             "Q W E R F D  —  Storm, Frost, Wind, Spirit, Blood, Forbidden runes",
             "Hold `  —  Target-only cast    1-3 / Z  —  Spirit summon / ability",
-            "Space  —  Dodge    Home  —  Recenter camera    Alt + Drag  —  Orbit",
-            "T  —  Interact    G  —  Human / Werebear form",
-            "F5  —  Quick save    F9  —  Quick load",
-            "TAB  —  Open / close this journal    ESC  —  Close menu"
+            "Space  —  Hold to lock camera on hero    Home  —  Recenter camera",
+            "Alt + Drag  —  Orbit camera    Left Shift  —  Dodge    T  —  Interact",
         };
-        for (int i = 0; i < lines.Length; i++)
+        // Developer shortcuts: the keys work in every build, but the line is
+        // listed only in a development build (editor play / Development player).
+        if (Debug.isDebugBuild)
+            lines.Add("F5  —  Dev: save slot    F9  —  Dev: load slot");
+        lines.Add("TAB  —  Open / close this journal    ESC  —  Close menu");
+        for (int i = 0; i < lines.Count; i++)
             MakeText(controls, "Ctrl" + i, lines[i], 14, TextCol, 20, 52 + i * 30, 550, 24, TextAnchor.MiddleLeft);
     }
 
@@ -718,6 +741,7 @@ public class GameMenuUI : MonoBehaviour
     {
         masterVolume = PlayerPrefs.GetFloat("bn.master", 0.8f);
         sfxVolume = PlayerPrefs.GetFloat("bn.sfx", 1f);
+        ambienceVolume = PlayerPrefs.GetFloat("bn.amb", 0.7f);
         sensitivity = PlayerPrefs.GetFloat("bn.sens", 100f);
         invertY = PlayerPrefs.GetInt("bn.inverty", 0) == 1;
         showHealthBars = PlayerPrefs.GetInt("bn.bars", 1) == 1;
@@ -744,6 +768,7 @@ public class GameMenuUI : MonoBehaviour
     {
         PlayerPrefs.SetFloat("bn.master", masterVolume);
         PlayerPrefs.SetFloat("bn.sfx", sfxVolume);
+        PlayerPrefs.SetFloat("bn.amb", ambienceVolume);
         PlayerPrefs.SetFloat("bn.sens", sensitivity);
         PlayerPrefs.SetInt("bn.inverty", invertY ? 1 : 0);
         PlayerPrefs.SetInt("bn.bars", showHealthBars ? 1 : 0);
@@ -781,13 +806,10 @@ public class GameMenuUI : MonoBehaviour
 
     void ApplyAudio()
     {
+        // Master / SFX / Ambience buses live in AudioManager; it also sets
+        // AudioListener.volume (master) and ducks ambience in menus.
+        AudioManager.SetVolumes(masterVolume, sfxVolume, ambienceVolume);
         AudioListener.volume = Mathf.Clamp01(masterVolume);
-        foreach (var src in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-        {
-            if (src == null) continue;
-            if (!baseSourceVolumes.ContainsKey(src)) baseSourceVolumes[src] = src.volume;
-            src.volume = Mathf.Clamp01(baseSourceVolumes[src] * sfxVolume);
-        }
     }
 
     void ApplyGameplay()
@@ -805,6 +827,7 @@ public class GameMenuUI : MonoBehaviour
     {
         masterVolume = 0.8f;
         sfxVolume = 1f;
+        ambienceVolume = 0.7f;
         sensitivity = 100f;
         invertY = false;
         showHealthBars = true;

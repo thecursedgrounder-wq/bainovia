@@ -74,6 +74,12 @@ public class SpiritSanctuary : Interactable
         if (player != null)
             player.RestoreToFull();
 
+        // Autosave at the checkpoint on rest too (the hero is alive and no screen is open).
+        if (saveSystem == null)
+            saveSystem = FindObjectOfType<GameSaveSystem>();
+        if (saveSystem != null)
+            saveSystem.SaveGame();
+
         CombatFX.ShowText(transform.position + Vector3.up * 1.8f,
             "You rest. Vigor returns.",
             new Color(0.5f, 1f, 0.6f));

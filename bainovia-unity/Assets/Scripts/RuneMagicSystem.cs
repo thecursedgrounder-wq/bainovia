@@ -388,6 +388,7 @@ public class RuneMagicSystem : MonoBehaviour
     void ExecuteCombo(string comboName)
     {
         Debug.Log($"Combo executed: {comboName}");
+        AudioManager.Play(comboName == "StormFrost" ? "combo_stormfrost" : "rune_cast");
 
         switch (comboName)
         {

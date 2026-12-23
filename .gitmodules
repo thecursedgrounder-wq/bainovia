@@ -1,0 +1,4 @@
+[submodule "02_Art_Assets/mixamo_animations"]
+	path = 02_Art_Assets/mixamo_animations
+	url = https://github.com/MisterYI/deevid-mixamo-assets.git
+	branch = main

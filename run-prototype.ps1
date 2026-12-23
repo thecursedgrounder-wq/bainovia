@@ -1,11 +1,11 @@
 # Bainovia prototype - build & run helper
 # Usage:  powershell -ExecutionPolicy Bypass -File .\run-prototype.ps1
-# Requires: Unity 6000.5.6f1 installed and signed in once via Unity Hub (Personal license).
+# Requires: Unity 6000.7.1f1 installed and signed in once via Unity Hub (Personal license).
 
 $ErrorActionPreference = "Stop"
 
 $ProjectPath = Join-Path $PSScriptRoot "bainovia-unity"
-$UnityVersion = "6000.5.6f1"
+$UnityVersion = "6000.7.1f1"
 $LogPath = Join-Path $PSScriptRoot "build.log"
 $ExePath = Join-Path $ProjectPath "Builds\Windows\Bainovia.exe"
 

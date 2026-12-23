@@ -36,6 +36,13 @@ public class InteractionSystem : MonoBehaviour
 
     void Update()
     {
+        if (GameMenuUI.IsOpen || GameScreensUI.IsBlocking)
+        {
+            currentTarget = null;
+            canInteract = false;
+            UpdatePrompt();
+            return;
+        }
         CheckForInteractables();
         HandleInteractionInput();
         UpdatePrompt();

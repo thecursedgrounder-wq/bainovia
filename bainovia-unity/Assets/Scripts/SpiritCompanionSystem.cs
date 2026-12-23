@@ -95,7 +95,7 @@ public class SpiritCompanionSystem : MonoBehaviour
     {
         // Summons/dismiss are gameplay input: ignore them while paused in the menu
         // or while the hero is dead.
-        if (GameMenuUI.IsOpen) return;
+        if (GameMenuUI.IsOpen || GameScreensUI.IsBlocking) return;
         if (player != null && player.IsDead()) return;
 
         // Summon active spirits (7-9 keys; 1-6 are reserved for runes)

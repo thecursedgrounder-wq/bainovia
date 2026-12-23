@@ -15,6 +15,8 @@ public class BossAI : MonoBehaviour
 {
     [Header("AI Settings")]
     public float detectionRange = 25f;
+    public float arenaTriggerRadius = 14f;
+    public float arenaLeashRadius = 26f;
     public float attackRange = 3.2f;
     public float chaseSpeed = 6f;
     public float attackCooldown = 1.8f;
@@ -60,9 +62,12 @@ public class BossAI : MonoBehaviour
     private bool attacking;
     private Vector3 chargeDirection;
     private Coroutine actionRoutine;
+    private Vector3 homePosition;
+    private bool engaged;
 
     void Start()
     {
+        homePosition = transform.position;
         navAgent = GetComponent<NavMeshAgent>();
         if (health == null) health = GetComponent<Health>();
         if (animator == null) animator = GetComponent<Animator>();
@@ -77,6 +82,33 @@ public class BossAI : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Stops any running attack and walks the boss home after a save load.
+    /// </summary>
+    public void ResetEncounter()
+    {
+        if (isDead) return;
+        if (actionRoutine != null)
+        {
+            StopCoroutine(actionRoutine);
+            actionRoutine = null;
+        }
+        engaged = false;
+        attacking = telegraphing = charging = transitioning = false;
+        attackTimer = 0f;
+        if (navAgent != null)
+        {
+            navAgent.enabled = true;
+            if (navAgent.isOnNavMesh)
+            {
+                navAgent.ResetPath();
+                navAgent.Warp(homePosition);
+            }
+            navAgent.speed = chaseSpeed;
+        }
+        SyncAnimator();
+    }
+
     void Update()
     {
         if (isDead)
@@ -89,7 +121,10 @@ public class BossAI : MonoBehaviour
             attackTimer = Mathf.Max(0f, attackTimer - Time.deltaTime);
 
         if (transitioning || charging || telegraphing || attacking)
+        {
+            SyncAnimator();
             return;
+        }
 
         if (health != null && health.IsDead())
             return;
@@ -101,6 +136,7 @@ public class BossAI : MonoBehaviour
         {
             if (navAgent != null && navAgent.hasPath)
                 navAgent.ResetPath();
+            SyncAnimator();
             return;
         }
 
@@ -108,15 +144,73 @@ public class BossAI : MonoBehaviour
 
         float distance = Vector3.Distance(transform.position, player.transform.position);
 
+        // Layout: the boss guards its arena. It engages when the player enters
+        // the arena trigger, and returns home (leash) if the player escapes.
+        if (!engaged)
+        {
+            if (distance <= arenaTriggerRadius)
+                engaged = true;
+            else
+            {
+                ReturnToArena();
+                SyncAnimator();
+                return;
+            }
+        }
+        if (Vector3.Distance(player.transform.position, homePosition) > arenaLeashRadius)
+        {
+            engaged = false;
+            ReturnToArena();
+            SyncAnimator();
+            return;
+        }
+
         if (distance <= attackRange && attackTimer <= 0f && actionRoutine == null)
         {
             if (navAgent != null)
                 navAgent.ResetPath();
             actionRoutine = StartCoroutine(RunAttack());
+            SyncAnimator();
             return;
         }
 
         ChasePlayer();
+        SyncAnimator();
+    }
+
+    /// <summary>
+    /// Walks the boss back to its arena center when it is not engaged.
+    /// </summary>
+    void ReturnToArena()
+    {
+        if (navAgent == null || !navAgent.enabled || !navAgent.isOnNavMesh)
+            return;
+        if (Vector3.Distance(transform.position, homePosition) > 0.75f)
+            navAgent.SetDestination(homePosition);
+        else
+            navAgent.ResetPath();
+    }
+
+    /// <summary>
+    /// Keeps the boss AnimatorController in sync with the AI. Locomotion is
+    /// driven by actual NavMesh velocity (plus the manual charge); attack,
+    /// telegraph and phase-transition windows suppress the locomotion bools so
+    /// the Roar/Attack one-shots are never interrupted by Walk/Run.
+    /// </summary>
+    void SyncAnimator()
+    {
+        if (animator == null) return;
+
+        bool busy = attacking || telegraphing || transitioning;
+        bool moving = navAgent != null && navAgent.enabled &&
+                      navAgent.velocity.sqrMagnitude > 0.04f;
+        bool running = !isDead && (charging || (!busy && moving));
+
+        animator.SetBool("IsWalking", false);
+        animator.SetBool("IsRunning", running);
+        animator.SetBool("IsAttacking", !isDead && (attacking || telegraphing) && !transitioning);
+        animator.SetBool("IsStunned", false);
+        animator.SetBool("IsDead", isDead);
     }
 
     void CheckPhaseTransitions()
@@ -243,6 +337,7 @@ public class BossAI : MonoBehaviour
         if (player == null) yield break;
 
         if (animator != null) animator.SetTrigger("Roar");
+        AudioManager.Play("boss_roar");
         yield return new WaitForSecondsRealtime(0.4f);
 
         Collider[] targets = Physics.OverlapSphere(transform.position, roarRadius);
@@ -265,6 +360,8 @@ public class BossAI : MonoBehaviour
         telegraphing = true;
         if (navAgent != null)
             navAgent.ResetPath();
+
+        if (animator != null) animator.SetTrigger("Attack");
 
         Vector3 strikePoint = player.transform.position;
         GameObject warning = null;
@@ -299,6 +396,8 @@ public class BossAI : MonoBehaviour
         telegraphing = true;
         if (navAgent != null)
             navAgent.ResetPath();
+
+        if (animator != null) animator.SetTrigger("Attack");
 
         chargeDirection = (player.transform.position - transform.position).normalized;
         chargeDirection.y = 0f;
@@ -408,6 +507,10 @@ public class BossAI : MonoBehaviour
     void OnBossDefeated()
     {
         isDead = true;
+        transitioning = false;
+        charging = false;
+        telegraphing = false;
+        attacking = false;
         if (navAgent != null)
         {
             navAgent.ResetPath();
@@ -415,7 +518,7 @@ public class BossAI : MonoBehaviour
         }
 
         CancelInvoke();
-        if (animator != null) animator.SetTrigger("Die");
+        SyncAnimator();
 
         if (player != null)
         {
@@ -431,6 +534,8 @@ public class BossAI : MonoBehaviour
         burst.transform.position = transform.position;
         Destroy(burst.GetComponent<Collider>());
 
+        AudioManager.Play("enemy_death", 0.9f);
         GameObject.Destroy(gameObject, 3f);
+        GameScreensUI.NotifyBossDefeated();
     }
 }

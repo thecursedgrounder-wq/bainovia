@@ -31,3 +31,6 @@ npm-debug.log*
 # ===== Large temp/cache that should not be versioned =====
 *.tmp
 *.log
+
+# ===== Large local build/prototype files (keep on disk, not in git) =====
+08_Builds/proto.glb

@@ -1,6 +1,5 @@
 # Route large binary assets through Git LFS
 # (GitHub blocks files >100 MB pushed as regular files.)
-08_Builds/proto.glb filter=lfs diff=lfs merge=lfs -text
 02_Art_Assets/Characters/Untitled.blend filter=lfs diff=lfs merge=lfs -text
 *7d59a52ee41f66dfed19b64cca1acbd9.glb filter=lfs diff=lfs merge=lfs -text
 

@@ -105,12 +105,15 @@ public class BainoviaCharacterController : MonoBehaviour
         audioSource = GetComponent<AudioSource>();
         navAgent = GetComponent<NavMeshAgent>();
 
-        // Initialize models: start as the werebear (Kaelar, canonical form).
-        if (humanModel != null && werebearModel != null)
+        // The bear model is the main model. Keep it active; hide the human model.
+        if (werebearModel != null)
         {
             werebearModel.SetActive(true);
-            humanModel.SetActive(false);
             isTransformed = true;
+        }
+        if (humanModel != null)
+        {
+            humanModel.SetActive(false);
         }
 
         // The human root Animator is a dummy (empty controller); all gameplay
@@ -170,6 +173,7 @@ public class BainoviaCharacterController : MonoBehaviour
     {
         if (isDead) return;
         if (GameMenuUI.IsOpen) return;
+        if (GameScreensUI.IsBlocking) return;
 
         HandleMovement();
         HandleCombat();
@@ -223,6 +227,22 @@ public class BainoviaCharacterController : MonoBehaviour
         float speed = navAgent != null ? navAgent.velocity.magnitude : 0f;
         if (animator != null)
             animator.SetFloat(SpeedParam, speed > 0.1f ? Mathf.Clamp01(speed / runSpeed) : 0f, 0.1f, Time.deltaTime);
+
+        // Snow footsteps while moving (rate-limited and pitch-jittered in AudioManager).
+        float moveSpeed = navAgent != null ? navAgent.velocity.magnitude : 0f;
+        if (moveSpeed > 0.6f && CanControl())
+        {
+            stepTimer -= Time.deltaTime;
+            if (stepTimer <= 0f)
+            {
+                AudioManager.Play("footstep_snow", Mathf.Lerp(0.55f, 0.9f, Mathf.Clamp01(moveSpeed / runSpeed)));
+                stepTimer = moveSpeed > runSpeed * 0.6f ? 0.32f : 0.46f;
+            }
+        }
+        else
+        {
+            stepTimer = 0f;
+        }
 
         // Face movement direction when not locked on a target.
         if (engageTarget == null && navAgent != null && navAgent.velocity.magnitude > 0.3f)
@@ -367,8 +387,8 @@ public class BainoviaCharacterController : MonoBehaviour
             }
         }
 
-        // Dodge (Space)
-        if (Input.GetKeyDown(KeyCode.Space) && isGrounded)
+        // Dodge (Left Shift)
+        if (Input.GetKeyDown(KeyCode.LeftShift) && isGrounded)
         {
             PerformDodge();
         }
@@ -380,8 +400,7 @@ public class BainoviaCharacterController : MonoBehaviour
         attackTimer = attackCooldown;
         if (animator != null) animator.SetTrigger(AttackParam);
 
-        if (combatSounds.Length > 0 && audioSource != null)
-            audioSource.PlayOneShot(combatSounds[0]);
+        AudioManager.Play("melee_swing", 0.85f);
 
         Invoke(nameof(DetectLightHit), 0.3f);
         Invoke(nameof(ResetAttackState), 0.8f);
@@ -393,8 +412,7 @@ public class BainoviaCharacterController : MonoBehaviour
         attackTimer = attackCooldown * 1.5f;
         if (animator != null) animator.SetTrigger(HeavyAttackParam);
 
-        if (combatSounds.Length > 1 && audioSource != null)
-            audioSource.PlayOneShot(combatSounds[1]);
+        AudioManager.Play("melee_swing", 1f);
 
         HitStop.Pause(0.08f);
 
@@ -418,19 +436,31 @@ public class BainoviaCharacterController : MonoBehaviour
     void DealDamage(int damage, float range)
     {
         if (attackPoint == null) return;
+        int finalDamage = damage;
+        if (secondWindActive)
+        {
+            finalDamage = Mathf.RoundToInt(finalDamage * secondWindDamageMultiplier);
+            secondWindActive = false;
+            consecutiveDeaths = 0;
+            Debug.Log("Second wind consumed.");
+        }
         Collider[] hitEnemies = Physics.OverlapSphere(attackPoint.position, range, enemyLayers);
+        bool hitSomething = false;
 
         foreach (Collider enemy in hitEnemies)
         {
             Health enemyHealth = enemy.GetComponent<Health>();
             if (enemyHealth != null)
             {
-                enemyHealth.TakeDamage(damage);
+                enemyHealth.TakeDamage(finalDamage);
                 BuildRage(5f);
+                hitSomething = true;
             }
 
             CombatFX.ShowDamage(enemy.transform.position, damage, Color.white);
         }
+
+        if (hitSomething) AudioManager.Play("melee_hit");
     }
 
     void ApplyKnockback(float range, float force)
@@ -448,6 +478,8 @@ public class BainoviaCharacterController : MonoBehaviour
             }
         }
     }
+
+    float stepTimer;
 
     void PerformDodge()
     {
@@ -488,7 +520,11 @@ public class BainoviaCharacterController : MonoBehaviour
 
         // Only play the cast animation when the rune actually fired (cooldown and
         // essence are checked inside CastRune; failed casts should not fake a cast).
-        if (anyCast && animator != null) animator.SetTrigger(CastParam);
+        if (anyCast)
+        {
+            if (animator != null) animator.SetTrigger(CastParam);
+            AudioManager.Play("rune_cast");
+        }
     }
 
     void ActivateBerserk()
@@ -553,22 +589,7 @@ public class BainoviaCharacterController : MonoBehaviour
             Heal(20);
         }
 
-        // Toggle between werebear (URSIAN) and human form, canon: Kaelar "Storm-Breaker".
-        if (Input.GetKeyDown(KeyCode.G) && humanModel != null && werebearModel != null)
-        {
-            if (transformationTimer > 0f)
-            {
-                Debug.Log($"Transformation on cooldown ({transformationTimer:0.0}s remaining).");
-            }
-            else
-            {
-                isTransformed = !isTransformed;
-                werebearModel.SetActive(isTransformed);
-                humanModel.SetActive(!isTransformed);
-                transformationTimer = transformationCooldown;
-                Debug.Log(isTransformed ? "Transformed into the werebear." : "Returned to human form.");
-            }
-        }
+        // Transformation removed: the bear model is the main (and only) model.
     }
 
     // ---------------------------------------------------------------- damage / resources
@@ -615,6 +636,7 @@ public class BainoviaCharacterController : MonoBehaviour
         {
             Debug.Log($"Took {Mathf.RoundToInt(actualDamage)} damage. HP: {currentHealth}/{maxHealth}");
             if (animator != null) animator.SetTrigger(HurtParam);
+            AudioManager.Play("hero_hurt");
         }
     }
 
@@ -622,7 +644,14 @@ public class BainoviaCharacterController : MonoBehaviour
     {
         if (isDead) return;
 
-        currentHealth = Mathf.Min(currentHealth + amount, maxHealth);
+        int finalAmount = amount;
+        if (secondWindActive)
+        {
+            finalAmount = Mathf.RoundToInt(finalAmount * secondWindHealMultiplier);
+            secondWindActive = false;
+            consecutiveDeaths = 0;
+        }
+        currentHealth = Mathf.Min(currentHealth + finalAmount, maxHealth);
         Debug.Log($"Healed {amount}. HP: {currentHealth}/{maxHealth}");
     }
 
@@ -636,6 +665,13 @@ public class BainoviaCharacterController : MonoBehaviour
 
     private Vector3 spawnPoint;
     public float respawnDelay = 4f;
+    public float respawnDelayCap = 45f;
+
+    // Comeback / second wind (LoL-inspired death handling)
+    private int consecutiveDeaths = 0;
+    private bool secondWindActive = false;
+    public float secondWindDamageMultiplier = 1.1f;
+    public float secondWindHealMultiplier = 1.1f;
 
     void Die()
     {
@@ -651,11 +687,30 @@ public class BainoviaCharacterController : MonoBehaviour
             controller.enabled = false;
         CancelInvoke();
 
+        // LoL-inspired death handling: lose 20% of unspent Spirit Gold (kept Essence/XP).
+        InventorySystem inv = FindObjectOfType<InventorySystem>();
+        if (inv != null)
+        {
+            int loss = Mathf.RoundToInt(inv.GetGold() * 0.2f);
+            if (loss > 0) inv.RemoveGold(loss);
+            Debug.Log($"Lost {loss} Spirit Gold on death. Remaining: {inv.GetGold()}");
+        }
+
+        // Track consecutive deaths for comeback (second wind).
+        consecutiveDeaths++;
+        if (consecutiveDeaths >= 2)
+        {
+            secondWindActive = true;
+            Debug.Log("Second wind: +10% damage and healing for the next fight.");
+        }
+
+        // The player now chooses Retry (respawn) or Main Menu on the defeat screen.
         Debug.Log("Kaelar has fallen...");
-        Invoke(nameof(Respawn), respawnDelay);
+        AudioManager.Play("hero_death");
+        GameScreensUI.NotifyHeroDied();
     }
 
-    void Respawn()
+    public void Respawn()
     {
         transform.position = spawnPoint;
         transform.rotation = Quaternion.identity;
@@ -684,6 +739,51 @@ public class BainoviaCharacterController : MonoBehaviour
     public bool IsDead()
     {
         return isDead;
+    }
+
+    /// <summary>Places the hero at a loaded save position and clears combat state (save system).</summary>
+    public void LoadTeleport(Vector3 pos, Vector3 spawn)
+    {
+        CancelInvoke();
+        isAttacking = false;
+        attackTimer = 0f;
+        berserkTimer = 0f;
+        isBerserk = false;
+        engageTarget = null;
+        if (animator != null)
+        {
+            animator.SetBool(IsBerserkParam, false);
+            animator.SetBool(IsDeadParam, false);
+        }
+
+        // Snap to the nearest navmesh point; fall back to the checkpoint if the
+        // saved spot is not walkable.
+        Vector3 place = pos;
+        if (UnityEngine.AI.NavMesh.SamplePosition(pos, out UnityEngine.AI.NavMeshHit hit, 3f, UnityEngine.AI.NavMesh.AllAreas))
+            place = hit.position;
+        else
+            place = spawn;
+
+        if (navAgent != null)
+        {
+            if (!navAgent.enabled) navAgent.enabled = true;
+            if (navAgent.isOnNavMesh)
+            {
+                navAgent.ResetPath();
+                navAgent.Warp(place);
+            }
+            else
+            {
+                transform.position = place;
+            }
+            navAgent.velocity = Vector3.zero;
+        }
+        else
+        {
+            transform.position = place;
+        }
+
+        spawnPoint = spawn;
     }
 
     // ---------------------------------------------------------------- spawn point

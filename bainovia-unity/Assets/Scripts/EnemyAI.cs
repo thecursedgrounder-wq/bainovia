@@ -35,6 +35,7 @@ public class EnemyAI : MonoBehaviour
     private float attackTimer;
     private float stunTimer;
     private bool isDead;
+    private bool aggroVoiced;
 
     void Start()
     {
@@ -75,6 +76,24 @@ public class EnemyAI : MonoBehaviour
 
         HandleStun();
         UpdateAIState();
+        SyncAnimator();
+    }
+
+    /// <summary>
+    /// Drops aggro after a save load so the hero is not hit the moment play resumes.
+    /// </summary>
+    public void ResetAggro()
+    {
+        if (isDead) return;
+        currentState = AIState.Patrol;
+        attackTimer = 0f;
+        stunTimer = 0f;
+        aggroVoiced = false;
+        if (navAgent != null)
+        {
+            if (navAgent.enabled && navAgent.isOnNavMesh) navAgent.ResetPath();
+            navAgent.speed = patrolSpeed;
+        }
         SyncAnimator();
     }
 
@@ -225,6 +244,15 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
+        // First chase frame: play the enemy voice line once per aggro.
+        if (!aggroVoiced)
+        {
+            aggroVoiced = true;
+            string lowerName = gameObject.name.ToLowerInvariant();
+            if (lowerName.Contains("rune stalker")) AudioManager.Play("rune_stalker_voice");
+            else if (lowerName.Contains("frost brute")) AudioManager.Play("frost_brute_voice");
+        }
+
         // Chase player
         navAgent.SetDestination(player.transform.position);
         navAgent.speed = chaseSpeed;
@@ -306,6 +334,11 @@ public class EnemyAI : MonoBehaviour
                 animator.SetTrigger("Attack");
         }
 
+        // Per-enemy attack sound (falls back to no extra sound; hero_hurt covers the hit).
+        string lower = gameObject.name.ToLowerInvariant();
+        if (lower.Contains("rune stalker")) AudioManager.Play("rune_stalker_attack");
+        else if (lower.Contains("frost brute")) AudioManager.Play("frost_brute_attack");
+
         // Deal damage
         player.TakeDamage(damage);
 
@@ -356,6 +389,7 @@ public class EnemyAI : MonoBehaviour
         // Disable this script
         this.enabled = false;
 
+        AudioManager.Play("enemy_death");
         Debug.Log($"{gameObject.name} has died");
     }
 
