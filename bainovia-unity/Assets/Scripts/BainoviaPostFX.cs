@@ -16,6 +16,7 @@ public class BainoviaPostFX : MonoBehaviour
     public Color lift = new Color(0.002f, 0.005f, 0.012f, 1f);
     public Color shadowTint = new Color(0.10f, 0.22f, 0.48f, 0.35f);
     [Range(0f, 0.1f)] public float grain = 0.014f;
+    [Range(0f, 1f)] public float aurora = 0.55f;
 
     Material material;
 
@@ -50,6 +51,7 @@ public class BainoviaPostFX : MonoBehaviour
         material.SetColor("_Lift", lift);
         material.SetColor("_ShadowTint", shadowTint);
         material.SetFloat("_Grain", grain);
+        material.SetFloat("_AuroraStrength", aurora);
         Graphics.Blit(source, destination, material);
     }
 }

@@ -24,21 +24,68 @@ Bainovia/
 
 ## 01_Design_Documents/
 
-Contains all game design documentation.
+Contains all game design documentation. These are the current 3v3 action MOBA pivot docs (branch `pivot/moba-v1`, 2026-12-25).
 
 ```
 01_Design_Documents/
 ├── Bainovia_GDD.md
-├── Worldbuilding.md
-├── Character_Design.md
 ├── Combat_System.md
+├── Hero_Roster.md
 ├── Magic_Runes_System.md
-├── Faction_System.md
-├── Enemy_Bestiary.md
-├── Quest_Design.md
-├── Narrative_Design.md
-└── Technical_Design.md
+├── Map_Design_Borderlands.md
+└── Archive_RPG/
+    ├── Bainovia_Enemy_Codex.md
+    ├── Enemy_Bestiary.md
+    └── Enemy_Rework.md
 ```
+
+- `Archive_RPG/` holds the old single-player RPG enemy docs. They moved out of the repo root on 2026-12-25.
+- The old ARPG versions of `Bainovia_GDD.md`, `Combat_System.md` and `Magic_Runes_System.md` are still in the repo root, together with `Worldbuilding.md`, `Character_Design.md`, `Faction_System.md` and `ENEMY_CONCEPT_PROMPTS.md`.
+
+---
+
+## bainovia-unity/Assets/ (Unity Project)
+
+Contains the Unity project code and assets. The `_*` folders are new (MOBA pivot, 2026-12-25).
+
+```
+bainovia-unity/Assets/
+├── _Core/
+│   ├── Combat/          (CombatTypes, StatContainer, CombatMath, LagCompensatedHitbox)
+│   ├── Netcode/         (empty: MatchManager, EconomyManager, TeamSpawnRegistry planned)
+│   └── Data/            (empty: ScriptableObject registries planned)
+├── _Heroes/
+│   ├── Movement/        (NetworkHeroMotor)
+│   ├── Definitions/     (empty: HeroDefinitionSO assets planned)
+│   └── Prefabs/         (empty)
+├── _Abilities/
+│   ├── Core/            (AbilityAndRuneSystem: AbilityDefinitionSO, RuneItemSO, AbilityCaster)
+│   └── Projectiles/     (empty)
+├── _Runes/
+│   ├── Definitions/     (empty: RuneItemSO assets planned)
+│   └── Runtime/         (empty)
+├── _Map/
+│   ├── Structures/      (TowerAndWaveController: TowerController, LaneMinionUnit)
+│   └── Jungle/          (empty)
+├── _AI/
+│   ├── Minions/         (empty)
+│   └── Bots/            (UtilityBotBrain)
+├── _UI/
+│   └── HUD/             (empty)
+├── Animations/
+├── Animators/
+├── Audio/
+├── Editor/              (BainoviaSceneBuilder.cs)
+├── Generated/
+├── Models/
+├── Resources/
+├── Scenes/              (generated BainoviaPrototype.unity; do not hand-edit)
+├── Scripts/             (ARPG prototype runtime scripts)
+├── Shaders/
+└── UI/
+```
+
+Fish-Networking is not in `Packages/manifest.json` yet. The 5 FishNet scripts do not compile until the package is installed.
 
 ---
 
@@ -414,5 +461,5 @@ docs: Update combat system documentation
 
 ---
 
-*Document Version: 1.0*  
-*Last Updated: May 2026*
+*Document Version: 1.1*  
+*Last Updated: December 2026*

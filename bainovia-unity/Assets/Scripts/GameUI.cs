@@ -1,11 +1,17 @@
 using UnityEngine;
 using UnityEngine.UI;
+using Bainovia.Heroes;
 
 /// <summary>
 /// Game UI - Manages all HUD elements and menus
 /// </summary>
 public class GameUI : MonoBehaviour
 {
+    // MOBA mode: the scene has no legacy ARPG player; the HUD reads the
+    // networked hero spawned by MatchBootstrap instead.
+    private NetworkHeroMotor heroMotor;
+    private bool mobaHud;
+
     [Header("Health UI")]
     public Slider healthBar;
     public Text healthText;
@@ -65,6 +71,21 @@ public class GameUI : MonoBehaviour
         if (questSystem == null)
             questSystem = FindObjectOfType<QuestSystem>();
 
+        if (player == null)
+            heroMotor = FindObjectOfType<NetworkHeroMotor>();
+        mobaHud = player == null;
+        if (mobaHud)
+        {
+            // Legacy ARPG systems are gone in the MOBA scene: no quests, no rune
+            // cooldowns, no spirit/rage/shield sources. Hide what has no data and
+            // label the rest honestly instead of showing stale 100% bars.
+            if (questPanel != null) questPanel.SetActive(false);
+            if (spiritText != null) spiritText.text = "SP —";
+            if (rageText != null) rageText.text = "Rage —";
+            if (shieldText != null) shieldText.text = "Shield —";
+            if (berserkIndicator != null) berserkIndicator.SetActive(false);
+        }
+
         // Image.Type.Filled ignores fillAmount without a sprite (it falls back to
         // a full quad), which made resource bars look stuck/full. Give every bar
         // fill a runtime white sprite so Slider.fillAmount renders correctly.
@@ -122,9 +143,20 @@ public class GameUI : MonoBehaviour
 
     void UpdateHealthUI()
     {
-        if (player == null || healthBar == null) return;
+        if (healthBar == null) return;
 
-        float healthPercent = player.GetHealthPercent();
+        float healthPercent;
+        if (player != null)
+        {
+            healthPercent = player.GetHealthPercent();
+        }
+        else
+        {
+            // MOBA hero: spawned a few frames after the scene loads.
+            if (heroMotor == null) heroMotor = FindObjectOfType<NetworkHeroMotor>();
+            if (heroMotor == null) return;
+            healthPercent = heroMotor.MaxHealth > 0f ? Mathf.Clamp01(heroMotor.CurrentHealth / heroMotor.MaxHealth) : 0f;
+        }
         healthBar.value = healthPercent;
 
         if (healthText != null)

@@ -1,0 +1,345 @@
+using FishNet.Object;
+using UnityEngine;
+using UnityEngine.AI;
+using Bainovia.Combat;
+using Bainovia.Abilities;
+using Bainovia.Data;
+using Bainovia.Heroes;
+
+namespace Bainovia.Map
+{
+    public enum MinionKind : byte { Melee = 0, Ranged = 1, Siege = 2 }
+
+    [RequireComponent(typeof(NavMeshAgent))]
+    public sealed class LaneMinionUnit : NetworkBehaviour, IDamageable
+    {
+        public static bool MapTestWalkOnly;
+        [SerializeField] private TeamId _team;
+        [SerializeField] private MinionKind _kind;
+        [SerializeField] private float _maxHealth = 450f;
+        [SerializeField] private float _baseDamage = 24f;
+        [SerializeField] private float _attackRange = 1.8f;
+        [SerializeField] private float _attackIntervalSeconds = 1.0f;
+        [SerializeField] private float _aggroRadius = 8f;
+        [SerializeField] private float _leashRadius = 12f;
+        [SerializeField] private LayerMask _enemyMask = ~0;
+        [SerializeField] private GameObject[] _kindModels = new GameObject[0];
+
+        private float _hp;
+        private NavMeshAgent _agent;
+        private Vector3 _laneGoal;
+        private Vector3[] _waypoints = new Vector3[0];
+        private int _wpIndex;
+        private int _laneIndex;
+        private float _walkSpeed;
+        private float _cornerReachedAt = -1f;
+        private float _goalReachedAt = -1f;
+        private float _maxLaneDeviation;
+        private static readonly System.Collections.Generic.HashSet<string> _loggedLanes = new System.Collections.Generic.HashSet<string>();
+        private IDamageable _target;
+        private Transform _targetTransform;
+        private uint _nextScanTick;
+        private uint _nextAttackTick;
+        private readonly Collider[] _scanBuffer = new Collider[24];
+
+        public uint NetworkObjectId => (uint)base.ObjectId;
+        public TeamId Team => _team;
+        public MinionKind Kind => _kind;
+        public bool IsAlive => _hp > 0f;
+        public float CurrentHealth => _hp;
+        public float MaxHealth => _maxHealth;
+        public float HealthNormalized => _maxHealth > 0f ? Mathf.Clamp01(_hp / _maxHealth) : 0f;
+
+        private void Awake()
+        {
+            _agent = GetComponent<NavMeshAgent>();
+            _agent.updateRotation = false;
+            _agent.updatePosition = false;
+            _hp = _maxHealth;
+            SetKindModel(-1);
+        }
+
+        private void SetKindModel(int kindIndex)
+        {
+            for (int i = 0; i < _kindModels.Length; i++)
+            {
+                if (_kindModels[i] != null) _kindModels[i].SetActive(i == kindIndex);
+            }
+        }
+
+        [Server]
+        public void ConfigureServer(TeamId team, MinionKind kind, Vector3 laneGoal, Vector3[] waypoints, int laneIndex)
+        {
+            _team = team;
+            _kind = kind;
+            _laneGoal = laneGoal;
+            _waypoints = waypoints != null && waypoints.Length > 0 ? waypoints : new[] { laneGoal };
+            _laneIndex = laneIndex;
+            _wpIndex = 0;
+            // Start at the first waypoint if we are already there.
+            if (_waypoints.Length > 0 && Vector3.Distance(transform.position, _waypoints[0]) < 1f) _wpIndex = 1;
+
+            MatchConfig cfg = MatchConfig.Load();
+            MinionKindData data = cfg != null ? cfg.GetMinionKind(kind) : default;
+            if (data.MaxHealth > 0f)
+            {
+                _maxHealth = data.MaxHealth;
+                _baseDamage = data.BaseDamage;
+                _attackRange = data.AttackRange;
+                _attackIntervalSeconds = data.AttackIntervalSeconds;
+                if (_agent != null && data.MoveSpeed > 0f) { _agent.speed = data.MoveSpeed; _walkSpeed = data.MoveSpeed; }
+            if (_walkSpeed <= 0f)             _walkSpeed = 3.5f;
+            }
+            if (_agent != null) _agent.stoppingDistance = Mathf.Min(0.6f, _attackRange * 0.5f);
+            _hp = _maxHealth;
+            SetKindModel((int)kind);
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            if (base.TimeManager != null) base.TimeManager.OnTick += ServerTick;
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            if (base.TimeManager != null)
+                base.TimeManager.OnTick -= ServerTick;
+        }
+
+        private void ServerTick()
+        {
+            if (!IsAlive) return;
+            uint now = base.TimeManager.Tick;
+
+            // Keep the current target until it dies, disappears or leaves the leash.
+            // Without this, the minion would flip targets on every scan.
+            if (_target != null && (!_target.IsAlive || _targetTransform == null || PlanarDistanceSqr(_targetTransform.position) > _leashRadius * _leashRadius))
+            {
+                _target = null;
+                _targetTransform = null;
+            }
+
+            if (MapTestWalkOnly)
+            {
+                _target = null;
+                _targetTransform = null;
+                WalkWaypoints();
+                return;
+            }
+
+            if (_target == null)
+            {
+                if (now < _nextScanTick)
+                {
+                    WalkWaypoints();
+                    return;
+                }
+                _nextScanTick = now + 10; // 166.7ms scan at 60Hz
+                AcquireTarget();
+                if (_target == null)
+                {
+                    WalkWaypoints();
+                    return;
+                }
+            }
+
+            Vector3 targetPos = _targetTransform.position;
+            if (PlanarDistanceSqr(targetPos) <= _attackRange * _attackRange)
+            {
+                MoveAgent(null);
+                FaceTowards(targetPos);
+                if (now >= _nextAttackTick)
+                {
+                    _nextAttackTick = now + (uint)Mathf.Max(1, Mathf.RoundToInt(_attackIntervalSeconds * 60f));
+                    FireMinionAttack();
+                }
+            }
+            else
+            {
+                MoveAgent(targetPos);
+                FaceTowards(targetPos);
+            }
+        }
+
+        private float PlanarDistanceSqr(Vector3 worldPoint)
+        {
+            Vector3 delta = worldPoint - transform.position;
+            delta.y = 0f;
+            return delta.sqrMagnitude;
+        }
+
+        private void AcquireTarget()
+        {
+            int count = Physics.OverlapSphereNonAlloc(transform.position, _aggroRadius, _scanBuffer, _enemyMask);
+            IDamageable best = null;
+            Transform bestTransform = null;
+            int bestScore = int.MaxValue;
+            float bestDistSqr = float.MaxValue;
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = _scanBuffer[i];
+                if (col == null) continue;
+                if (!col.TryGetComponent<IDamageable>(out var candidate)) continue;
+                if (!candidate.IsAlive || candidate.Team == _team || candidate.Team == TeamId.Neutral) continue;
+
+                // Prefer lane minions, then heroes, then structures.
+                int score = candidate is LaneMinionUnit ? 0 : (candidate is Heroes.NetworkHeroMotor ? 1 : 2);
+                float distSqr = (col.transform.position - transform.position).sqrMagnitude;
+                if (score < bestScore || (score == bestScore && distSqr < bestDistSqr))
+                {
+                    best = candidate;
+                    bestTransform = col.transform;
+                    bestScore = score;
+                    bestDistSqr = distSqr;
+                }
+            }
+
+            _target = best;
+            _targetTransform = bestTransform;
+        }
+
+        private void FaceTowards(Vector3 worldPoint)
+        {
+            Vector3 dir = worldPoint - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) return;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 12f * (float)base.TimeManager.TickDelta);
+        }
+
+        private void WalkWaypoints()
+        {
+            if (_agent != null) _agent.updatePosition = false;
+
+            if (_waypoints == null || _waypoints.Length == 0) { MoveAgent(_laneGoal); FaceTowards(_laneGoal); return; }
+            if (_wpIndex >= _waypoints.Length) _wpIndex = _waypoints.Length - 1;
+            Vector3 target = _waypoints[_wpIndex];
+            // Track deviation from lane centre line (polyline through waypoints).
+            float dev = DistanceToLanePolyline(transform.position);
+            if (dev > _maxLaneDeviation) _maxLaneDeviation = dev;
+
+            Vector3 flat = target - transform.position;
+            flat.y = 0f;
+            float dist = flat.magnitude;
+            if (dist < 1.0f)
+            {
+                // Reached this waypoint.
+                if (_wpIndex == 1 && _cornerReachedAt < 0f) _cornerReachedAt = Time.time;
+                _wpIndex++;
+                if (_wpIndex >= _waypoints.Length)
+                {
+                    _wpIndex = _waypoints.Length - 1;
+                    if (_goalReachedAt < 0f)
+                    {
+                        _goalReachedAt = Time.time;
+                        LogLaneArrival();
+                    }
+                    return;
+                }
+                target = _waypoints[_wpIndex];
+                flat = target - transform.position;
+                flat.y = 0f;
+                dist = flat.magnitude;
+            }
+
+            // Move straight along the lane line (no NavMesh shortcut).
+            if (dist > 0.01f)
+            {
+                Vector3 dir = flat / dist;
+                float step = _walkSpeed * (float)base.TimeManager.TickDelta;
+                if (step > dist) step = dist;
+                Vector3 np = transform.position + dir * step;
+                np.y = transform.position.y;
+                transform.position = np;
+            }
+            FaceTowards(target);
+        }
+
+        private float DistanceToLanePolyline(Vector3 p)
+        {
+            if (_waypoints == null || _waypoints.Length < 2) return 0f;
+            float best = float.MaxValue;
+            for (int i = 0; i < _waypoints.Length - 1; i++)
+            {
+                Vector3 a = _waypoints[i]; a.y = p.y;
+                Vector3 b = _waypoints[i + 1]; b.y = p.y;
+                Vector3 ab = b - a;
+                float t = Vector3.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+                t = Mathf.Clamp01(t);
+                Vector3 closest = a + ab * t;
+                float d = Vector3.Distance(p, closest);
+                if (d < best) best = d;
+            }
+            return best == float.MaxValue ? 0f : best;
+        }
+
+        private void LogLaneArrival()
+        {
+            string key = _team.ToString() + "_" + _laneIndex;
+            if (_loggedLanes.Contains(key)) return;
+            _loggedLanes.Add(key);
+            string cornerTime = _cornerReachedAt >= 0f ? _cornerReachedAt.ToString("F1") : "n/a";
+            Debug.Log($"MINION LANE: {_team} lane {_laneIndex} reached waypoint 1 (corner) at {cornerTime}s, waypoint 2 (goal) at {_goalReachedAt:F1}s, max off-lane distance {_maxLaneDeviation:F2}m");
+        }
+
+        private void MoveAgent(Vector3? destination)
+        {
+            if (_agent == null || !_agent.enabled || !_agent.isOnNavMesh) return;
+            if (destination.HasValue)
+            {
+                _agent.updatePosition = true;
+                if (_agent.isStopped) _agent.isStopped = false;
+                _agent.SetDestination(destination.Value);
+            }
+            else if (!_agent.isStopped)
+            {
+                _agent.isStopped = true;
+                _agent.ResetPath();
+            }
+        }
+
+        private void FireMinionAttack()
+        {
+            DamagePacket packet = new DamagePacket
+            {
+                AttackerObjectId = NetworkObjectId,
+                TargetObjectId = _target.NetworkObjectId,
+                RawAmount = _baseDamage,
+                Type = _kind == MinionKind.Ranged ? DamageType.Arcane : DamageType.Physical,
+                TriggersTowerAggro = false
+            };
+            _target.ApplyServerDamage(packet, null);
+        }
+
+        // Minions and structures take raw damage. Heroes apply CombatMath in NetworkHeroMotor.
+        [Server]
+        public void ApplyServerDamage(in DamagePacket packet, StatContainer attackerStats)
+        {
+            if (!IsAlive) return;
+            _hp = Mathf.Max(0f, _hp - packet.RawAmount);
+            if (_hp <= 0f)
+            {
+                // Credit CS and gold to the killing hero.
+                if (packet.AttackerObjectId != 0)
+                {
+                    foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                    {
+                        if (h.NetworkObjectId == packet.AttackerObjectId)
+                        {
+                            h.AddCS();
+                            int gold = _kind == MinionKind.Melee ? MobaMap.MinionGoldMelee
+                                     : _kind == MinionKind.Ranged ? MobaMap.MinionGoldRanged
+                                     : MobaMap.MinionGoldSiege;
+                            h.AddGold(gold);
+                            break;
+                        }
+                    }
+                }
+                if (base.IsSpawned) base.Despawn();
+                else Destroy(gameObject);
+            }
+        }
+    }
+}

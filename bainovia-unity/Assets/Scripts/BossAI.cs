@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
+using Bainovia.Core;
 
 /// <summary>
 /// BossAI - phase-based boss fight for the Alpha Loup-Tonnerre. The structure
@@ -537,5 +538,6 @@ public class BossAI : MonoBehaviour
         AudioManager.Play("enemy_death", 0.9f);
         GameObject.Destroy(gameObject, 3f);
         GameScreensUI.NotifyBossDefeated();
+        if (MobaMatchState.Instance != null) MobaMatchState.Instance.OnBossKilled(gameObject.name);
     }
 }

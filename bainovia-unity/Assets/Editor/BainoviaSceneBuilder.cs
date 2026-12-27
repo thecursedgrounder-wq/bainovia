@@ -8,6 +8,18 @@ using UnityEditor.Build.Reporting;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using FishNet.Managing;
+using FishNet.Managing.Object;
+using FishNet.Object;
+using FishNet.Transporting.Tugboat;
+using Bainovia.Combat;
+using Bainovia.Core;
+using Bainovia.Data;
+using Bainovia.Heroes;
+using Bainovia.Map;
+using Bainovia.Netcode;
+using Bainovia.UI;
 
 /// <summary>
 /// Editorial tooling that assembles the playable Bainovia prototype scene,
@@ -33,11 +45,13 @@ public static class BainoviaSceneBuilder
     static Sprite uiFrameSprite;
     static Texture2D snowGroundTexture;
     static Texture2D snowDriftTexture;
+    static Texture2D sandGroundTexture;
 
     public static void FullBuild()
     {
         try
         {
+            _builtEnemyControllers.Clear();
             // Ensure URSIAN model+anim import as Generic BEFORE any scene code
             // loads them, so FitModel/validation see the true skinned bounds.
             ConfigureWerebearImports();
@@ -192,64 +206,140 @@ public static class BainoviaSceneBuilder
         EnsureLayersAndTags();
         CreateAnimatorControllers();
         EnsureSnowTextures();
+        EnsureLaneTexture();       // rune-slab lane / bridge stone
+        EnsureSandTexture();       // red-side dusky amber sand
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-        var ground = CreateGround();
-        var light = CreateLighting();
-        CreateAtmosphere();
-        CreateDecor();
-        BuildGroundDetail();
-        BuildBossArena();
+        // MOBA-only scene (owner, 2026-12-26: "leave ARPG behind"). The legacy
+        // ARPG world (ground, decor, boss arena, enemies, boss, sanctuary, NPCs,
+        // quests, old player, legacy camera) is no longer built or kept hidden
+        // in a LegacyWorld root.
+        CreateLighting();          // Moon + AuroraFill + ambient + fog = storm night
+        CreateMobaAtmosphere();    // snowfall drifting over the 5v5 map
+        CreateMobaArena();         // MobaMap, hero/minion/spawner/tower prefabs, NetworkManager
+        CreateMobaCamera();        // MainCamera + BainoviaPostFX night grade
 
         var navBaker = new GameObject("NavMeshBaker");
         navBaker.AddComponent<PrototypeNavMeshBaker>();
 
-        var player = CreatePlayer();
-        CreateEnemies();
-        CreateBoss();
-        CreateSanctuary(player);
         var ui = CreateUI();
-        CreateSystems(player, null, ui);
-        CreateNPC(player, ui);
-        CreateItemPickup();
-        // Bake the NavMesh at edit time from the finished environment so the
-        // player never starts with "no valid NavMesh" agent creation errors.
+        CreateMobaSystems();       // SaveSystem only (slot shell for the main menu)
+
+        // Bake the NavMesh at edit time from the MOBA ground colliders so the
+        // minions and camp agents start on a valid NavMesh.
         BakeNavigationMesh();
-        WireDialogueUI();
 
-        // Bake references UI -> player systems
-        var gameUI = ui.GetComponent<GameUI>();
-        if (gameUI != null)
-        {
-            if (gameUI.player == null) gameUI.player = player.GetComponent<BainoviaCharacterController>();
-            if (gameUI.runeSystem == null) gameUI.runeSystem = player.GetComponent<RuneMagicSystem>();
-            var qm = GameObject.Find("QuestManager");
-            if (qm != null) gameUI.questSystem = qm.GetComponent<QuestSystem>();
-        }
-
-        // Ensure default light/camera duplicates are gone
-        var allCameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.InstanceID);
-        foreach (var c in allCameras)
-        {
-            if (c.GetComponentInParent<BainoviaCharacterController>() == null && c != null && c.tag != "MainCamera")
-            {
-                Object.DestroyImmediate(c.gameObject);
-            }
-        }
+        // GameUI resolves the MOBA hero (NetworkHeroMotor) on its own in Start().
+        // Ensure the default light/camera shipped by NewScene are gone.
         foreach (var o in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.InstanceID))
         {
             if (o == null) continue;
-            if (o.name == "Main Camera" && o.GetComponent<CameraController>() == null)
+            if (o.name == "Main Camera")
             {
                 Object.DestroyImmediate(o);
                 continue;
             }
-            if (o.name == "Directional Light" && o.GetComponent<Light>() != null && o.transform.parent == null && o.name == "Directional Light")
+            if (o.name == "Directional Light" && o.GetComponent<Light>() != null && o.transform.parent == null)
             {
-                // if our lighting was created differently, skip; otherwise keep default
+                Debug.Log("BuildPrototypeScene: removing default Directional Light (night lighting = Moon + AuroraFill only).");
+                Object.DestroyImmediate(o);
             }
         }
+        Debug.Log("BuildPrototypeScene: MOBA-only scene built (legacy ARPG world removed).");
+    }
+
+    // ---------------------------------------------------------------- MOBA rig
+
+    /// <summary>Snowfall drifting over the whole 5v5 map (atmosphere only).</summary>
+    static void CreateMobaAtmosphere()
+    {
+        var snow = new GameObject("MobaSnowfall");
+        snow.transform.position = new Vector3(0f, 16f, 0f);
+        var ps = snow.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.startLifetime = 7f;
+        main.startSpeed = 0.4f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
+        main.startColor = new Color(0.9f, 0.94f, 1f, 0.85f);
+        main.maxParticles = 1400;
+        main.loop = true;
+        main.prewarm = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = 0.05f;
+        var em = ps.emission;
+        em.rateOverTime = 380f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(190f, 1f, 190f);
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.x = new ParticleSystem.MinMaxCurve(-0.4f, 0.4f);
+        vel.y = new ParticleSystem.MinMaxCurve(0f, 0f);
+        vel.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.4f);
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        var snowMat = new Material(PickSpriteShader());
+        snowMat.mainTexture = ProceduralGlowTexture(32, Color.white);
+        snowMat.color = new Color(0.88f, 0.92f, 1f, 0.8f);
+        renderer.sharedMaterial = snowMat;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+    }
+
+    /// <summary>
+    /// Dedicated MOBA camera (not the ARPG follow camera). MatchBootstrap drives
+    /// it: league overview by default, lane shot after 8 s with -lanedemo.
+    /// Keeps the validated Dreamloop pass-4 night grade on BainoviaPostFX.
+    /// </summary>
+    static void CreateMobaCamera()
+    {
+        var camObj = new GameObject("MainCamera");
+        camObj.tag = "MainCamera";
+        Vector3 pos = new Vector3(0f, 72f, -66f);
+        camObj.transform.position = pos;
+        camObj.transform.rotation = Quaternion.LookRotation(Vector3.zero - pos);
+        var cam = camObj.AddComponent<Camera>();
+        cam.fieldOfView = 45f;
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 600f;
+        cam.allowHDR = true;
+        cam.allowMSAA = true;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        // Storm-blue night sky instead of near-black void (the league camera
+        // sees past the map edge; black corners pushed 20% of the frame to <24).
+        cam.backgroundColor = new Color(0.065f, 0.095f, 0.155f);
+        camObj.AddComponent<AudioListener>();
+
+        var gradeShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/BainoviaGrade.shader");
+        if (gradeShader != null)
+        {
+            var fx = camObj.AddComponent<BainoviaPostFX>();
+            fx.gradeShader = gradeShader;
+            // Pass-4 ARPG night grade, opened up slightly for the higher MOBA
+            // cameras: less vignette, more lift so the far map reads into the
+            // night gate (R85-115 G105-130 B135-165).
+            // Re-balanced for Target v2: lane view drifted blue (mean B ~171,
+            // gate <=165) while the red half read blue-grey. Slightly neutral
+            // tint, lower blue lift/shadow cast, stronger mint aurora in top band.
+            fx.vignette = 0.27f;
+            fx.contrast = 1.12f;
+            fx.saturation = 0.95f;
+            fx.tint = new Color(1.02f, 1.0f, 0.995f, 1f);
+            fx.lift = new Color(0.030f, 0.042f, 0.088f, 1f);
+            fx.shadowTint = new Color(0.16f, 0.165f, 0.27f, 0.21f);
+            fx.grain = 0.017f;
+            fx.aurora = 1.0f;
+        }
+        else
+        {
+            Debug.LogWarning("BainoviaGrade shader missing - post FX skipped.");
+        }
+    }
+
+    /// <summary>MOBA systems kept in the scene: the slot save shell only (no ARPG managers).</summary>
+    static void CreateMobaSystems()
+    {
+        var saveGO = new GameObject("SaveSystem");
+        saveGO.AddComponent<GameSaveSystem>();
     }
 
     // ---------------------------------------------------------------- navigation
@@ -268,7 +358,22 @@ public static class BainoviaSceneBuilder
         var markups = new List<NavMeshBuildMarkup>();
         // EnsureLayersAndTags assigns layer 6 = Player and layer 7 = Enemy.
         int envMask = ~((1 << 6) | (1 << 7));
+        // Pit boss hitboxes sit on the Default layer; park them while baking so
+        // their capsules do not carve a hole at the pit centre (both parked boss
+        // agents must bind exactly on the mesh at startup).
+        var parkedBossColliders = new List<Collider>();
+        foreach (var boss in Object.FindObjectsByType<BossEnemy>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (boss == null) continue;
+            foreach (var c in boss.GetComponentsInChildren<Collider>(true))
+            {
+                if (c == null || !c.enabled) continue;
+                c.enabled = false;
+                parkedBossColliders.Add(c);
+            }
+        }
         NavMeshBuilder.CollectSources(bounds, envMask, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
+        foreach (var c in parkedBossColliders) if (c != null) c.enabled = true;
 
         var data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
         if (data == null)
@@ -285,6 +390,1755 @@ public static class BainoviaSceneBuilder
         AssetDatabase.CreateAsset(data, navPath);
         AssetDatabase.SaveAssets();
         Debug.Log($"BakeNavigationMesh: baked {sources.Count} env sources -> {navPath}");
+    }
+
+    // ---------------------------------------------------------------- MOBA lane
+
+    static Texture2D laneCobbleTexture;
+    static PrefabObjects defaultPrefabObjects;
+
+    static void EnsureLaneTexture()
+    {
+        laneCobbleTexture = EnsurePngTexture(
+            "Assets/Generated/CobbleLane.png", 256,
+            (x, y) => CobblePixel(x, y),
+            false, Vector4.zero, TextureWrapMode.Repeat, true);
+    }
+
+    static Color CobblePixel(int x, int y)
+    {
+        const int brickW = 64;
+        const int brickH = 32;
+        int row = y / brickH;
+        int offset = (row % 2) * (brickW / 2);
+        int bx = (x + offset) % brickW;
+        int by = y % brickH;
+        int edgeX = Mathf.Min(bx, brickW - 1 - bx);
+        int edgeY = Mathf.Min(by, brickH - 1 - by);
+        if (edgeX < 2 || edgeY < 2) return new Color(0.17f, 0.19f, 0.25f, 1f);
+
+        int brickId = row * 31 + ((x + offset) / brickW) * 17;
+        float n = Mathf.Abs(Mathf.Sin(brickId * 12.9898f) * 43758.5453f) % 1f;
+        // Pass 1 (night lane): brighter rune-slab stone (albedo ~0.53/0.56/0.62)
+        // with darker mortar and a chipped inner edge so the lane reads as
+        // carved slabs instead of flat grey boxes in the night grade.
+        float v = 0.50f + n * 0.22f;
+        if (edgeX < 5 || edgeY < 4) v *= 0.80f;
+        float chip = Mathf.Abs(Mathf.Sin((x * 7 + y * 13 + brickId) * 0.37f) * 43758.5453f) % 1f;
+        if (chip > 0.985f) v *= 0.72f;
+        return new Color(v * 0.86f, v * 0.90f, v * 1.0f, 1f);
+    }
+
+    static Texture2D EnsureSandTexture()
+    {
+        sandGroundTexture = EnsurePngTexture(
+            "Assets/Generated/SandGround.png", 256,
+            (x, y) => SandPixel(x, y),
+            false, Vector4.zero, TextureWrapMode.Repeat, true);
+        return sandGroundTexture;
+    }
+
+    static Color SandPixel(int x, int y)
+    {
+        float u = x / 256f;
+        float v = y / 256f;
+        float broad = TileNoise(u, v, 5, 3301);
+        float medium = TileNoise(u, v, 16, 3302);
+        float fine = TileNoise(u, v, 44, 3303);
+        float strata = Mathf.Sin((v * 7f + broad * 2.1f) * Mathf.PI * 2f) * 0.5f + 0.5f;
+        float n = broad * 0.44f + medium * 0.33f + fine * 0.23f;
+        float d = Mathf.Lerp(0.28f, 0.84f, n);
+        d = Mathf.Lerp(d, 0.30f + strata * 0.44f, 0.32f);
+        // Dusky amber-night sand: warm but dimmed so the red half keeps its
+        // identity without glowing orange under the moon key light.
+        // Target v2: warm dusk ochre/tan that survives the blue night fill
+        // (the old 0.64/0.50/0.35 range rendered as blue-grey, R-B < 0).
+        return Color.Lerp(new Color(0.420f, 0.222f, 0.024f), new Color(0.822f, 0.538f, 0.072f), d);
+    }
+
+    const string MobaMatDir = "Assets/Generated/Moba";
+
+    // Materials used by prefabs must be asset files; an in-memory material is
+    // not saved with the prefab and renders pink in a build.
+    static Material SaveMobaMaterial(Material mat, string name)
+    {
+        Directory.CreateDirectory(MobaMatDir);
+        string path = MobaMatDir + "/" + name + ".mat";
+        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null)
+        {
+            EditorUtility.CopySerialized(mat, existing);
+            existing.name = name;
+            Object.DestroyImmediate(mat);
+            return existing;
+        }
+        mat.name = name;
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
+    }
+
+    static Material MakeStdMaterial(string name, Color color, float smoothness, Color? emission = null)
+    {
+        var mat = new Material(Shader.Find("Standard"));
+        mat.name = name;
+        mat.color = color;
+        mat.SetFloat("_Glossiness", smoothness);
+        if (emission.HasValue)
+        {
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", emission.Value);
+        }
+        return SaveMobaMaterial(mat, name);
+    }
+
+    // Standard material with a tiled texture. MakeStdMaterial saves the asset
+    // first, so the texture/tiling is applied to the saved asset and dirtied.
+    static Material MakeTexturedMaterial(string name, Color color, float smoothness, Texture2D tex, Vector2 tiling)
+    {
+        var mat = MakeStdMaterial(name, color, smoothness);
+        if (tex != null)
+        {
+            mat.mainTexture = tex;
+            mat.mainTextureScale = tiling;
+            EditorUtility.SetDirty(mat);
+        }
+        return mat;
+    }
+
+    // Same FNV-1 64 asset path hash FishNet's prefab generator writes, so the
+    // collection can sort prefabs at startup without an editor pass.
+    static void SetPrefabAssetHash(GameObject root, string path)
+    {
+        var nob = root.GetComponent<NetworkObject>();
+        if (nob == null) return;
+
+        string pathAndName = (path + root.name).Trim().ToLowerInvariant();
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in pathAndName)
+        {
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) sb.Append(c);
+        }
+        string txt = sb.ToString();
+        ulong hash = 14695981039346656037UL;
+        for (int i = 0; i < txt.Length; i++)
+        {
+            hash = hash * 1099511628211UL;
+            hash = hash ^ (ulong)txt[i];
+        }
+        nob.SetAssetPathHash(hash);
+    }
+
+    static GameObject AddBox(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
+    {
+        var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = name;
+        Object.DestroyImmediate(box.GetComponent<Collider>());
+        box.transform.SetParent(parent, false);
+        box.transform.localPosition = localPos;
+        box.transform.localScale = scale;
+        if (mat != null) box.GetComponent<Renderer>().sharedMaterial = mat;
+        return box;
+    }
+
+    static MatchConfig EnsureMatchConfig()
+    {
+        MatchConfig cfg = AssetDatabase.LoadAssetAtPath<MatchConfig>(MatchConfig.AssetPath);
+        if (cfg == null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(MatchConfig.AssetPath));
+            cfg = ScriptableObject.CreateInstance<MatchConfig>();
+            AssetDatabase.CreateAsset(cfg, MatchConfig.AssetPath);
+        }
+
+        // Data sources: GDD section 3 (wave cadence, wave composition),
+        // Map_Design_Borderlands.md (spawners, lane goals, outer towers)
+        // and the minion/tower specs from the MOBA code drop. Filled once;
+        // later edits to the asset are kept.
+        if (cfg.MinionKinds == null || cfg.MinionKinds.Length == 0)
+        {
+            cfg.MinionKinds = new[]
+            {
+                new MinionKindData { Kind = MinionKind.Melee, MaxHealth = 450f, BaseDamage = 24f, AttackRange = 1.8f, AttackIntervalSeconds = 1.0f, MoveSpeed = 3.4f },
+                new MinionKindData { Kind = MinionKind.Ranged, MaxHealth = 300f, BaseDamage = 20f, AttackRange = 6.5f, AttackIntervalSeconds = 1.1f, MoveSpeed = 3.4f },
+                new MinionKindData { Kind = MinionKind.Siege, MaxHealth = 900f, BaseDamage = 55f, AttackRange = 2.2f, AttackIntervalSeconds = 1.6f, MoveSpeed = 2.6f }
+            };
+        }
+        // Map positions come from MobaMap only (blue list, red = mirror).
+        Vector2 blueGate = MobaMap.BlueGates[1];
+        Vector2 redGate = MobaMap.Mirror(blueGate);
+        cfg.HeroTeam = TeamId.NorthStormborn;
+        cfg.HeroSpawnPosition = MobaMap.Ground(MobaMap.BlueSpawn);
+        cfg.HeroSpawnYaw = 45f;
+        if (cfg.WaveTeams == null || cfg.WaveTeams.Length != 2)
+        {
+            cfg.WaveTeams = new[] { new WaveTeamData { Team = TeamId.NorthStormborn }, new WaveTeamData { Team = TeamId.SouthSpikslia } };
+        }
+        WaveTeamData north = cfg.WaveTeams[0];
+        WaveTeamData south = cfg.WaveTeams[1];
+        WaveTeamData waveDefaults = new WaveTeamData { MeleePerWave = 3, RangedPerWave = 2, SiegeEveryWaves = 3, SiegeCount = 1, FirstWaveDelaySeconds = 10f, WaveIntervalSeconds = 30f, SpawnSpacing = 1.6f };
+        if (north.MeleePerWave <= 0) north = waveDefaults;
+        if (south.MeleePerWave <= 0) south = waveDefaults;
+        north.Team = TeamId.NorthStormborn; north.SpawnPosition = MobaMap.Ground(blueGate); north.LaneGoal = MobaMap.Ground(redGate);
+        south.Team = TeamId.SouthSpikslia; south.SpawnPosition = MobaMap.Ground(redGate); south.LaneGoal = MobaMap.Ground(blueGate);
+        cfg.WaveTeams[0] = north;
+        cfg.WaveTeams[1] = south;
+
+        var towers = new List<TowerData>();
+        for (int i = 0; i < MobaMap.BlueTurrets.Length; i++)
+        {
+            towers.Add(new TowerData { Team = TeamId.NorthStormborn, Position = MobaMap.Ground(MobaMap.BlueTurrets[i]), MaxHealth = MobaMap.TurretHealth, BaseDamage = MobaMap.TurretDamageToMinion, DamageToMinion = MobaMap.TurretDamageToMinion, DamageToHero = MobaMap.TurretDamageToHero, ScanRadius = MobaMap.TurretRange, AttackIntervalSeconds = MobaMap.TurretFireRate });
+            towers.Add(new TowerData { Team = TeamId.SouthSpikslia, Position = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueTurrets[i])), MaxHealth = MobaMap.TurretHealth, BaseDamage = MobaMap.TurretDamageToMinion, DamageToMinion = MobaMap.TurretDamageToMinion, DamageToHero = MobaMap.TurretDamageToHero, ScanRadius = MobaMap.TurretRange, AttackIntervalSeconds = MobaMap.TurretFireRate });
+        }
+        for (int i = 0; i < MobaMap.BlueNexusTowers.Length; i++)
+        {
+            towers.Add(new TowerData { Team = TeamId.NorthStormborn, Position = MobaMap.Ground(MobaMap.BlueNexusTowers[i]), MaxHealth = MobaMap.TurretHealth, BaseDamage = MobaMap.TurretDamageToMinion, DamageToMinion = MobaMap.TurretDamageToMinion, DamageToHero = MobaMap.TurretDamageToHero, ScanRadius = MobaMap.TurretRange, AttackIntervalSeconds = MobaMap.TurretFireRate });
+            towers.Add(new TowerData { Team = TeamId.SouthSpikslia, Position = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueNexusTowers[i])), MaxHealth = MobaMap.TurretHealth, BaseDamage = MobaMap.TurretDamageToMinion, DamageToMinion = MobaMap.TurretDamageToMinion, DamageToHero = MobaMap.TurretDamageToHero, ScanRadius = MobaMap.TurretRange, AttackIntervalSeconds = MobaMap.TurretFireRate });
+        }
+        cfg.Towers = towers.ToArray();
+
+        EditorUtility.SetDirty(cfg);
+        AssetDatabase.SaveAssets();
+        return cfg;
+    }
+
+    static void CreateMobaArena()
+    {
+        MatchConfig cfg = EnsureMatchConfig();
+        CreateMobaMap();
+
+        NetworkObject heroNob = BuildHeroPrefab(cfg);
+        var prefabs = new List<NetworkObject>();
+        var spawnNobs = new List<NetworkObject>();
+        var spawnPos = new List<Vector3>();
+        var spawnEuler = new List<Vector3>();
+        if (heroNob != null)
+        {
+            prefabs.Add(heroNob); spawnNobs.Add(heroNob);
+            spawnPos.Add(cfg.HeroSpawnPosition);
+            spawnEuler.Add(new Vector3(0f, cfg.HeroSpawnYaw, 0f));
+        }
+
+        NetworkObject northNob = BuildMinionPrefab("MinionNorth", new Color(0.45f, 0.72f, 1.20f, 1f), "Assets/_Heroes/Prefabs/MinionNorth.prefab");
+        NetworkObject southNob = BuildMinionPrefab("MinionSouth", new Color(1.20f, 0.48f, 0.38f, 1f), "Assets/_Heroes/Prefabs/MinionSouth.prefab");
+        if (northNob != null) prefabs.Add(northNob);
+        if (southNob != null) prefabs.Add(southNob);
+
+        // Wave spawners: one per lane gate, blue + red mirror (6 total).
+        // Blue gates and their far ends, from MobaMap lanes.
+        var blueGates = new[] { new Vector2(-90f, -55f), new Vector2(-55f, -55f), new Vector2(-55f, -90f) };
+        var blueGoals = new[] { new Vector2(60f, 90f), new Vector2(55f, 55f), new Vector2(90f, 60f) };
+        for (int i = 0; i < blueGates.Length; i++)
+        {
+            Vector2 bg = blueGates[i], bg2 = blueGoals[i];
+            Vector2 rg = MobaMap.Mirror(bg), rg2 = MobaMap.Mirror(bg2);
+            // Waypoints come from MobaMap.BlueLanes (blue), mirrored for red.
+            Vector2[] bPts = MobaMap.BlueLanes[i].BluePoints;
+            Vector3[] bWp = new Vector3[bPts.Length];
+            for (int k = 0; k < bPts.Length; k++) bWp[k] = MobaMap.Ground(bPts[k]);
+            Vector3[] rWp = new Vector3[bPts.Length];
+            for (int k = 0; k < bPts.Length; k++) rWp[k] = MobaMap.Ground(MobaMap.Mirror(bPts[k]));
+            // Blue spawner
+            NetworkObject snB = BuildSpawnerPrefab("SpawnerNorth", TeamId.NorthStormborn, northNob, MobaMap.Ground(bg2), bWp, i, $"Assets/_Map/Prefabs/SpawnerNorth_{i}.prefab");
+            if (snB != null) { prefabs.Add(snB); spawnNobs.Add(snB); spawnPos.Add(MobaMap.Ground(bg)); spawnEuler.Add(Quaternion.LookRotation(MobaMap.Ground(bg2) - MobaMap.Ground(bg)).eulerAngles); }
+            // Red spawner
+            NetworkObject snR = BuildSpawnerPrefab("SpawnerSouth", TeamId.SouthSpikslia, southNob, MobaMap.Ground(rg2), rWp, i, $"Assets/_Map/Prefabs/SpawnerSouth_{i}.prefab");
+            if (snR != null) { prefabs.Add(snR); spawnNobs.Add(snR); spawnPos.Add(MobaMap.Ground(rg)); spawnEuler.Add(Quaternion.LookRotation(MobaMap.Ground(rg2) - MobaMap.Ground(rg)).eulerAngles); }
+        }
+
+        // Turrets (fighting): one networked tower per TowerData entry.
+        for (int i = 0; i < cfg.Towers.Length; i++)
+        {
+            TowerData td = cfg.Towers[i];
+            string tname = (td.Team == TeamId.NorthStormborn ? "TowerNorth_" : "TowerSouth_") + i;
+            NetworkObject tn = BuildTowerPrefab(tname, td, $"Assets/_Map/Prefabs/{tname}.prefab");
+            if (tn == null) continue;
+            prefabs.Add(tn); spawnNobs.Add(tn);
+            spawnPos.Add(td.Position);
+            spawnEuler.Add(Vector3.zero);
+        }
+
+        RegisterSpawnablePrefabs(prefabs.ToArray());
+        CreateMobaNetwork(spawnNobs.ToArray(), spawnPos.ToArray(), spawnEuler.ToArray());
+        Debug.Log($"CreateMobaArena: {cfg.Towers.Length} turrets in data, {cfg.WaveTeams.Length} wave spawners, {MobaMap.BlueLanes.Length * 2} lanes, {prefabs.Count} prefabs from MobaMap.");
+    }
+
+    static GameObject AddRotatedBox(Transform parent, string name, Vector3 pos, Vector3 scale, Vector3 euler, Material mat)
+    {
+        var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = name;
+        Object.DestroyImmediate(box.GetComponent<Collider>());
+        box.transform.SetParent(parent, false);
+        box.transform.localPosition = pos;
+        box.transform.localEulerAngles = euler;
+        box.transform.localScale = scale;
+        if (mat != null) box.GetComponent<Renderer>().sharedMaterial = mat;
+        return box;
+    }
+
+    static void AddCylinder(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
+    {
+        var obj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        obj.name = name;
+        Object.DestroyImmediate(obj.GetComponent<Collider>());
+        obj.transform.SetParent(parent, false);
+        obj.transform.localPosition = pos;
+        obj.transform.localScale = scale;
+        if (mat != null) obj.GetComponent<Renderer>().sharedMaterial = mat;
+    }
+
+    static GameObject AddRotatedCylinder(Transform parent, string name, Vector3 pos, Vector3 scale, Vector3 euler, Material mat)
+    {
+        var obj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        obj.name = name;
+        Object.DestroyImmediate(obj.GetComponent<Collider>());
+        obj.transform.SetParent(parent, false);
+        obj.transform.localPosition = pos;
+        obj.transform.localEulerAngles = euler;
+        obj.transform.localScale = scale;
+        if (mat != null) obj.GetComponent<Renderer>().sharedMaterial = mat;
+        return obj;
+    }
+
+    static void AddSphere(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
+    {
+        var obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        obj.name = name;
+        Object.DestroyImmediate(obj.GetComponent<Collider>());
+        obj.transform.SetParent(parent, false);
+        obj.transform.localPosition = pos;
+        obj.transform.localScale = scale;
+        if (mat != null) obj.GetComponent<Renderer>().sharedMaterial = mat;
+    }
+
+    static void AddFlatDisk(Transform parent, string name, Vector2 p, float radius, float y, Material mat)
+    {
+        AddCylinder(parent, name, new Vector3(p.x, y, p.y), new Vector3(radius * 2f, 0.05f, radius * 2f), mat);
+    }
+
+    static void AddLane(Transform parent, string name, Vector2[] points, Material road, Material lip)
+    {
+        var lane = new GameObject(name);
+        lane.transform.SetParent(parent, false);
+        for (int i = 0; i < points.Length - 1; i++)
+        {
+            Vector2 a = points[i], b = points[i + 1];
+            Vector2 d = b - a;
+            float len = d.magnitude;
+            float yaw = Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg;
+            Vector3 mid = new Vector3((a.x + b.x) * 0.5f, 0f, (a.y + b.y) * 0.5f);
+            Vector2 side = new Vector2(d.y, -d.x).normalized * (MobaMap.LaneWidth * 0.5f + MobaMap.LipWidth * 0.5f);
+            AddRotatedBox(lane.transform, "Road" + i, new Vector3(mid.x, MobaMap.RoadHeight * 0.5f, mid.z), new Vector3(MobaMap.LaneWidth, MobaMap.RoadHeight, len), new Vector3(0f, yaw, 0f), road);
+            AddRotatedBox(lane.transform, "LipA" + i, new Vector3(mid.x + side.x, MobaMap.LipHeight * 0.5f, mid.z + side.y), new Vector3(MobaMap.LipWidth, MobaMap.LipHeight, len), new Vector3(0f, yaw, 0f), lip);
+            AddRotatedBox(lane.transform, "LipB" + i, new Vector3(mid.x - side.x, MobaMap.LipHeight * 0.5f, mid.z - side.y), new Vector3(MobaMap.LipWidth, MobaMap.LipHeight, len), new Vector3(0f, yaw, 0f), lip);
+        }
+    }
+
+    static void AddWall(Transform parent, string name, Vector2 a, Vector2 b, Material mat)
+    {
+        Vector2 d = b - a;
+        float len = d.magnitude;
+        if (len <= 0.01f) return;
+        float yaw = Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg;
+        AddRotatedBox(parent, name, new Vector3((a.x + b.x) * 0.5f, MobaMap.KeepWallHeight * 0.5f, (a.y + b.y) * 0.5f),
+            new Vector3(MobaMap.KeepWallThickness, MobaMap.KeepWallHeight, len), new Vector3(0f, yaw, 0f), mat);
+    }
+
+    static void BuildKeep(Transform parent, string name, bool mirrored, Material floorMat, Material wallMat, Material trimMat, bool redKeep)
+    {
+        var keep = new GameObject(name);
+        keep.transform.SetParent(parent, false);
+        float min = MobaMap.KeepMin, max = MobaMap.KeepMax;
+        float centre = (min + max) * 0.5f;
+        float size = max - min;
+        AddBox(keep.transform, "Floor", new Vector3(centre, 0.04f, centre), new Vector3(size, 0.08f, size), floorMat);
+
+        float half = MobaMap.GateWidth * 0.5f;
+        float gateX = MobaMap.BlueGates[0].x; // top gate on z = max wall
+        float gateZ = MobaMap.BlueGates[2].y; // right gate on x = max wall
+        float corner = 6f;
+
+        // Octagon ring: 4 sides + 4 corner diagonals, with gate gaps on top and right.
+        var segs = new List<Vector2[]>
+        {
+            new[] { new Vector2(min + corner, max), new Vector2(gateX - half, max) },
+            new[] { new Vector2(gateX + half, max), new Vector2(max - corner, max) },
+            new[] { new Vector2(max - corner, max), new Vector2(max, max - corner) },
+            new[] { new Vector2(max, max - corner), new Vector2(max, gateZ + half) },
+            new[] { new Vector2(max, gateZ - half), new Vector2(max, min + corner) },
+            new[] { new Vector2(max, min + corner), new Vector2(max - corner, min) },
+            new[] { new Vector2(max - corner, min), new Vector2(min + corner, min) },
+            new[] { new Vector2(min + corner, min), new Vector2(min, min + corner) },
+            new[] { new Vector2(min, min + corner), new Vector2(min, max - corner) },
+            new[] { new Vector2(min, max - corner), new Vector2(min + corner, max) }
+        };
+        // Phase 3 keep kit (visual only, no colliders): blue = pale stone with
+        // snow caps, blue crystal finials and banners; red = dark iron with
+        // dust caps, leaning spikes, ember braziers and red banners.
+        Material snowCap = MakeStdMaterial("KeepSnowCap", new Color(0.80f, 0.86f, 0.97f, 1f), 0.18f);
+        Material dustCap = MakeStdMaterial("KeepDustCap", new Color(0.60f, 0.46f, 0.36f, 1f), 0.14f);
+        Material emberMat = MakeStdMaterial("KeepEmber", new Color(1f, 0.45f, 0.16f, 1f), 0.5f, new Color(1f, 0.45f, 0.12f, 1f) * 1.5f);
+        Material spikeMat = MakeStdMaterial("KeepSpike", new Color(0.13f, 0.12f, 0.13f, 1f), 0.35f);
+        Color teamGlow = redKeep ? new Color(1f, 0.44f, 0.22f, 1f) : new Color(0.42f, 0.78f, 1f, 1f);
+        Material crystalMat = MakeStdMaterial("KeepCrystal", teamGlow, 0.72f, teamGlow * 2.2f);
+        Material capMat = redKeep ? dustCap : snowCap;
+        Material fireBoxMat = redKeep ? emberMat : trimMat;
+
+        int idx = 0;
+        foreach (var seg in segs)
+        {
+            Vector2 a = seg[0], b = seg[1];
+            if (mirrored) { a = MobaMap.Mirror(a); b = MobaMap.Mirror(b); }
+            AddWall(keep.transform, "Wall" + idx, a, b, wallMat);
+            // Trim on top of the wall.
+            Vector2 mid = (a + b) * 0.5f;
+            Vector2 d = b - a;
+            float len = d.magnitude;
+            float yaw = Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg;
+            AddBox(keep.transform, "Trim" + idx, new Vector3(mid.x, MobaMap.KeepWallHeight + 0.06f, mid.y), new Vector3(MobaMap.KeepWallThickness, 0.12f, len), trimMat);
+            // Parapet merlons with snow (blue) / dust (red) caps; red adds iron spikes.
+            int merlons = Mathf.Max(1, Mathf.FloorToInt(len / 4.6f));
+            for (int m = 0; m < merlons; m++)
+            {
+                float t = (m + 0.5f) / merlons;
+                Vector2 mp = Vector2.Lerp(a, b, t);
+                AddRotatedBox(keep.transform, "Merlon" + idx + "_" + m, new Vector3(mp.x, MobaMap.KeepWallHeight + 0.37f, mp.y), new Vector3(1.05f, 0.5f, 0.9f), new Vector3(0f, yaw, 0f), wallMat);
+                AddRotatedBox(keep.transform, "MerlonCap" + idx + "_" + m, new Vector3(mp.x, MobaMap.KeepWallHeight + 0.66f, mp.y), new Vector3(1.12f, 0.12f, 0.97f), new Vector3(0f, yaw, 0f), capMat);
+                if (redKeep && (m % 2 == 0))
+                    AddRotatedBox(keep.transform, "MerlonSpike" + idx + "_" + m, new Vector3(mp.x, MobaMap.KeepWallHeight + 1.04f, mp.y), new Vector3(0.16f, 0.78f, 0.16f), new Vector3(0f, yaw, 0f), spikeMat);
+            }
+            // Fire boxes on top for red keep.
+            if (redKeep)
+            {
+                AddBox(keep.transform, "FireBox" + idx, new Vector3(mid.x, MobaMap.KeepWallHeight + 0.3f, mid.y), new Vector3(0.6f, 0.6f, 0.6f), fireBoxMat);
+            }
+            idx++;
+        }
+
+        // Corner bastions (6 octagon corners) and gate towers (4) with caps.
+        Vector2[] corners =
+        {
+            new Vector2(min + corner, max), new Vector2(max - corner, max),
+            new Vector2(max, max - corner), new Vector2(max, min + corner),
+            new Vector2(max - corner, min), new Vector2(min + corner, min),
+            new Vector2(min, min + corner), new Vector2(min, max - corner)
+        };
+        for (int c = 0; c < corners.Length; c++)
+        {
+            Vector2 cp = mirrored ? MobaMap.Mirror(corners[c]) : corners[c];
+            float towerH = (c % 2 == 0) ? 6.6f : 5.8f;
+            AddCylinder(keep.transform, "KeepTower" + c, new Vector3(cp.x, towerH * 0.5f, cp.y), new Vector3(4.2f, towerH * 0.5f, 4.2f), wallMat);
+            AddCylinder(keep.transform, "KeepTowerTrim" + c, new Vector3(cp.x, towerH - 0.12f, cp.y), new Vector3(4.7f, 0.22f, 4.7f), trimMat);
+            AddCylinder(keep.transform, "KeepTowerCap" + c, new Vector3(cp.x, towerH + 0.30f, cp.y), new Vector3(4.4f, 0.28f, 4.4f), capMat);
+            if (redKeep)
+            {
+                for (int s = 0; s < 3; s++)
+                {
+                    float saDeg = s * 120f + c * 25f;
+                    float sa = saDeg * Mathf.Deg2Rad;
+                    Vector3 sp = new Vector3(cp.x + Mathf.Sin(sa) * 1.0f, towerH + 1.0f, cp.y + Mathf.Cos(sa) * 1.0f);
+                    AddRotatedBox(keep.transform, "TowerSpike" + c + "_" + s, sp, new Vector3(0.3f, 1.7f, 0.3f), new Vector3(24f, saDeg, 0f), spikeMat);
+                }
+                AddBox(keep.transform, "TowerBrazier" + c, new Vector3(cp.x, towerH + 0.86f, cp.y), new Vector3(0.75f, 0.36f, 0.75f), emberMat);
+            }
+            else if (c % 2 == 0)
+            {
+                AddRotatedBox(keep.transform, "TowerCrystal" + c, new Vector3(cp.x, towerH + 1.2f, cp.y), new Vector3(0.8f, 1.5f, 0.8f), new Vector3(0f, 45f, 45f), crystalMat);
+            }
+        }
+        Vector2[] gateTowers =
+        {
+            new Vector2(gateX - half - 1.4f, max), new Vector2(gateX + half + 1.4f, max),
+            new Vector2(max, gateZ - half - 1.4f), new Vector2(max, gateZ + half + 1.4f)
+        };
+        for (int g = 0; g < gateTowers.Length; g++)
+        {
+            Vector2 gp = mirrored ? MobaMap.Mirror(gateTowers[g]) : gateTowers[g];
+            float gh = 6.2f;
+            AddCylinder(keep.transform, "KeepGateTower" + g, new Vector3(gp.x, gh * 0.5f, gp.y), new Vector3(3.2f, gh * 0.5f, 3.2f), wallMat);
+            AddCylinder(keep.transform, "KeepGateTrim" + g, new Vector3(gp.x, gh - 0.1f, gp.y), new Vector3(3.65f, 0.2f, 3.65f), trimMat);
+            AddCylinder(keep.transform, "KeepGateCap" + g, new Vector3(gp.x, gh + 0.28f, gp.y), new Vector3(3.35f, 0.26f, 3.35f), capMat);
+            if (redKeep)
+                AddRotatedBox(keep.transform, "GateSpike" + g, new Vector3(gp.x, gh + 1.15f, gp.y), new Vector3(0.3f, 1.5f, 0.3f), new Vector3(0f, 0f, 0f), spikeMat);
+            else
+                AddRotatedBox(keep.transform, "GateCrystal" + g, new Vector3(gp.x, gh + 1.1f, gp.y), new Vector3(0.62f, 1.2f, 0.62f), new Vector3(0f, 45f, 45f), crystalMat);
+        }
+        // Team banners inside the gates.
+        Vector2[] banners =
+        {
+            new Vector2(gateX - half - 3.7f, max - 1.9f), new Vector2(gateX + half + 3.7f, max - 1.9f),
+            new Vector2(max - 1.9f, gateZ - half - 3.7f), new Vector2(max - 1.9f, gateZ + half + 3.7f)
+        };
+        for (int b = 0; b < banners.Length; b++)
+        {
+            Vector2 bp2 = mirrored ? MobaMap.Mirror(banners[b]) : banners[b];
+            AddBox(keep.transform, "BannerPole" + b, new Vector3(bp2.x, 2.35f, bp2.y), new Vector3(0.12f, 4.7f, 0.12f), spikeMat);
+            AddBox(keep.transform, "BannerCloth" + b, new Vector3(bp2.x, 3.4f, bp2.y), new Vector3(1.0f, 2.0f, 0.1f), trimMat);
+            AddBox(keep.transform, "BannerTip" + b, new Vector3(bp2.x, 4.86f, bp2.y), new Vector3(0.3f, 0.3f, 0.3f), redKeep ? emberMat : crystalMat);
+        }
+    }
+
+    static void AddCrystal(Transform parent, string name, Vector2 p, Material mat)
+    {
+        // Phase 3 nexus crystal: stepped plinth, main gem + three satellite
+        // shards, bright team-cyan / ember glow and a soft halo sprite.
+        Color glowC = mat.color.b > mat.color.r ? new Color(0.42f, 0.78f, 1.0f, 1f) : new Color(1.0f, 0.45f, 0.24f, 1f);
+        Material glowMat = MakeStdMaterial(name + "_GlowMat", glowC, 0.75f, glowC * 2.0f);
+        // Wrap in a root so we can attach a collider + controller + health bar.
+        var root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        root.transform.position = MobaMap.Ground(p);
+        Transform rp = root.transform;
+        AddCylinder(rp, name + "_Base", new Vector3(0f, 0.5f, 0f), new Vector3(2.6f, 0.5f, 2.6f), mat);
+        AddCylinder(rp, name + "_Plinth", new Vector3(0f, 1.12f, 0f), new Vector3(3.2f, 0.18f, 3.2f), mat);
+        AddRotatedBox(rp, name + "_Gem", new Vector3(0f, 2.75f, 0f), new Vector3(1.35f, 3.1f, 1.35f), new Vector3(0f, 45f, 35f), glowMat);
+        AddRotatedBox(rp, name + "_Gem2", new Vector3(-1.05f, 1.9f, 0.55f), new Vector3(0.6f, 1.9f, 0.6f), new Vector3(18f, 30f, -24f), glowMat);
+        AddRotatedBox(rp, name + "_Gem3", new Vector3(1.0f, 1.8f, -0.5f), new Vector3(0.55f, 1.7f, 0.55f), new Vector3(-16f, 62f, 22f), glowMat);
+        AddRotatedBox(rp, name + "_Gem4", new Vector3(0.3f, 1.6f, 1.1f), new Vector3(0.45f, 1.3f, 0.45f), new Vector3(-22f, 15f, 12f), glowMat);
+        AddGlowSprite(rp, name + "_Halo", new Vector3(0f, 2.8f, 0f), 14f, glowC, 0.28f);
+        var col = root.AddComponent<CapsuleCollider>();
+        col.center = new Vector3(0f, 2f, 0f); col.radius = 1.4f; col.height = 4.5f;
+        var cc = root.AddComponent<CrystalController>();
+        TeamId team = name.Contains("Blue") ? TeamId.NorthStormborn : TeamId.SouthSpikslia;
+        cc.Init(team);
+        root.AddComponent<CrystalHealthBar>();
+    }
+
+    static void AddTurret(Transform parent, string name, Vector2 p, Material mat)
+    {
+        AddCylinder(parent, name + "_Body", new Vector3(p.x, 1.6f, p.y), new Vector3(2.2f, 1.6f, 2.2f), mat);
+        Material glowMat = MakeStdMaterial(name + "_Glow", mat.color, 0.6f, mat.color * 2.5f);
+        AddSphere(parent, name + "_Top", new Vector3(p.x, 3.8f, p.y), new Vector3(1.5f, 1.5f, 1.5f), glowMat);
+        var lightGo = new GameObject(name + "_GlowLight");
+        lightGo.transform.SetParent(parent, false);
+        lightGo.transform.position = new Vector3(p.x, 4.2f, p.y);
+        var light = lightGo.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = mat.color;
+        light.intensity = 1.6f;
+        light.range = 7f;
+    }
+
+    static void CreateMobaMap()
+    {
+        Material ground = MakeStdMaterial("MapGround", new Color(0.72f, 0.78f, 0.86f, 1f), 0.05f);
+        // Phase 1 (night lane): rune-slab stone lane + kerbs, textured bridge.
+        Material road = MakeTexturedMaterial("MapRoad", new Color(1.0f, 0.96f, 0.85f, 1f), 0.18f, laneCobbleTexture, new Vector2(2f, 3f));
+        Material lip = MakeStdMaterial("MapLip", new Color(0.52f, 0.56f, 0.64f, 1f), 0.12f);
+        Material river = MakeStdMaterial("MapRiver", new Color(0.09f, 0.38f, 0.72f, 1f), 0.52f);
+        Material bridge = MakeTexturedMaterial("MapBridge", new Color(1.0f, 0.88f, 0.62f, 1f), 0.15f, laneCobbleTexture, new Vector2(1.5f, 2f));
+        Material keepFloor = MakeStdMaterial("MapKeepFloor", new Color(0.42f, 0.45f, 0.52f, 1f), 0.1f);
+        Material wall = MakeStdMaterial("MapWall", new Color(0.30f, 0.32f, 0.38f, 1f), 0.1f);
+        Material blue = MakeStdMaterial("MapBlue", new Color(0.22f, 0.45f, 0.95f, 1f), 0.3f);
+        Material red = MakeStdMaterial("MapRed", new Color(0.90f, 0.25f, 0.22f, 1f), 0.3f);
+        Material neutral = MakeStdMaterial("MapNeutral", new Color(0.62f, 0.58f, 0.50f, 1f), 0.1f);
+        Material camp = MakeStdMaterial("MapCamp", new Color(0.68f, 0.52f, 0.28f, 1f), 0.1f);
+        Material abandoned = MakeStdMaterial("MapAbandoned", new Color(0.45f, 0.45f, 0.45f, 1f), 0.1f);
+        Material trader = MakeStdMaterial("MapTrader", new Color(0.85f, 0.72f, 0.25f, 1f), 0.2f);
+        Material heal = MakeStdMaterial("MapHeal", new Color(0.25f, 0.80f, 0.45f, 1f), 0.2f);
+        Material mountain = MakeStdMaterial("MapMountain", new Color(0.36f, 0.38f, 0.44f, 1f), 0.05f);
+
+        var root = new GameObject("MobaMap");
+
+        // Ground is split along the river line (x + z = 0): white snow on the
+        // blue side (x + z < 0), warm desert sand on the red side (x + z > 0).
+        // Textured MOBA ground: steel-blue moonlit snow on the blue half (tiled
+        // ~10 m per tile over the 200 m triangle) and dusky amber sand on the
+        // red half. Replaces the flat 0.92-white / 0.85-amber triangles.
+        Material snow = MakeTexturedMaterial("MapSnow", new Color(1.00f, 1.00f, 0.975f, 1f), 0.26f, snowGroundTexture, new Vector2(20f, 20f));
+        Material sand = MakeTexturedMaterial("MapSand", new Color(1.0f, 0.975f, 0.82f, 1f), 0.15f, sandGroundTexture, new Vector2(20f, 20f));
+        Material ice = MakeStdMaterial("MapIce", new Color(0.85f, 0.92f, 1.0f, 1f), 0.85f, new Color(0.3f, 0.5f, 0.7f, 1f));
+
+        // Each half is an exact triangle on the river line (x + z = 0): snow on
+        // the blue side (x + z < 0), sand on the red side (x + z > 0). Using
+        // triangles avoids gaps or overlap between the two halves.
+        float hs = MobaMap.HalfSize;
+        // Blue triangle: (-hs,-hs), (-hs,hs), (hs,-hs) in (x,z).
+        var snowGo = new GameObject("SnowGround");
+        snowGo.transform.SetParent(root.transform, false);
+        var snowMf = snowGo.AddComponent<MeshFilter>();
+        var snowMr = snowGo.AddComponent<MeshRenderer>();
+        snowMr.sharedMaterial = snow;
+        var snowMesh = new Mesh();
+        snowMesh.vertices = new[] { new Vector3(-hs, 0.005f, -hs), new Vector3(-hs, 0.005f, hs), new Vector3(hs, 0.005f, -hs) };
+        snowMesh.triangles = new[] { 0, 1, 2 };
+        snowMesh.uv = new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0f) };
+        snowMesh.RecalculateNormals();
+        snowMf.sharedMesh = snowMesh;
+        // Collider so the edit-time NavMesh bake sees the MOBA ground.
+        snowGo.AddComponent<MeshCollider>().sharedMesh = snowMesh;
+        // Red triangle: (hs,hs), (-hs,hs), (hs,-hs) in (x,z).
+        var sandGo = new GameObject("SandGround");
+        sandGo.transform.SetParent(root.transform, false);
+        var sandMf = sandGo.AddComponent<MeshFilter>();
+        var sandMr = sandGo.AddComponent<MeshRenderer>();
+        sandMr.sharedMaterial = sand;
+        var sandMesh = new Mesh();
+        sandMesh.vertices = new[] { new Vector3(hs, 0.005f, hs), new Vector3(-hs, 0.005f, hs), new Vector3(hs, 0.005f, -hs) };
+        // Winding (0,2,1) so the normal points UP: (0,1,2) faced down, which made
+        // the red-side ground invisible from above and skipped by the NavMesh bake.
+        sandMesh.triangles = new[] { 0, 2, 1 };
+        sandMesh.uv = new[] { new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(1f, 0f) };
+        sandMesh.RecalculateNormals();
+        sandMf.sharedMesh = sandMesh;
+        sandGo.AddComponent<MeshCollider>().sharedMesh = sandMesh;
+
+        float halfW = MobaMap.HalfSize * 2f * 1.45f; // along the river
+
+        // Thin snow drift on the blue bank.
+        var snowDrift = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        snowDrift.name = "SnowDrift";
+        Object.DestroyImmediate(snowDrift.GetComponent<Collider>());
+        snowDrift.transform.SetParent(root.transform, false);
+        snowDrift.transform.localPosition = new Vector3(-0.6f, 0.03f, -0.6f);
+        snowDrift.transform.localRotation = Quaternion.Euler(0f, 135f, 0f);
+        snowDrift.transform.localScale = new Vector3(halfW, 0.06f, 1.4f);
+        snowDrift.GetComponent<Renderer>().sharedMaterial = snow;
+        // Dry sand spilling into the water on the red bank.
+        var sandSpill = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        sandSpill.name = "SandSpill";
+        Object.DestroyImmediate(sandSpill.GetComponent<Collider>());
+        sandSpill.transform.SetParent(root.transform, false);
+        sandSpill.transform.localPosition = new Vector3(0.6f, 0.03f, 0.6f);
+        sandSpill.transform.localRotation = Quaternion.Euler(0f, 135f, 0f);
+        sandSpill.transform.localScale = new Vector3(halfW, 0.06f, 1.4f);
+        sandSpill.GetComponent<Renderer>().sharedMaterial = sand;
+
+        // River stays pale blue water, with thin ice at both banks.
+        var riverQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        riverQuad.name = "River";
+        Object.DestroyImmediate(riverQuad.GetComponent<Collider>());
+        riverQuad.transform.SetParent(root.transform, false);
+        riverQuad.transform.localPosition = new Vector3(0f, 0.008f, 0f);
+        riverQuad.transform.localRotation = Quaternion.Euler(90f, 135f, 0f);
+        riverQuad.transform.localScale = new Vector3(14f, MobaMap.HalfSize * 2f * 1.45f, 1f);
+        riverQuad.GetComponent<Renderer>().sharedMaterial = river;
+        // Thin ice at both banks.
+        var iceBlue = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        iceBlue.name = "IceBlueBank";
+        Object.DestroyImmediate(iceBlue.GetComponent<Collider>());
+        iceBlue.transform.SetParent(root.transform, false);
+        iceBlue.transform.localPosition = new Vector3(-5f, 0.025f, -5f);
+        iceBlue.transform.localRotation = Quaternion.Euler(0f, 135f, 0f);
+        iceBlue.transform.localScale = new Vector3(halfW, 0.02f, 1.0f);
+        iceBlue.GetComponent<Renderer>().sharedMaterial = ice;
+        var iceRed = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        iceRed.name = "IceRedBank";
+        Object.DestroyImmediate(iceRed.GetComponent<Collider>());
+        iceRed.transform.SetParent(root.transform, false);
+        iceRed.transform.localPosition = new Vector3(5f, 0.025f, 5f);
+        iceRed.transform.localRotation = Quaternion.Euler(0f, 135f, 0f);
+        iceRed.transform.localScale = new Vector3(halfW, 0.02f, 1.0f);
+        iceRed.GetComponent<Renderer>().sharedMaterial = ice;
+
+        // Three lanes: blue from data, red as mirror (-x, -z).
+        foreach (LaneDef lane in MobaMap.BlueLanes)
+        {
+            AddLane(root.transform, lane.Name + "_Blue", lane.BluePoints, road, lip);
+            Vector2[] mirrored = new Vector2[lane.BluePoints.Length];
+            for (int i = 0; i < mirrored.Length; i++) mirrored[i] = MobaMap.Mirror(lane.BluePoints[i]);
+            AddLane(root.transform, lane.Name + "_Red", mirrored, road, lip);
+        }
+        // Phase 3: cyan rune-glyph tiles inlaid along the rune-slab lanes.
+        // Gate fix: boost emissive so cyan glyphs register ≥4% of lane pixels.
+        Material laneGlyph = MakeStdMaterial("LaneGlyph", new Color(0.42f, 0.82f, 1.0f, 1f), 0.6f, new Color(0.32f, 0.74f, 1.0f, 1f) * 2.2f);
+        Material laneGlyphDim = MakeStdMaterial("LaneGlyphDim", new Color(0.30f, 0.62f, 0.9f, 1f), 0.5f, new Color(0.24f, 0.56f, 0.95f, 1f) * 1.6f);
+        AddLaneGlyphs(root.transform, MobaMap.BlueLanes, laneGlyph, laneGlyphDim, false);
+        AddLaneGlyphs(root.transform, MobaMap.BlueLanes, laneGlyph, laneGlyphDim, true);
+
+        // Mid lane bridge 12 x 10 x 0.6 at (0, 0), along the mid lane.
+        Vector2 midA = MobaMap.BlueLanes[1].BluePoints[0];
+        Vector2 midB = MobaMap.BlueLanes[1].BluePoints[1];
+        float midYaw = Mathf.Atan2(midB.x - midA.x, midB.y - midA.y) * Mathf.Rad2Deg;
+        // Bridge deck sits 1 m above ground (surface), thickness BridgeHeight.
+        float deckY = 1.0f - MobaMap.BridgeHeight * 0.5f;
+        AddRotatedBox(root.transform, "MidBridge", new Vector3(0f, deckY, 0f),
+            new Vector3(MobaMap.BridgeWidth, MobaMap.BridgeHeight, MobaMap.BridgeDepth), new Vector3(0f, midYaw, 0f), bridge);
+        // Short ramps on both ends so the lane meets the deck flush.
+        float rampDepth = 2f;
+        float rampAlong = MobaMap.BridgeDepth * 0.5f + rampDepth * 0.5f;
+        float inv = 1f / Mathf.Sqrt(2f);
+        Vector3 rampOff = new Vector3(rampAlong * inv, 0f, -rampAlong * inv);
+        AddRotatedBox(root.transform, "MidBridgeRampA", new Vector3(rampOff.x, 0.5f, rampOff.z),
+            new Vector3(MobaMap.BridgeWidth, 1.0f, rampDepth), new Vector3(0f, midYaw, 0f), bridge);
+        AddRotatedBox(root.transform, "MidBridgeRampB", new Vector3(-rampOff.x, 0.5f, -rampOff.z),
+            new Vector3(MobaMap.BridgeWidth, 1.0f, rampDepth), new Vector3(0f, midYaw, 0f), bridge);
+        // Low side rails (0.5 m tall) on both edges.
+        float perp = MobaMap.BridgeWidth * 0.5f - 0.1f;
+        Vector3 railOff = new Vector3(perp * inv, deckY + MobaMap.BridgeHeight * 0.5f + 0.25f, perp * inv);
+        // perpendicular to river is (inv, 0, inv); offset sideways:
+        Vector3 sideA = new Vector3(perp * inv, deckY + MobaMap.BridgeHeight * 0.5f + 0.25f, perp * inv);
+        Vector3 sideB = new Vector3(-perp * inv, deckY + MobaMap.BridgeHeight * 0.5f + 0.25f, -perp * inv);
+        AddRotatedBox(root.transform, "MidBridgeRailA", sideA,
+            new Vector3(0.2f, 0.5f, MobaMap.BridgeDepth), new Vector3(0f, midYaw, 0f), bridge);
+        AddRotatedBox(root.transform, "MidBridgeRailB", sideB,
+            new Vector3(0.2f, 0.5f, MobaMap.BridgeDepth), new Vector3(0f, midYaw, 0f), bridge);
+        // Parapet posts on both rails (two ends + centre) so the bridge reads as a built stone crossing.
+        Vector3 midAlong = new Vector3(inv, 0f, -inv);
+        for (int p = 0; p < 3; p++)
+        {
+            float t = (p - 1) * (MobaMap.BridgeDepth * 0.5f - 0.35f);
+            Vector3 postA = new Vector3(sideA.x, 1.45f, sideA.z) + midAlong * t;
+            Vector3 postB = new Vector3(sideB.x, 1.45f, sideB.z) + midAlong * t;
+            AddRotatedBox(root.transform, "MidBridgePostA" + p, postA, new Vector3(0.36f, 0.9f, 0.36f), new Vector3(0f, midYaw, 0f), lip);
+            AddRotatedBox(root.transform, "MidBridgePostB" + p, postB, new Vector3(0.36f, 0.9f, 0.36f), new Vector3(0f, midYaw, 0f), lip);
+        }
+
+        // Corner bridges: top lane at (-90,90), bottom lane at (90,-90). Same stone style,
+        // same height change with ramps and 0.5 m rails. 8 m wide x 10 m long.
+        float cYaw = 45f;
+        float cWidth = 8f;
+        float cDepth = 10f;
+        Vector2[] cCenters = { new Vector2(-90f, 90f), new Vector2(90f, -90f) };
+        for (int ci = 0; ci < cCenters.Length; ci++)
+        {
+            Vector2 cc = cCenters[ci];
+            string cname = (ci == 0) ? "TopBridge" : "BottomBridge";
+            AddRotatedBox(root.transform, cname, new Vector3(cc.x, deckY, cc.y),
+                new Vector3(cWidth, MobaMap.BridgeHeight, cDepth), new Vector3(0f, cYaw, 0f), bridge);
+            // ramps
+            float cRampAlong = cDepth * 0.5f + rampDepth * 0.5f;
+            float cInv = 1f / Mathf.Sqrt(2f);
+            Vector3 cRampOff = new Vector3(cRampAlong * cInv, 0f, -cRampAlong * cInv);
+            AddRotatedBox(root.transform, cname + "RampA", new Vector3(cc.x + cRampOff.x, 0.5f, cc.y + cRampOff.z),
+                new Vector3(cWidth, 1.0f, rampDepth), new Vector3(0f, cYaw, 0f), bridge);
+            AddRotatedBox(root.transform, cname + "RampB", new Vector3(cc.x - cRampOff.x, 0.5f, cc.y - cRampOff.z),
+                new Vector3(cWidth, 1.0f, rampDepth), new Vector3(0f, cYaw, 0f), bridge);
+            // rails
+            float cPerp = cWidth * 0.5f - 0.1f;
+            Vector3 cSideA = new Vector3(cc.x + cPerp * cInv, deckY + MobaMap.BridgeHeight * 0.5f + 0.25f, cc.y + cPerp * cInv);
+            Vector3 cSideB = new Vector3(cc.x - cPerp * cInv, deckY + MobaMap.BridgeHeight * 0.5f + 0.25f, cc.y - cPerp * cInv);
+            AddRotatedBox(root.transform, cname + "RailA", cSideA,
+                new Vector3(0.2f, 0.5f, cDepth), new Vector3(0f, cYaw, 0f), bridge);
+            AddRotatedBox(root.transform, cname + "RailB", cSideB,
+                new Vector3(0.2f, 0.5f, cDepth), new Vector3(0f, cYaw, 0f), bridge);
+            for (int p = 0; p < 3; p++)
+            {
+                float ct = (p - 1) * (cDepth * 0.5f - 0.35f);
+                Vector3 cPostA = new Vector3(cSideA.x, 1.45f, cSideA.z) + midAlong * ct;
+                Vector3 cPostB = new Vector3(cSideB.x, 1.45f, cSideB.z) + midAlong * ct;
+                AddRotatedBox(root.transform, cname + "PostA" + p, cPostA, new Vector3(0.36f, 0.9f, 0.36f), new Vector3(0f, cYaw, 0f), lip);
+                AddRotatedBox(root.transform, cname + "PostB" + p, cPostB, new Vector3(0.36f, 0.9f, 0.36f), new Vector3(0f, cYaw, 0f), lip);
+            }
+        }
+
+        // River already added above as a pale blue quad; skip duplicate band.
+
+        // Boss pits: ice pit (blue) and fire pit (red), shapes only.
+        foreach (PlaceDef pit in MobaMap.Pits)
+        {
+            Vector3 p = MobaMap.Ground(pit.Point);
+            bool isIce = pit.Name.Contains("Spirit");
+            // Gap side: away from the river (toward the team's own side).
+            float gapAngle = Mathf.Atan2(p.x, p.z) * Mathf.Rad2Deg;
+
+            if (isIce)
+            {
+                // Flat pale blue floor.
+                Material iceFloor = MakeStdMaterial("IcePitFloor", new Color(0.62f, 0.80f, 0.94f, 1f), 0.45f);
+                Material iceCrystal = MakeStdMaterial("IcePitCrystal", new Color(0.74f, 0.89f, 1.0f, 1f), 0.72f, new Color(0.30f, 0.56f, 0.92f, 1f));
+                Material iceCrystalDeep = MakeStdMaterial("IcePitCrystalDeep", new Color(0.50f, 0.72f, 0.96f, 1f), 0.68f, new Color(0.16f, 0.36f, 0.74f, 1f));
+                AddCylinder(root.transform, pit.Name + "_Floor", new Vector3(p.x, 0.14f, p.z), new Vector3(MobaMap.PitRadius * 2f, 0.05f, MobaMap.PitRadius * 2f), iceFloor);
+                // Phase 3: crown of tall angular ice shards leaning outward, one
+                // gap toward the team's side; smaller companion shards inside.
+                float[] shardH = { 5.4f, 3.8f, 6.4f, 4.5f, 5.9f, 4.0f, 6.1f, 4.7f, 5.2f, 3.6f, 6.3f, 4.4f };
+                for (int i = 0; i < 12; i++)
+                {
+                    float angle = i * 30f;
+                    if (Mathf.Abs(Mathf.DeltaAngle(angle, gapAngle)) < 20f) continue;
+                    float rad = angle * Mathf.Deg2Rad;
+                    float h = shardH[i];
+                    float tilt = 9f + (i % 3) * 4f;
+                    float r = MobaMap.PitRadius + 0.9f + h * 0.10f;
+                    Vector3 cpos = new Vector3(p.x + Mathf.Sin(rad) * r, h * 0.5f * Mathf.Cos(tilt * Mathf.Deg2Rad), p.z + Mathf.Cos(rad) * r);
+                    Material sm = (i % 2 == 0) ? iceCrystal : iceCrystalDeep;
+                    AddRotatedBox(root.transform, pit.Name + "_Crystal" + i, cpos, new Vector3(0.62f + (i % 3) * 0.12f, h, 0.55f + (i % 2) * 0.16f), new Vector3(tilt, angle, (i % 2 == 0) ? 6f : -7f), sm);
+                    float r2 = MobaMap.PitRadius - 0.5f + (i % 2) * 0.4f;
+                    float h2 = 2.2f + (i % 3) * 0.7f;
+                    float tilt2 = -6f - (i % 2) * 4f;
+                    Vector3 c2 = new Vector3(p.x + Mathf.Sin(rad + 0.22f) * r2, h2 * 0.5f * Mathf.Cos(tilt2 * Mathf.Deg2Rad), p.z + Mathf.Cos(rad + 0.22f) * r2);
+                    AddRotatedBox(root.transform, pit.Name + "_CrystalIn" + i, c2, new Vector3(0.42f, h2, 0.40f), new Vector3(tilt2, angle + 12f, 0f), (i % 2 == 0) ? iceCrystalDeep : iceCrystal);
+                }
+                // Low glow light in the middle + pale cyan halo.
+                var ig = new GameObject(pit.Name + "_Glow");
+                ig.transform.SetParent(root.transform, false);
+                ig.transform.position = new Vector3(p.x, 1.2f, p.z);
+                var il = ig.AddComponent<Light>(); il.type = LightType.Point; il.color = new Color(0.6f, 0.85f, 1f, 1f); il.intensity = 1.7f; il.range = 13f;
+                AddGlowSprite(root.transform, pit.Name + "_Halo", new Vector3(p.x, 1.3f, p.z), 17f, new Color(0.55f, 0.82f, 1f, 1f), 0.30f);
+
+                // Boss: Ancient Spirit (ice pit). Phase 6: real clean-LP model;
+                // the primitive body stays as a fallback when the FBX is missing.
+                Material iceBossMat = MakeStdMaterial("AncientSpiritMat", new Color(0.6f, 0.85f, 1f, 1f), 0.5f, new Color(0.4f, 0.7f, 1f, 1f));
+                var bossRoot = new GameObject(pit.Name + "_Boss");
+                bossRoot.transform.SetParent(root.transform, false);
+                bossRoot.transform.position = new Vector3(p.x, 0f, p.z);
+                var iceModel = AttachMobaEnemyModel(bossRoot, "enemies/ancient_spirit.fbx", 4.4f,
+                    new Color(0.72f, 0.88f, 1.0f, 1f), "Boss_AncientSpirit", 0.18f);
+                if (iceModel != null)
+                {
+                    WireAncientSpiritAnim(iceModel);
+                }
+                else
+                {
+                    AddBox(bossRoot.transform, "Body", new Vector3(0f, 1.8f, 0f), new Vector3(0.7f, 3.6f, 0.7f), iceBossMat);
+                }
+                // Orbiting ice shards frame the boss silhouette.
+                var shardParent = new GameObject("Shards");
+                shardParent.transform.SetParent(bossRoot.transform, false);
+                shardParent.transform.localPosition = new Vector3(0f, 3.1f, 0f);
+                for (int s = 0; s < 3; s++)
+                {
+                    float a = s * 120f * Mathf.Deg2Rad;
+                    AddBox(shardParent.transform, "Shard" + s, new Vector3(Mathf.Sin(a) * 1.5f, 0f, Mathf.Cos(a) * 1.5f), new Vector3(0.22f, 0.85f, 0.22f), iceBossMat);
+                }
+                var bcol = bossRoot.AddComponent<CapsuleCollider>();
+                bcol.center = new Vector3(0f, 1.8f, 0f); bcol.radius = 0.5f; bcol.height = 3.8f;
+                var be = bossRoot.AddComponent<BossEnemy>();
+                be.Init(BossKind.AncientSpirit, new Vector3(p.x, 0f, p.z), p.x < 0, il);
+                be.SetShardParent(shardParent);
+                bossRoot.AddComponent<BossHealthBar>();
+                // Gate: 14 bound agents at startup (12 camp enemies + 2 pit bosses).
+                // BossEnemy stops this agent itself; it only needs to sit on the mesh.
+                var bAgent = bossRoot.AddComponent<NavMeshAgent>();
+                bAgent.speed = 0f;
+                bAgent.angularSpeed = 0f;
+                bAgent.acceleration = 0f;
+                bAgent.stoppingDistance = 0.5f;
+                bAgent.radius = 0.5f;
+                bAgent.height = 2f;
+                bAgent.baseOffset = 0f;
+            }
+            else
+            {
+                // Flat dark rock floor.
+                Material rockFloor = MakeStdMaterial("FirePitFloor", new Color(0.15f, 0.13f, 0.13f, 1f), 0.2f);
+                Material rockBlock = MakeStdMaterial("FirePitRock", new Color(0.17f, 0.15f, 0.15f, 1f), 0.22f);
+                Material rockBlockWarm = MakeStdMaterial("FirePitRockWarm", new Color(0.27f, 0.20f, 0.17f, 1f), 0.2f);
+                Material crackMat = MakeStdMaterial("FirePitCrack", new Color(1.0f, 0.42f, 0.14f, 1f), 0.6f, new Color(1f, 0.45f, 0.12f, 1f) * 1.35f);
+                AddCylinder(root.transform, pit.Name + "_Floor", new Vector3(p.x, 0.14f, p.z), new Vector3(MobaMap.PitRadius * 2f, 0.05f, MobaMap.PitRadius * 2f), rockFloor);
+                // Phase 3: jagged basalt ring leaning outward, uneven heights,
+                // inner blocks and one gap toward the team's side.
+                float[] rockH = { 3.8f, 2.8f, 4.6f, 3.2f, 4.1f, 2.9f, 4.5f, 3.4f, 3.9f, 2.7f, 4.4f, 3.1f };
+                for (int i = 0; i < 12; i++)
+                {
+                    float angle = i * 30f;
+                    if (Mathf.Abs(Mathf.DeltaAngle(angle, gapAngle)) < 20f) continue;
+                    float rad = angle * Mathf.Deg2Rad;
+                    float h = rockH[i];
+                    float tilt = 7f + (i % 3) * 4f;
+                    float r = MobaMap.PitRadius + 0.9f + h * 0.10f;
+                    Vector3 bpos = new Vector3(p.x + Mathf.Sin(rad) * r, h * 0.5f * Mathf.Cos(tilt * Mathf.Deg2Rad), p.z + Mathf.Cos(rad) * r);
+                    Material rm = (i % 2 == 0) ? rockBlock : rockBlockWarm;
+                    AddRotatedBox(root.transform, pit.Name + "_Rock" + i, bpos, new Vector3(1.0f + (i % 3) * 0.22f, h, 0.85f + (i % 2) * 0.2f), new Vector3(tilt, angle, (i % 2 == 0) ? 7f : -8f), rm);
+                    float h2 = 1.5f + (i % 3) * 0.5f;
+                    Vector3 b2 = new Vector3(p.x + Mathf.Sin(rad + 0.24f) * (MobaMap.PitRadius - 0.6f), h2 * 0.5f, p.z + Mathf.Cos(rad + 0.24f) * (MobaMap.PitRadius - 0.6f));
+                    AddRotatedBox(root.transform, pit.Name + "_RockIn" + i, b2, new Vector3(0.7f, h2, 0.65f), new Vector3(-8f, angle + 10f, (i % 2 == 0) ? -10f : 9f), rockBlockWarm);
+                }
+                // Red ember crack strips radiating from the centre.
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = i * 60f + 15f;
+                    float rad = angle * Mathf.Deg2Rad;
+                    Vector3 spos = new Vector3(p.x + Mathf.Sin(rad) * 2.1f, 0.165f, p.z + Mathf.Cos(rad) * 2.1f);
+                    AddRotatedBox(root.transform, pit.Name + "_Crack" + i, spos, new Vector3(0.34f, 0.03f, 3.4f + (i % 2) * 0.9f), new Vector3(0f, angle, 0f), crackMat);
+                }
+                // Red glow light in the middle + ember halo.
+                var fg = new GameObject(pit.Name + "_Glow");
+                fg.transform.SetParent(root.transform, false);
+                fg.transform.position = new Vector3(p.x, 1.2f, p.z);
+                var fl = fg.AddComponent<Light>(); fl.type = LightType.Point; fl.color = new Color(1f, 0.38f, 0.12f, 1f); fl.intensity = 3.0f; fl.range = 18f;
+                AddGlowSprite(root.transform, pit.Name + "_Halo", new Vector3(p.x, 1.1f, p.z), 18f, new Color(1f, 0.50f, 0.20f, 1f), 0.34f);
+
+                // Boss: Alpha Wolf (fire pit). Phase 6: real clean-LP model with
+                // primitive fallback.
+                Material wolfBodyMat = MakeStdMaterial("AlphaWolfBody", new Color(0.25f, 0.25f, 0.28f, 1f), 0.25f);
+                Material wolfEyeMat = MakeStdMaterial("AlphaWolfEye", new Color(1f, 0.2f, 0.1f, 1f), 0.6f, new Color(1f, 0.3f, 0.1f, 1f));
+                var wRoot = new GameObject(pit.Name + "_Boss");
+                wRoot.transform.SetParent(root.transform, false);
+                wRoot.transform.position = new Vector3(p.x, 0f, p.z);
+                var wolfModel = AttachMobaEnemyModel(wRoot, "enemies/alpha_wolf.fbx", 2.6f,
+                    new Color(0.88f, 0.74f, 0.64f, 1f), "Boss_AlphaWolf", 0.18f);
+                if (wolfModel != null)
+                {
+                    WireAlphaWolfAnim(wolfModel);
+                }
+                else
+                {
+                    // body capsule
+                    AddCylinder(wRoot.transform, "Body", new Vector3(0f, 0.9f, 0f), new Vector3(1.2f, 1.4f, 1.2f), wolfBodyMat);
+                    // head cube
+                    AddBox(wRoot.transform, "Head", new Vector3(0f, 1.7f, 0.7f), new Vector3(0.7f, 0.6f, 0.6f), wolfBodyMat);
+                    // 4 thin legs
+                    Vector3[] legOffsets = { new Vector3(-0.4f, 0.3f, 0.4f), new Vector3(0.4f, 0.3f, 0.4f), new Vector3(-0.4f, 0.3f, -0.2f), new Vector3(0.4f, 0.3f, -0.2f) };
+                    foreach (var lo in legOffsets)
+                        AddBox(wRoot.transform, "Leg", lo, new Vector3(0.15f, 0.6f, 0.15f), wolfBodyMat);
+                    // red eyes
+                    AddSphere(wRoot.transform, "EyeL", new Vector3(-0.2f, 1.75f, 1.0f), new Vector3(0.12f, 0.12f, 0.12f), wolfEyeMat);
+                    AddSphere(wRoot.transform, "EyeR", new Vector3(0.2f, 1.75f, 1.0f), new Vector3(0.12f, 0.12f, 0.12f), wolfEyeMat);
+                }
+                var wcol = wRoot.AddComponent<CapsuleCollider>();
+                wcol.center = new Vector3(0f, 0.9f, 0f); wcol.radius = 0.7f; wcol.height = 2.0f;
+                var wbe = wRoot.AddComponent<BossEnemy>();
+                wbe.Init(BossKind.AlphaWolf, new Vector3(p.x, 0f, p.z), p.x < 0, fl);
+                wRoot.AddComponent<BossHealthBar>();
+                // Gate: parked agent so the fire-pit boss binds like the ice-pit boss.
+                var wAgent = wRoot.AddComponent<NavMeshAgent>();
+                wAgent.speed = 0f;
+                wAgent.angularSpeed = 0f;
+                wAgent.acceleration = 0f;
+                wAgent.stoppingDistance = 0.5f;
+                wAgent.radius = 0.5f;
+                wAgent.height = 2f;
+                wAgent.baseOffset = 0f;
+            }
+        }
+
+        Material paleStone = MakeStdMaterial("KeepPaleStone", new Color(0.78f, 0.78f, 0.82f, 1f), 0.2f);
+        Material blueTrim = MakeStdMaterial("KeepBlueTrim", new Color(0.22f, 0.45f, 0.95f, 1f), 0.4f, new Color(0.22f, 0.45f, 0.95f, 1f));
+        Material darkIron = MakeStdMaterial("KeepDarkIron", new Color(0.22f, 0.20f, 0.22f, 1f), 0.25f);
+        Material redTrim = MakeStdMaterial("KeepRedTrim", new Color(0.90f, 0.25f, 0.22f, 1f), 0.4f, new Color(0.90f, 0.25f, 0.22f, 1f));
+        // Keeps: blue keep from data, red keep mirrored.
+        BuildKeep(root.transform, "BlueKeep", false, keepFloor, paleStone, blueTrim, false);
+        BuildKeep(root.transform, "RedKeep", true, keepFloor, darkIron, redTrim, true);
+
+        // Crystal = cylinder + rotated cube.
+        AddCrystal(root.transform, "Crystal_Blue", MobaMap.BlueCrystal, blue);
+        AddCrystal(root.transform, "Crystal_Red", MobaMap.Mirror(MobaMap.BlueCrystal), red);
+
+        // Turrets are spawned as networked fighting towers (see CreateMobaArena);
+        // keep only their team-coloured glow lights here.
+        for (int i = 0; i < MobaMap.BlueTurrets.Length; i++)
+        {
+            var g = new GameObject("TurretGlow_Blue_" + i);
+            g.transform.SetParent(root.transform, false);
+            g.transform.position = MobaMap.Ground(MobaMap.BlueTurrets[i]) + Vector3.up * 6.4f;
+            var l = g.AddComponent<Light>(); l.type = LightType.Point; l.color = new Color(0.42f, 0.72f, 1f, 1f); l.intensity = 1.5f; l.range = 8.5f; l.shadows = LightShadows.None;
+            var gr = new GameObject("TurretGlow_Red_" + i);
+            gr.transform.SetParent(root.transform, false);
+            gr.transform.position = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueTurrets[i])) + Vector3.up * 6.4f;
+            var lr = gr.AddComponent<Light>(); lr.type = LightType.Point; lr.color = new Color(1f, 0.46f, 0.24f, 1f); lr.intensity = 1.6f; lr.range = 8.5f; lr.shadows = LightShadows.None;
+        }
+
+        // Inhibitors: 3 per team. Phase 3: stone base + existing team block +
+        // team crystal crown (names of the main blocks unchanged).
+        Material inhibBlue = MakeStdMaterial("InhibitorCrystalBlue", new Color(0.42f, 0.80f, 1.0f, 1f), 0.72f, new Color(0.32f, 0.70f, 1.0f, 1f) * 2.0f);
+        Material inhibRed = MakeStdMaterial("InhibitorCrystalRed", new Color(1.0f, 0.45f, 0.24f, 1f), 0.72f, new Color(1.0f, 0.40f, 0.16f, 1f) * 2.2f);
+        for (int i = 0; i < MobaMap.BlueInhibitors.Length; i++)
+        {
+            Vector3 pb = MobaMap.Ground(MobaMap.BlueInhibitors[i]);
+            Vector3 pr = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueInhibitors[i]));
+            // Blue inhibitor root
+            {
+                var iroot = new GameObject("Inhibitor_Blue_" + i);
+                iroot.transform.SetParent(root.transform, false);
+                iroot.transform.position = pb;
+                AddBox(iroot.transform, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(2f, 2.6f, 2f), blue);
+                AddBox(iroot.transform, "Base", new Vector3(0f, 0.25f, 0f), new Vector3(2.7f, 0.5f, 2.7f), wall);
+                AddRotatedBox(iroot.transform, "Gem", new Vector3(0f, 3.35f, 0f), new Vector3(0.95f, 1.4f, 0.95f), new Vector3(0f, 45f, 45f), inhibBlue);
+                var col = iroot.AddComponent<BoxCollider>();
+                col.center = new Vector3(0f, 1.3f, 0f); col.size = new Vector3(2f, 2.6f, 2f);
+                var ic = iroot.AddComponent<InhibitorController>();
+                ic.Init(TeamId.NorthStormborn, i);
+                iroot.AddComponent<InhibitorHealthBar>();
+            }
+            // Red inhibitor root
+            {
+                var iroot = new GameObject("Inhibitor_Red_" + i);
+                iroot.transform.SetParent(root.transform, false);
+                iroot.transform.position = pr;
+                AddBox(iroot.transform, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(2f, 2.6f, 2f), red);
+                AddBox(iroot.transform, "Base", new Vector3(0f, 0.25f, 0f), new Vector3(2.7f, 0.5f, 2.7f), wall);
+                AddRotatedBox(iroot.transform, "Gem", new Vector3(0f, 3.35f, 0f), new Vector3(0.95f, 1.4f, 0.95f), new Vector3(0f, 45f, 45f), inhibRed);
+                var col = iroot.AddComponent<BoxCollider>();
+                col.center = new Vector3(0f, 1.3f, 0f); col.size = new Vector3(2f, 2.6f, 2f);
+                var ic = iroot.AddComponent<InhibitorController>();
+                ic.Init(TeamId.SouthSpikslia, i);
+                iroot.AddComponent<InhibitorHealthBar>();
+            }
+        }
+
+        // Spawn ring, heal pad, sanctuary, shop: blue + mirror.
+        AddFlatDisk(root.transform, "SpawnRing_Blue", MobaMap.BlueSpawn, 5.5f, 0.11f, blue);
+        AddFlatDisk(root.transform, "SpawnRing_Red", MobaMap.Mirror(MobaMap.BlueSpawn), 5.5f, 0.11f, red);
+        AddFlatDisk(root.transform, "HealPad_Blue", MobaMap.BlueHealPad, 4f, 0.12f, heal);
+        AddFlatDisk(root.transform, "HealPad_Red", MobaMap.Mirror(MobaMap.BlueHealPad), 4f, 0.12f, heal);
+        AddFlatDisk(root.transform, "Sanctuary_Blue", MobaMap.BlueSanctuary, 5f, 0.13f, trader);
+        AddFlatDisk(root.transform, "Sanctuary_Red", MobaMap.Mirror(MobaMap.BlueSanctuary), 5f, 0.13f, trader);
+        Vector3 shopB = MobaMap.Ground(MobaMap.BlueShop);
+        Vector3 shopR = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueShop));
+        AddBox(root.transform, "Shop_Blue", new Vector3(shopB.x, 1f, shopB.z), new Vector3(3f, 2f, 2.4f), trader);
+        AddBox(root.transform, "Shop_Red", new Vector3(shopR.x, 1f, shopR.z), new Vector3(3f, 2f, 2.4f), trader);
+        // Shop lanterns: warm orange point lights + glow sprites so the shops
+        // contribute to the warm-accent gate on both halves of the map.
+        foreach (var sp in new Vector3[] { shopB, shopR })
+        {
+            var slGo = new GameObject("ShopLantern");
+            slGo.transform.SetParent(root.transform, false);
+            slGo.transform.position = new Vector3(sp.x, 2.4f, sp.z);
+            var sl = slGo.AddComponent<Light>();
+            sl.type = LightType.Point;
+            sl.color = new Color(1f, 0.62f, 0.28f, 1f);
+            sl.intensity = 2.2f;
+            sl.range = 9f;
+            sl.shadows = LightShadows.None;
+            AddGlowSprite(root.transform, "ShopLanternGlow", new Vector3(sp.x, 2.6f, sp.z), 5f, new Color(1f, 0.62f, 0.28f, 1f), 0.45f);
+        }
+
+        // Camps: flat disk + U-shaped rock alcove (5 slabs, open toward the lane)
+        // with snow/dust caps and a gold ember campfire glow in the middle.
+        // Abandoned camps stay a grey ash ring with no glow.
+        Material blueRock = MakeStdMaterial("CampBlueRock", new Color(0.52f, 0.58f, 0.70f, 1f), 0.18f);
+        Material blueRockCap = MakeStdMaterial("CampBlueRockCap", new Color(0.82f, 0.88f, 0.98f, 1f), 0.16f);
+        Material redRock = MakeStdMaterial("CampRedRock", new Color(0.56f, 0.36f, 0.26f, 1f), 0.14f);
+        Material redRockCap = MakeStdMaterial("CampRedRockCap", new Color(0.72f, 0.54f, 0.38f, 1f), 0.12f);
+        Material ashRock = MakeStdMaterial("CampAshRock", new Color(0.38f, 0.39f, 0.42f, 1f), 0.1f);
+        Material emberDisc = MakeStdMaterial("CampEmberDisc", new Color(1.0f, 0.62f, 0.24f, 1f), 0.5f, new Color(1f, 0.52f, 0.16f, 1f) * 1.5f);
+        Material emberCore = MakeStdMaterial("CampEmberCore", new Color(1.0f, 0.58f, 0.22f, 1f), 0.6f, new Color(1f, 0.55f, 0.18f, 1f) * 2.0f);
+        Material ashDisc = MakeStdMaterial("CampAshDisc", new Color(0.30f, 0.31f, 0.34f, 1f), 0.1f);
+        float[] campW = { 1.15f, 1.35f, 1.70f, 1.35f, 1.15f };
+        float[] campH = { 1.50f, 2.05f, 2.45f, 2.05f, 1.50f };
+        foreach (PlaceDef c in MobaMap.BlueCamps)
+        {
+            bool off = c.Name == "Abandoned";
+            Vector2 bp = c.Point;
+            Vector2 rp = MobaMap.Mirror(c.Point);
+            AddFlatDisk(root.transform, "Camp_" + c.Name + "_Blue", bp, MobaMap.CampDiskRadius, 0.10f, off ? abandoned : camp);
+            AddFlatDisk(root.transform, "Camp_" + c.Name + "_Red", rp, MobaMap.CampDiskRadius, 0.10f, off ? abandoned : camp);
+
+            for (int side = 0; side < 2; side++)
+            {
+                bool blueSide = (side == 0);
+                Vector2 cp = blueSide ? bp : rp;
+                Vector3 center = MobaMap.Ground(cp);
+                string suffix = blueSide ? "_B" : "_R";
+                Vector2 away = (cp - Vector2.zero).normalized;
+                if (away.sqrMagnitude < 0.001f) away = new Vector2(0f, 1f);
+                float baseAngle = Mathf.Atan2(away.x, away.y) * Mathf.Rad2Deg;
+                Material rock = off ? ashRock : (blueSide ? blueRock : redRock);
+                Material rockCap = off ? ashRock : (blueSide ? blueRockCap : redRockCap);
+                for (int i = -2; i <= 2; i++)
+                {
+                    int k = i + 2;
+                    float aDeg = baseAngle + i * 31f;
+                    float a = aDeg * Mathf.Deg2Rad;
+                    float r = MobaMap.CampDiskRadius + 1.25f + (i == 0 ? 0.25f : 0f);
+                    float h = campH[k] * (off ? 0.72f : 1f);
+                    float w = campW[k];
+                    float tilt = 5f + Mathf.Abs(i) * 1.5f;
+                    Vector3 rpos = new Vector3(center.x + Mathf.Sin(a) * r, h * 0.5f, center.z + Mathf.Cos(a) * r);
+                    AddRotatedBox(root.transform, "CampRock_" + c.Name + suffix + i, rpos, new Vector3(w, h, 1.0f), new Vector3(tilt, aDeg, 0f), rock);
+                    AddRotatedBox(root.transform, "CampRockCap_" + c.Name + suffix + i, rpos + new Vector3(0f, h * 0.5f + 0.05f, 0f), new Vector3(w + 0.14f, 0.16f, 1.14f), new Vector3(tilt, aDeg, 0f), rockCap);
+                }
+                if (off)
+                {
+                    // Cold ash ring: no glow, no light.
+                    AddFlatDisk(root.transform, "CampGlow_" + c.Name + suffix, cp, 1.05f, 0.13f, ashDisc);
+                    continue;
+                }
+                // Gold ember campfire disc + glowing ember core + soft warm halo + small shadowless light.
+                AddFlatDisk(root.transform, "CampGlow_" + c.Name + suffix, cp, 1.25f, 0.13f, emberDisc);
+                AddRotatedBox(root.transform, "CampEmber_" + c.Name + suffix, new Vector3(center.x, 0.36f, center.z), new Vector3(0.42f, 0.42f, 0.42f), new Vector3(0f, 45f, 45f), emberCore);
+                AddGlowSprite(root.transform, "CampHalo_" + c.Name + suffix, new Vector3(center.x, 1.0f, center.z), 10f, new Color(1f, 0.58f, 0.22f, 1f), 0.40f);
+                var clGo = new GameObject("CampLight_" + c.Name + suffix);
+                clGo.transform.SetParent(root.transform, false);
+                clGo.transform.position = new Vector3(center.x, 1.35f, center.z);
+                var cl = clGo.AddComponent<Light>();
+                cl.type = LightType.Point;
+                cl.color = new Color(1f, 0.56f, 0.24f, 1f);
+                cl.intensity = 2.6f;
+                cl.range = 12f;
+                cl.shadows = LightShadows.None;
+            }
+        }
+
+        // Camp enemies: one per live camp, blue + red mirror.
+        foreach (PlaceDef c in MobaMap.BlueCamps)
+        {
+            CampEnemyKind? kind = MobaMap.CampKindForName(c.Name);
+            if (kind == null) continue;
+            Vector2[] pts = { c.Point, MobaMap.Mirror(c.Point) };
+            string[] suffixes = { "_B", "_R" };
+            for (int si = 0; si < 2; si++)
+            {
+                Vector2 cp = pts[si];
+                Vector3 pos = MobaMap.Ground(cp);
+
+                var enemyRoot = new GameObject("CampEnemy_" + c.Name + suffixes[si]);
+                enemyRoot.transform.SetParent(root.transform, false);
+                enemyRoot.transform.position = pos;
+                enemyRoot.layer = LayerMask.NameToLayer("Enemy");
+
+                // Phase 6: real clean-LP enemy model per camp kind (animator wired
+                // from the shared Assets/Animators controllers). Primitives are
+                // kept only as a fallback if the FBX fails to load.
+                GameObject campModel = null;
+                switch (kind.Value)
+                {
+                    case CampEnemyKind.ThunderWolf:
+                        campModel = AttachMobaEnemyModel(enemyRoot, "enemies/thunder_wolf.fbx", 2.2f,
+                            new Color(0.74f, 0.82f, 0.97f, 1f), "CampEnemy_ThunderWolf" + suffixes[si], 0.14f);
+                        if (campModel != null) WireThunderWolfAnim(campModel);
+                        break;
+                    case CampEnemyKind.RuneStalker:
+                        campModel = AttachMobaEnemyModel(enemyRoot, "enemies/rune_stalker.fbx", 2.1f,
+                            new Color(1.0f, 0.86f, 0.64f, 1f), "CampEnemy_RuneStalker" + suffixes[si], 0.14f);
+                        if (campModel != null) WireRuneStalkerAnim(campModel);
+                        break;
+                    case CampEnemyKind.FrostBrute:
+                        campModel = AttachMobaEnemyModel(enemyRoot, "enemies/frost_brute.fbx", 2.6f,
+                            new Color(0.76f, 0.89f, 1.0f, 1f), "CampEnemy_FrostBrute" + suffixes[si], 0.14f);
+                        if (campModel != null) WireFrostBruteAnim(campModel);
+                        break;
+                    default:
+                        campModel = AttachMobaEnemyModel(enemyRoot, "enemies/spiks_lion.fbx", 2.2f,
+                            new Color(0.96f, 0.80f, 0.62f, 1f), "CampEnemy_Spiks" + suffixes[si], 0.14f);
+                        if (campModel != null) WireSpiksAnim(campModel);
+                        break;
+                }
+                if (campModel == null)
+                {
+                    Color bodyColor;
+                    switch (kind.Value)
+                    {
+                        case CampEnemyKind.ThunderWolf: bodyColor = new Color(0.5f, 0.5f, 0.55f, 1f); break;
+                        case CampEnemyKind.RuneStalker: bodyColor = new Color(0.85f, 0.7f, 0.2f, 1f); break;
+                        case CampEnemyKind.FrostBrute: bodyColor = new Color(0.75f, 0.85f, 0.95f, 1f); break;
+                        default: bodyColor = new Color(0.55f, 0.3f, 0.2f, 1f); break;
+                    }
+                    Material bodyMat = MakeStdMaterial("CampEnemyBody_" + c.Name + suffixes[si], bodyColor, 0.25f);
+                    Material headMat = MakeStdMaterial("CampEnemyHead_" + c.Name + suffixes[si], bodyColor * 1.1f, 0.3f);
+                    AddCylinder(enemyRoot.transform, "Body", new Vector3(0f, 0.9f, 0f), new Vector3(0.7f, 1.8f, 0.7f), bodyMat);
+                    AddSphere(enemyRoot.transform, "Head", new Vector3(0f, 2.0f, 0f), new Vector3(0.5f, 0.5f, 0.5f), headMat);
+                }
+                // NavMeshAgent + collider for hitbox.
+                var agent = enemyRoot.AddComponent<NavMeshAgent>();
+                agent.speed = MobaMap.GetCampEnemy(kind.Value).MoveSpeed;
+                agent.stoppingDistance = 0.6f;
+                var col = enemyRoot.AddComponent<CapsuleCollider>();
+                col.center = new Vector3(0f, 1f, 0f);
+                col.radius = 0.45f;
+                col.height = 2.2f;
+
+                var ce = enemyRoot.AddComponent<CampEnemy>();
+                ce.Init(kind.Value, pos, MobaMap.GetCampEnemy(kind.Value));
+
+                var hb = enemyRoot.AddComponent<CampEnemyHealthBar>();
+            }
+        }
+
+        // Phase 6: reward FX pool (gold sparkle + buff rings) and the -phase6demo probe.
+        CreateMobaRewardFX(root.transform);
+        var phase6Probe = new GameObject("Phase6DemoProbe");
+        phase6Probe.transform.SetParent(root.transform, false);
+        phase6Probe.AddComponent<Phase6DemoProbe>();
+
+        // River traders: stall box + lantern block with a warm halo.
+        Material lanternMat = MakeStdMaterial("MapLantern", new Color(1f, 0.62f, 0.26f, 1f), 0.5f, new Color(1f, 0.55f, 0.2f, 1f) * 1.6f);
+        foreach (PlaceDef t in MobaMap.Traders)
+        {
+            Vector3 p = MobaMap.Ground(t.Point);
+            AddBox(root.transform, t.Name, new Vector3(p.x, 0.9f, p.z), new Vector3(1.4f, 1.8f, 1.4f), trader);
+            AddBox(root.transform, t.Name + "_Lantern", new Vector3(p.x + 0.95f, 2.4f, p.z), new Vector3(0.36f, 0.42f, 0.36f), lanternMat);
+            AddGlowSprite(root.transform, t.Name + "_Halo", new Vector3(p.x + 0.95f, 2.4f, p.z), 7f, new Color(1f, 0.62f, 0.28f, 1f), 0.38f);
+        }
+
+        // Mountains: two-tier peaks at the map edges (outside the 200 x 200 play
+        // area). South/West edges border the blue snow half -> snow-capped
+        // steel-blue ridges; North/East edges border the red sand half -> warm
+        // dusk rock with pale dust-bleached peaks. Base footprint unchanged.
+        Material mountainBlue = MakeStdMaterial("MapMountainBlue", new Color(0.30f, 0.39f, 0.56f, 1f), 0.08f);
+        Material mountainSnow = MakeStdMaterial("MapMountainSnow", new Color(0.70f, 0.79f, 0.95f, 1f), 0.16f);
+        Material mountainWarm = MakeStdMaterial("MapMountainWarm", new Color(0.46f, 0.33f, 0.27f, 1f), 0.07f);
+        Material mountainDust = MakeStdMaterial("MapMountainDust", new Color(0.66f, 0.50f, 0.38f, 1f), 0.12f);
+        float edge = MobaMap.HalfSize + MobaMap.MountainSize * 0.5f;
+        for (int i = 0; i < 8; i++)
+        {
+            float along = -MobaMap.HalfSize + 12.5f + i * 25f;
+            float h = 12f + (i % 3) * 5f;
+            float peakH = h * 0.62f;
+            float peakSize = MobaMap.MountainSize * 0.66f;
+            float peakYaw = 45f + ((i % 2 == 0) ? 0f : 12f);
+            float shift = (i % 2 == 0) ? 1.6f : -1.8f;
+            AddBox(root.transform, "MountainS" + i, new Vector3(along, h * 0.5f, -edge), new Vector3(MobaMap.MountainSize, h, MobaMap.MountainSize), mountainBlue);
+            AddRotatedBox(root.transform, "MountainPeakS" + i, new Vector3(along + shift, h + peakH * 0.42f, -edge), new Vector3(peakSize, peakH, peakSize), new Vector3(0f, peakYaw, 0f), mountainSnow);
+            AddBox(root.transform, "MountainW" + i, new Vector3(-edge, h * 0.5f, along), new Vector3(MobaMap.MountainSize, h, MobaMap.MountainSize), mountainBlue);
+            AddRotatedBox(root.transform, "MountainPeakW" + i, new Vector3(-edge, h + peakH * 0.42f, along + shift), new Vector3(peakSize, peakH, peakSize), new Vector3(0f, peakYaw, 0f), mountainSnow);
+            AddBox(root.transform, "MountainN" + i, new Vector3(along, h * 0.5f, edge), new Vector3(MobaMap.MountainSize, h, MobaMap.MountainSize), mountainWarm);
+            AddRotatedBox(root.transform, "MountainPeakN" + i, new Vector3(along + shift, h + peakH * 0.42f, edge), new Vector3(peakSize, peakH, peakSize), new Vector3(0f, peakYaw, 0f), mountainDust);
+            AddBox(root.transform, "MountainE" + i, new Vector3(edge, h * 0.5f, along), new Vector3(MobaMap.MountainSize, h, MobaMap.MountainSize), mountainWarm);
+            AddRotatedBox(root.transform, "MountainPeakE" + i, new Vector3(edge, h + peakH * 0.42f, along + shift), new Vector3(peakSize, peakH, peakSize), new Vector3(0f, peakYaw, 0f), mountainDust);
+        }
+
+        // Phase 3: deterministic night vegetation / boulders / drift scatter.
+        CreateMobaScatter(root.transform, snow);
+    }
+
+    // ------------------------------------------------- Phase 3 MOBA scenery kit
+
+    static bool InMobaBridgeZone(Vector2 p)
+    {
+        if (Mathf.Abs(p.x) < 9.5f && Mathf.Abs(p.y) < 9.5f) return true; // mid bridge
+        if ((p - new Vector2(-90f, 90f)).magnitude < 9.5f) return true;   // top corner bridge
+        if ((p - new Vector2(90f, -90f)).magnitude < 9.5f) return true;   // bottom corner bridge
+        return false;
+    }
+
+    /// <summary>Cyan rune-glyph tiles inlaid along the rune-slab lanes (visual only).</summary>
+    static void AddLaneGlyphs(Transform parent, LaneDef[] lanes, Material bright, Material dim, bool mirrored)
+    {
+        var holder = new GameObject(mirrored ? "LaneGlyphs_Red" : "LaneGlyphs_Blue");
+        holder.transform.SetParent(parent, false);
+        int count = 0;
+        foreach (LaneDef lane in lanes)
+        {
+            for (int s = 0; s < lane.BluePoints.Length - 1; s++)
+            {
+                Vector2 a = lane.BluePoints[s], b = lane.BluePoints[s + 1];
+                if (mirrored) { a = MobaMap.Mirror(a); b = MobaMap.Mirror(b); }
+                Vector2 d = b - a;
+                float len = d.magnitude;
+                if (len < 9f) continue;
+                Vector2 dir = d / len;
+                Vector2 side = new Vector2(dir.y, -dir.x);
+                float yaw = Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg;
+                int n = Mathf.Max(1, Mathf.FloorToInt((len - 6f) / 9f));
+                for (int k = 0; k < n; k++)
+                {
+                    float t = (k + 0.5f) / n * len;
+                    Vector2 p = a + dir * t;
+                    if (InMobaBridgeZone(p)) continue;
+                    bool nearTurret = false;
+                    for (int ti = 0; ti < MobaMap.BlueTurrets.Length; ti++)
+                    {
+                        Vector2 tp = mirrored ? MobaMap.Mirror(MobaMap.BlueTurrets[ti]) : MobaMap.BlueTurrets[ti];
+                        if ((p - tp).sqrMagnitude < 26f) { nearTurret = true; break; }
+                    }
+                    if (nearTurret) continue;
+                    if ((p.x < -52f && p.y < -52f) || (p.x > 52f && p.y > 52f)) continue;
+                    bool big = ((k + s) % 2) == 0;
+                    float gs = big ? 0.64f : 0.40f;
+                    float gy = MobaMap.RoadHeight + 0.01f;
+                    AddRotatedBox(holder.transform, "Glyph" + count, new Vector3(p.x, gy, p.y), new Vector3(gs, 0.03f, gs), new Vector3(0f, 45f, 0f), big ? bright : dim);
+                    if (big)
+                    {
+                        Vector2 sl = side * 1.45f;
+                        AddRotatedBox(holder.transform, "GlyphTick" + count + "a", new Vector3(p.x + sl.x, gy, p.y + sl.y), new Vector3(0.2f, 0.03f, 0.78f), new Vector3(0f, yaw, 0f), dim);
+                        AddRotatedBox(holder.transform, "GlyphTick" + count + "b", new Vector3(p.x - sl.x, gy, p.y - sl.y), new Vector3(0.2f, 0.03f, 0.78f), new Vector3(0f, yaw, 0f), dim);
+                    }
+                    count++;
+                }
+            }
+        }
+    }
+
+    static float MobaDistToSeg(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float len2 = ab.sqrMagnitude;
+        if (len2 < 0.0001f) return (p - a).magnitude;
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
+        return (p - (a + ab * t)).magnitude;
+    }
+
+    /// <summary>
+    /// True when a scatter prop of the given clearance radius would intrude on
+    /// lanes, river, bridges, pits, camps, keeps, turrets, inhibitors, crystals,
+    /// shops, pads or traders. Uses MobaMap data so scatter never hides gameplay.
+    /// </summary>
+    static bool MobaScatterBlocked(Vector2 p, float clearance)
+    {
+        if (Mathf.Abs(p.x) > 95.5f || Mathf.Abs(p.y) > 95.5f) return true;
+        if ((p.x < -53f && p.y < -53f) || (p.x > 53f && p.y > 53f)) return true;
+        if (Mathf.Abs(p.x + p.y) / 1.41421356f < 9.0f + clearance * 0.6f) return true;
+        for (int li = 0; li < MobaMap.BlueLanes.Length; li++)
+        {
+            Vector2[] pts = MobaMap.BlueLanes[li].BluePoints;
+            for (int s = 0; s < pts.Length - 1; s++)
+            {
+                if (MobaDistToSeg(p, pts[s], pts[s + 1]) < 6.2f + clearance) return true;
+                if (MobaDistToSeg(p, MobaMap.Mirror(pts[s]), MobaMap.Mirror(pts[s + 1])) < 6.2f + clearance) return true;
+            }
+        }
+        if (p.x > -10f && p.x < 10f && p.y > -10f && p.y < 10f) return true;
+        if ((p - new Vector2(-90f, 90f)).magnitude < 10f + clearance) return true;
+        if ((p - new Vector2(90f, -90f)).magnitude < 10f + clearance) return true;
+        for (int i = 0; i < MobaMap.Pits.Length; i++)
+            if ((p - MobaMap.Pits[i].Point).magnitude < 11.5f + clearance) return true;
+        for (int i = 0; i < MobaMap.BlueCamps.Length; i++)
+        {
+            Vector2 c = MobaMap.BlueCamps[i].Point;
+            if ((p - c).magnitude < 7.5f + clearance) return true;
+            if ((p - MobaMap.Mirror(c)).magnitude < 7.5f + clearance) return true;
+        }
+        for (int i = 0; i < MobaMap.BlueTurrets.Length; i++)
+        {
+            Vector2 t = MobaMap.BlueTurrets[i];
+            if ((p - t).magnitude < 5.5f + clearance) return true;
+            if ((p - MobaMap.Mirror(t)).magnitude < 5.5f + clearance) return true;
+        }
+        for (int i = 0; i < MobaMap.BlueNexusTowers.Length; i++)
+        {
+            Vector2 t = MobaMap.BlueNexusTowers[i];
+            if ((p - t).magnitude < 5.5f + clearance) return true;
+            if ((p - MobaMap.Mirror(t)).magnitude < 5.5f + clearance) return true;
+        }
+        for (int i = 0; i < MobaMap.BlueInhibitors.Length; i++)
+        {
+            Vector2 t = MobaMap.BlueInhibitors[i];
+            if ((p - t).magnitude < 4.5f + clearance) return true;
+            if ((p - MobaMap.Mirror(t)).magnitude < 4.5f + clearance) return true;
+        }
+        Vector2[] pts2 = { MobaMap.BlueCrystal, MobaMap.BlueSpawn, MobaMap.BlueHealPad, MobaMap.BlueSanctuary, MobaMap.BlueShop };
+        float[] rad2 = { 9f, 8f, 6.5f, 8f, 8f };
+        for (int i = 0; i < pts2.Length; i++)
+        {
+            if ((p - pts2[i]).magnitude < rad2[i] + clearance) return true;
+            if ((p - MobaMap.Mirror(pts2[i])).magnitude < rad2[i] + clearance) return true;
+        }
+        for (int i = 0; i < MobaMap.Traders.Length; i++)
+        {
+            if ((p - MobaMap.Traders[i].Point).magnitude < 5f + clearance) return true;
+            if ((p - MobaMap.Mirror(MobaMap.Traders[i].Point)).magnitude < 5f + clearance) return true;
+        }
+        return false;
+    }
+
+    static readonly Dictionary<string, GameObject> mobaDecorPrefabs = new Dictionary<string, GameObject>();
+    const string MobaDecorDir = "Assets/Generated/Moba/Decor";
+
+    /// <summary>
+    /// Builds (or reuses) a tinted MOBA decor prefab whose materials are saved
+    /// asset files under Assets/Generated/Moba, so the hundreds of scatter
+    /// instances share a handful of materials instead of cloning per instance.
+    /// </summary>
+    static GameObject EnsureMobaDecorPrefab(string key, string modelFile, float height, bool fitToWidth, Color tint, float smoothness, float desat)
+    {
+        if (mobaDecorPrefabs.TryGetValue(key, out var cached) && cached != null) return cached;
+        string path = MobaDecorDir + "/" + key + ".prefab";
+        var go = new GameObject(key);
+        go.transform.position = Vector3.zero;
+        var model = AttachModel(go, "Model", modelFile, height, fitToWidth);
+        if (model == null)
+        {
+            Object.DestroyImmediate(go);
+            mobaDecorPrefabs[key] = null;
+            return null;
+        }
+        DestroyChildColliders(model);
+        TintModel(model, tint, smoothness, desat, "MobaDecor_" + key);
+        Directory.CreateDirectory(MobaDecorDir);
+        var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
+        Object.DestroyImmediate(go);
+        mobaDecorPrefabs[key] = prefab;
+        return prefab;
+    }
+
+    static GameObject PlaceMobaDecor(Transform parent, string prefabKey, string objectName, Vector3 pos, float scale, float yaw)
+    {
+        if (!mobaDecorPrefabs.TryGetValue(prefabKey, out var prefab) || prefab == null) return null;
+        var inst = PrefabUtility.InstantiatePrefab(prefab, parent) as GameObject;
+        if (inst == null) return null;
+        inst.name = objectName;
+        inst.transform.localPosition = pos;
+        inst.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        inst.transform.localScale = new Vector3(scale, scale, scale);
+        inst.isStatic = true;
+        return inst;
+    }
+
+    static int MobaScatterPass(System.Random rng, Transform parent, string prefabKey, string namePrefix, bool blueSide,
+        int target, float clearance, float spacing, float scaleMin, float scaleMax,
+        float clusterRadius, float clusterChance)
+    {
+        var placed = new List<Vector2>();
+        int count = 0, tries = 0, maxTries = target * 80;
+        while (count < target && tries < maxTries)
+        {
+            tries++;
+            float x = (float)(rng.NextDouble() * 190.0 - 95.0);
+            float z = (float)(rng.NextDouble() * 190.0 - 95.0);
+            bool isBlue = (x + z) < 0f;
+            if (isBlue != blueSide) continue;
+            Vector2 p = new Vector2(x, z);
+            if (MobaScatterBlocked(p, clearance)) continue;
+            bool tooClose = false;
+            bool near = false;
+            float sp2 = spacing * spacing;
+            float cl2 = clusterRadius * clusterRadius;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                float d2 = (placed[i] - p).sqrMagnitude;
+                if (d2 < sp2) { tooClose = true; break; }
+                if (clusterRadius > 0f && d2 < cl2) near = true;
+            }
+            if (tooClose) continue;
+            if (clusterChance > 0f && !near && rng.NextDouble() > clusterChance) continue;
+            float scale = Mathf.Lerp(scaleMin, scaleMax, (float)rng.NextDouble());
+            float yaw = (float)(rng.NextDouble() * 360.0);
+            var go = PlaceMobaDecor(parent, prefabKey, namePrefix + "_" + count, new Vector3(x, 0f, z), scale, yaw);
+            if (go == null) break;
+            placed.Add(p);
+            count++;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Deterministic night vegetation / boulder / drift scatter. Blue half:
+    /// snow-laden pines, cold boulders, frost-sage tufts, drift mounds; red
+    /// half: sparse dry dusk trees, terracotta boulders, amber scrub. Visual
+    /// only (no colliders) so the baked NavMesh and gameplay stay identical.
+    /// </summary>
+    static void CreateMobaScatter(Transform parent, Material snowMat)
+    {
+        mobaDecorPrefabs.Clear();
+        var scatter = new GameObject("MobaScatter");
+        scatter.transform.SetParent(parent, false);
+
+        EnsureMobaDecorPrefab("MobaPine", "decor/tree_pine_round_a.glb", 7.0f, false, new Color(0.46f, 0.60f, 0.84f, 1f), 0.06f, 0.70f);
+        EnsureMobaDecorPrefab("MobaRockBlue", "decor/rock_large_c.glb", 1.7f, false, new Color(0.40f, 0.54f, 0.76f, 1f), 0.08f, 0.72f);
+        EnsureMobaDecorPrefab("MobaStoneBlue", "decor/rock_small_b.glb", 0.85f, false, new Color(0.42f, 0.54f, 0.72f, 1f), 0.08f, 0.66f);
+        EnsureMobaDecorPrefab("MobaGrassBlue", "decor/grass.glb", 0.80f, false, new Color(0.42f, 0.52f, 0.64f, 1f), 0.05f, 0.72f);
+        EnsureMobaDecorPrefab("MobaTreeRed", "decor/tree_default_dark.glb", 5.4f, false, new Color(0.80f, 0.58f, 0.38f, 1f), 0.05f, 0.50f);
+        EnsureMobaDecorPrefab("MobaRockRed", "decor/rock_large_c.glb", 1.9f, false, new Color(0.94f, 0.60f, 0.38f, 1f), 0.06f, 0.38f);
+        EnsureMobaDecorPrefab("MobaStoneRed", "decor/rock_small_b.glb", 0.85f, false, new Color(0.90f, 0.60f, 0.38f, 1f), 0.06f, 0.40f);
+        EnsureMobaDecorPrefab("MobaScrubRed", "decor/grass.glb", 0.90f, false, new Color(0.84f, 0.60f, 0.34f, 1f), 0.05f, 0.50f);
+
+        var rng = new System.Random(20261226);
+        int pines = MobaScatterPass(rng, scatter.transform, "MobaPine", "Pine", true, 110, 2.8f, 4.4f, 0.72f, 1.22f, 9.5f, 0.35f);
+        int rocksB = MobaScatterPass(rng, scatter.transform, "MobaRockBlue", "RockBlue", true, 34, 2.4f, 3.2f, 0.75f, 1.50f, 7.0f, 0.30f);
+        int stonesB = MobaScatterPass(rng, scatter.transform, "MobaStoneBlue", "StoneBlue", true, 40, 1.2f, 1.8f, 0.70f, 1.40f, 0f, 0f);
+        int tuftsB = MobaScatterPass(rng, scatter.transform, "MobaGrassBlue", "TuftBlue", true, 110, 0.6f, 0.55f, 0.75f, 1.55f, 6.0f, 0.45f);
+        int treesR = MobaScatterPass(rng, scatter.transform, "MobaTreeRed", "TreeRed", false, 18, 2.8f, 7.5f, 0.75f, 1.20f, 8.0f, 0.30f);
+        int rocksR = MobaScatterPass(rng, scatter.transform, "MobaRockRed", "RockRed", false, 40, 2.4f, 3.0f, 0.75f, 1.55f, 7.5f, 0.45f);
+        int stonesR = MobaScatterPass(rng, scatter.transform, "MobaStoneRed", "StoneRed", false, 34, 1.2f, 1.8f, 0.70f, 1.40f, 0f, 0f);
+        int scrubR = MobaScatterPass(rng, scatter.transform, "MobaScrubRed", "ScrubRed", false, 90, 0.6f, 0.60f, 0.75f, 1.55f, 6.0f, 0.45f);
+
+        // Soft snow drift mounds on the blue half: smooth bright snow colour
+        // (the 20x-tiled ground snow material read as flat grey discs on a dome).
+        Material driftMat = MakeStdMaterial("MobaSnowDrift", new Color(0.70f, 0.77f, 0.92f, 1f), 0.18f);
+        var driftUsed = new List<Vector2>();
+        int drifts = 0, dTries = 0;
+        while (drifts < 30 && dTries < 4000)
+        {
+            dTries++;
+            float x = (float)(rng.NextDouble() * 190.0 - 95.0);
+            float z = (float)(rng.NextDouble() * 190.0 - 95.0);
+            if (x + z > -12f) continue;
+            Vector2 p = new Vector2(x, z);
+            if (MobaScatterBlocked(p, -1.2f)) continue;
+            bool tooClose = false;
+            for (int i = 0; i < driftUsed.Count; i++)
+                if ((driftUsed[i] - p).sqrMagnitude < 36f) { tooClose = true; break; }
+            if (tooClose) continue;
+            var drift = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            drift.name = "SnowDrift_" + drifts;
+            Object.DestroyImmediate(drift.GetComponent<Collider>());
+            drift.transform.SetParent(scatter.transform, false);
+            float sx = 2.6f + (float)rng.NextDouble() * 2.4f;
+            float sz = 1.9f + (float)rng.NextDouble() * 1.8f;
+            float sy = 0.30f + (float)rng.NextDouble() * 0.30f;
+            drift.transform.localPosition = new Vector3(x, 0.02f, z);
+            drift.transform.localRotation = Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f);
+            drift.transform.localScale = new Vector3(sx, sy, sz);
+            drift.GetComponent<Renderer>().sharedMaterial = driftMat;
+            drift.isStatic = true;
+            driftUsed.Add(p);
+            drifts++;
+        }
+        Debug.Log($"CreateMobaScatter: pines={pines} blueRocks={rocksB} blueStones={stonesB} blueTufts={tuftsB} drifts={drifts} redTrees={treesR} redRocks={rocksR} redStones={stonesR} redScrub={scrubR}");
+    }
+
+    static NetworkObject BuildTowerPrefab(string name, TowerData towerData, string path)
+    {
+        TeamId team = towerData.Team;
+        var tower = new GameObject(name);
+        tower.transform.position = new Vector3(0f, -340f, 0f);
+
+        var col = tower.AddComponent<CapsuleCollider>();
+        col.radius = 1.7f;
+        col.height = 7.5f;
+        col.center = new Vector3(0f, 3.75f, 0f);
+
+        tower.AddComponent<NetworkObject>();
+        var controller = tower.AddComponent<TowerController>();
+        var so = new SerializedObject(controller);
+        so.FindProperty("_team").intValue = (int)team;
+        so.FindProperty("_unitMask").intValue = ~0;
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        bool north = team == TeamId.NorthStormborn;
+        // Phase 3: rune-obelisk turret. Blue = pale snow-capped stone obelisk
+        // crowned by a cyan crystal (#7FD4FF); red = charred basalt obelisk
+        // crowned by an ember crystal (#FF6A3A). Same collider/controller.
+        Color crystalColor = north ? new Color(0.50f, 0.83f, 1.0f, 1f) : new Color(1.0f, 0.42f, 0.23f, 1f);
+        Material stoneMat = MakeStdMaterial("TurretStone_" + name, north ? new Color(0.46f, 0.50f, 0.60f, 1f) : new Color(0.33f, 0.28f, 0.27f, 1f), 0.18f);
+        Material plinthMat = MakeStdMaterial("TurretPlinth_" + name, north ? new Color(0.58f, 0.62f, 0.72f, 1f) : new Color(0.28f, 0.24f, 0.24f, 1f), 0.15f);
+        Material capMat = MakeStdMaterial("TurretCap_" + name, north ? new Color(0.84f, 0.90f, 0.98f, 1f) : new Color(0.55f, 0.44f, 0.36f, 1f), 0.12f);
+        Material runeMat = MakeStdMaterial("TurretRune_" + name, crystalColor, 0.5f, crystalColor * 1.9f);
+        Material crystalMat = MakeStdMaterial("TurretCrystal_" + name, crystalColor, 0.75f, crystalColor * (north ? 2.4f : 2.7f));
+
+        // Three-step plinth with a snow (blue) / sand-dust (red) cap.
+        AddBox(tower.transform, "Plinth", new Vector3(0f, 0.55f, 0f), new Vector3(3.4f, 1.1f, 3.4f), plinthMat);
+        AddBox(tower.transform, "PlinthCap", new Vector3(0f, 1.17f, 0f), new Vector3(3.05f, 0.14f, 3.05f), capMat);
+        AddBox(tower.transform, "PlinthStep", new Vector3(0f, 1.38f, 0f), new Vector3(2.35f, 0.28f, 2.35f), plinthMat);
+        // Tapered obelisk body (3 shrinking blocks, 1.5 m .. 5.9 m).
+        AddBox(tower.transform, "Obelisk0", new Vector3(0f, 2.35f, 0f), new Vector3(1.9f, 1.7f, 1.9f), stoneMat);
+        AddBox(tower.transform, "Obelisk1", new Vector3(0f, 4.0f, 0f), new Vector3(1.5f, 1.6f, 1.5f), stoneMat);
+        AddBox(tower.transform, "Obelisk2", new Vector3(0f, 5.35f, 0f), new Vector3(1.15f, 1.1f, 1.15f), stoneMat);
+        AddBox(tower.transform, "ObeliskTip", new Vector3(0f, 5.98f, 0f), new Vector3(0.9f, 0.26f, 0.9f), plinthMat);
+        // Carved rune strips + glyph diamonds on the four faces.
+        for (int f = 0; f < 4; f++)
+        {
+            float ang = f * 90f * Mathf.Deg2Rad;
+            Vector3 off = new Vector3(Mathf.Sin(ang), 0f, Mathf.Cos(ang));
+            AddRotatedBox(tower.transform, "RuneStrip" + f, new Vector3(off.x * 0.97f, 2.35f, off.z * 0.97f), new Vector3(0.16f, 1.25f, 0.05f), new Vector3(0f, f * 90f, 0f), runeMat);
+            AddRotatedBox(tower.transform, "RuneGlyph" + f, new Vector3(off.x * 0.77f, 4.0f, off.z * 0.77f), new Vector3(0.34f, 0.34f, 0.05f), new Vector3(0f, f * 90f + 45f, 0f), runeMat);
+        }
+        // Crown crystal: two crossed diamonds so it reads as a faceted gem from every camera.
+        AddRotatedBox(tower.transform, "Crystal", new Vector3(0f, 6.78f, 0f), new Vector3(1.0f, 1.5f, 1.0f), new Vector3(0f, 0f, 45f), crystalMat);
+        AddRotatedBox(tower.transform, "CrystalB", new Vector3(0f, 6.78f, 0f), new Vector3(0.85f, 1.25f, 0.85f), new Vector3(0f, 45f, 45f), crystalMat);
+
+        var lightGo = new GameObject("GlowLight");
+        lightGo.transform.SetParent(tower.transform, false);
+        lightGo.transform.localPosition = new Vector3(0f, 6.7f, 0f);
+        var light = lightGo.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = crystalColor;
+        light.intensity = north ? 2.2f : 2.5f;
+        light.range = 9f;
+        light.shadows = LightShadows.None;
+
+        SetPrefabAssetHash(tower, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(tower, path);
+        Object.DestroyImmediate(tower);
+        return prefab != null ? prefab.GetComponent<NetworkObject>() : null;
+    }
+
+    static NetworkObject BuildHeroPrefab(MatchConfig cfg)
+    {
+        var root = new GameObject("Hero");
+        root.transform.position = new Vector3(0f, -300f, 0f);
+
+        var cc = root.AddComponent<CharacterController>();
+        cc.height = 2.3f;
+        cc.radius = 0.55f;
+        cc.center = new Vector3(0f, 1.15f, 0f);
+
+        root.AddComponent<NetworkObject>();
+        var motor = root.AddComponent<NetworkHeroMotor>();
+        var motorSo = new SerializedObject(motor);
+        motorSo.FindProperty("_team").intValue = (int)cfg.HeroTeam;
+        motorSo.FindProperty("_maxHealth").floatValue = cfg.HeroMaxHealth;
+        motorSo.ApplyModifiedPropertiesWithoutUndo();
+        AttachModel(root, "Model", "ursian/UNITY CHAR.fbx", 2.3f, false);
+        // Phase 4: cyan rune ring under the werebear's feet + small blue fill
+        // light so the hero separates from snow, minions and the lane stone.
+        CreateHeroAura(root);
+
+        const string path = "Assets/_Heroes/Prefabs/Hero.prefab";
+        SetPrefabAssetHash(root, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+        Object.DestroyImmediate(root);
+        return prefab != null ? prefab.GetComponent<NetworkObject>() : null;
+    }
+
+    // ---------------------------------------------------------------- minion silhouettes
+
+    /// <summary>
+    /// Builds a readable minion silhouette from primitives instead of tinted GLB
+    /// models, so each variant reads at a glance from the lane camera.
+    /// Blue side = cool steel + cyan accents; red side = dark iron + red-orange accents.
+    /// </summary>
+    static NetworkObject BuildMinionPrefab(string name, Color teamTint, string path)
+    {
+        var root = new GameObject(name);
+        root.transform.position = new Vector3(0f, -320f, 0f);
+
+        var col = root.AddComponent<CapsuleCollider>();
+        col.radius = 0.42f;
+        col.height = 1.8f;
+        col.center = new Vector3(0f, 0.9f, 0f);
+
+        var agent = root.AddComponent<NavMeshAgent>();
+        agent.radius = 0.42f;
+        agent.height = 1.8f;
+        agent.speed = 3.4f;
+        agent.acceleration = 30f;
+        agent.angularSpeed = 540f;
+        agent.stoppingDistance = 0.6f;
+
+        root.AddComponent<NetworkObject>();
+        var unit = root.AddComponent<LaneMinionUnit>();
+        root.AddComponent<MinionHealthBar>();
+
+        // Team palette
+        Color accentC = new Color(0.42f, 0.82f, 1f, 1f);   // cyan
+        Color darkC = new Color(0.18f, 0.20f, 0.26f, 1f);  // near-black metal
+        Color lightC = new Color(0.72f, 0.78f, 0.86f, 1f); // steel
+        if (teamTint.r > teamTint.b) // red side
+        {
+            accentC = new Color(1f, 0.42f, 0.23f, 1f);      // red-orange
+            darkC = new Color(0.14f, 0.08f, 0.08f, 1f);     // charred iron
+            lightC = new Color(0.52f, 0.30f, 0.26f, 1f);    // dull rust
+        }
+        // Saved Standard material assets (not in-memory MakeMat): a prefab that
+        // references a transient material renders with the pink error shader in
+        // the standalone player.
+        Material accent = MakeStdMaterial("MinionAccent_" + name, accentC, 0.35f, accentC * 0.85f);
+        Material dark = MakeStdMaterial("MinionDark_" + name, darkC, 0.20f);
+        Material light = MakeStdMaterial("MinionLight_" + name, lightC, 0.28f);
+
+        var models = new GameObject("Models");
+        models.transform.SetParent(root.transform, false);
+
+        // ---- Melee: body + round shield + sword + helmet
+        var melee = new GameObject("Melee");
+        melee.transform.SetParent(models.transform, false);
+        AddCapsule(melee.transform, "Body", new Vector3(0f, 0.95f, 0f), new Vector3(0.42f, 1.9f, 0.42f), light);
+        // shield on back-left
+        AddCylinder(melee.transform, "Shield", new Vector3(-0.32f, 0.95f, 0.0f), new Vector3(0.55f, 0.08f, 0.55f), dark);
+        AddRotatedBox(melee.transform, "ShieldRim", new Vector3(-0.32f, 0.95f, 0.0f), new Vector3(0.6f, 0.04f, 0.6f), new Vector3(0f, 0f, 0f), accent);
+        // sword in right hand
+        AddRotatedBox(melee.transform, "Sword", new Vector3(0.32f, 0.9f, 0.1f), new Vector3(0.08f, 0.8f, 0.06f), new Vector3(0f, 20f, 0f), dark);
+        AddRotatedBox(melee.transform, "SwordHilt", new Vector3(0.32f, 0.52f, 0.1f), new Vector3(0.12f, 0.18f, 0.1f), new Vector3(0f, 20f, 0f), accent);
+        // helmet
+        AddSphere(melee.transform, "Helmet", new Vector3(0f, 1.75f, 0f), new Vector3(0.34f, 0.34f, 0.34f), dark);
+        AddRotatedBox(melee.transform, "HelmetCrest", new Vector3(0f, 2.0f, 0f), new Vector3(0.06f, 0.5f, 0.06f), new Vector3(0f, 0f, 0f), accent);
+
+        // ---- Ranged: hooded robe + staff with glowing tip
+        var ranged = new GameObject("Ranged");
+        ranged.transform.SetParent(models.transform, false);
+        AddCapsule(ranged.transform, "Body", new Vector3(0f, 0.95f, 0f), new Vector3(0.38f, 1.75f, 0.38f), light);
+        // hood
+        AddSphere(ranged.transform, "Hood", new Vector3(0f, 1.8f, 0f), new Vector3(0.42f, 0.34f, 0.42f), dark);
+        // staff in left hand
+        AddRotatedBox(ranged.transform, "Staff", new Vector3(-0.35f, 1.0f, 0f), new Vector3(0.06f, 1.5f, 0.06f), new Vector3(0f, 15f, 0f), dark);
+        // glowing tip
+        AddSphere(ranged.transform, "StaffTip", new Vector3(-0.35f, 1.72f, 0f), new Vector3(0.16f, 0.16f, 0.16f), accent);
+        var tipGo = new GameObject("StaffTipLight");
+        tipGo.transform.SetParent(ranged.transform, false);
+        tipGo.transform.localPosition = new Vector3(-0.35f, 1.72f, 0f);
+        var tipLight = tipGo.AddComponent<Light>();
+        tipLight.type = LightType.Point;
+        tipLight.color = accentC;
+        tipLight.intensity = 1.4f;
+        tipLight.range = 3f;
+        tipLight.shadows = LightShadows.None;
+
+        // ---- Siege: barrel cart on 4 wheels + cannon barrel
+        var siege = new GameObject("Siege");
+        siege.transform.SetParent(models.transform, false);
+        // barrel body
+        AddCylinder(siege.transform, "Barrel", new Vector3(0f, 0.95f, 0f), new Vector3(0.75f, 1.0f, 0.75f), light);
+        AddRotatedBox(siege.transform, "BarrelBandA", new Vector3(0f, 0.5f, 0f), new Vector3(0.84f, 0.1f, 0.84f), new Vector3(0f, 0f, 0f), dark);
+        AddRotatedBox(siege.transform, "BarrelBandB", new Vector3(0f, 1.4f, 0f), new Vector3(0.84f, 0.1f, 0.84f), new Vector3(0f, 0f, 0f), dark);
+        // 4 wheels
+        foreach (var wo in new Vector3[] { new Vector3(-0.62f, 0.28f, -0.62f), new Vector3(0.62f, 0.28f, -0.62f), new Vector3(-0.62f, 0.28f, 0.62f), new Vector3(0.62f, 0.28f, 0.62f) })
+        {
+            AddCylinder(siege.transform, "Wheel", wo, new Vector3(0.34f, 0.34f, 0.34f), dark);
+        }
+        // cannon barrel
+        AddRotatedBox(siege.transform, "Cannon", new Vector3(0f, 1.25f, 0.35f), new Vector3(0.16f, 0.16f, 1.2f), new Vector3(0f, 0f, 0f), dark);
+        AddRotatedBox(siege.transform, "CannonRing", new Vector3(0f, 1.25f, 1.55f), new Vector3(0.24f, 0.24f, 0.08f), new Vector3(0f, 0f, 0f), accent);
+
+        var so = new SerializedObject(unit);
+        var arr = so.FindProperty("_kindModels");
+        arr.arraySize = 3;
+        arr.GetArrayElementAtIndex(0).objectReferenceValue = melee;
+        arr.GetArrayElementAtIndex(1).objectReferenceValue = ranged;
+        arr.GetArrayElementAtIndex(2).objectReferenceValue = siege;
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        SetPrefabAssetHash(root, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+        Object.DestroyImmediate(root);
+        return prefab != null ? prefab.GetComponent<NetworkObject>() : null;
+    }
+
+    static GameObject AddCapsule(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        go.transform.localScale = scale;
+        go.GetComponent<Renderer>().sharedMaterial = mat;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        return go;
+    }
+
+    static void RegisterSpawnablePrefabs(params NetworkObject[] prefabs)
+    {
+        const string path = "Assets/DefaultPrefabObjects.asset";
+        var collection = AssetDatabase.LoadAssetAtPath<DefaultPrefabObjects>(path);
+        if (collection == null)
+        {
+            collection = ScriptableObject.CreateInstance<DefaultPrefabObjects>();
+            AssetDatabase.CreateAsset(collection, path);
+        }
+        collection.Clear();
+        collection.AddObjects(prefabs, false, false);
+
+        EditorUtility.SetDirty(collection);
+        AssetDatabase.SaveAssets();
+        defaultPrefabObjects = collection;
+    }
+
+    static NetworkObject BuildSpawnerPrefab(string name, TeamId team, NetworkObject minionPrefab, Vector3 laneGoal, Vector3[] waypoints, int laneIndex, string path)
+    {
+        var root = new GameObject(name);
+        root.transform.position = new Vector3(0f, -360f, 0f);
+        root.AddComponent<NetworkObject>();
+
+        var spawner = root.AddComponent<MinionWaveSpawner>();
+        var so = new SerializedObject(spawner);
+        so.FindProperty("_team").intValue = (int)team;
+        so.FindProperty("_minionPrefab").objectReferenceValue = minionPrefab;
+        so.FindProperty("_laneGoal").vector3Value = laneGoal;
+        var wpProp = so.FindProperty("_laneWaypoints");
+        wpProp.arraySize = waypoints.Length;
+        for (int w = 0; w < waypoints.Length; w++) wpProp.GetArrayElementAtIndex(w).vector3Value = waypoints[w];
+        so.FindProperty("_laneIndex").intValue = laneIndex;
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        SetPrefabAssetHash(root, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+        Object.DestroyImmediate(root);
+        return prefab != null ? prefab.GetComponent<NetworkObject>() : null;
+    }
+
+    static void CreateMobaNetwork(NetworkObject[] spawnNobs, Vector3[] spawnPos, Vector3[] spawnEuler)
+    {
+        var nmGo = new GameObject("NetworkManager");
+        var nm = nmGo.AddComponent<NetworkManager>();
+        var so = new SerializedObject(nm);
+        so.FindProperty("_spawnablePrefabs").objectReferenceValue = defaultPrefabObjects;
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        var boot = nmGo.AddComponent<MatchBootstrap>();
+        var bs = new SerializedObject(boot);
+        bs.FindProperty("_networkManager").objectReferenceValue = nm;
+        var arr = bs.FindProperty("_serverSpawns");
+        arr.arraySize = spawnNobs.Length;
+        for (int i = 0; i < spawnNobs.Length; i++)
+        {
+            var e = arr.GetArrayElementAtIndex(i);
+            e.FindPropertyRelative("Prefab").objectReferenceValue = spawnNobs[i];
+            e.FindPropertyRelative("Position").vector3Value = spawnPos[i];
+            e.FindPropertyRelative("Euler").vector3Value = spawnEuler[i];
+        }
+        // League overview (0,72,-66 -> origin), then the mid-lane camera at the
+        // central bridge (~45 deg down, 48 m) so the capture frames lane action,
+        // turrets, river and both ground halves instead of an empty snow corner.
+        bs.FindProperty("_laneDemoCameraPosition").vector3Value = new Vector3(0f, 72f, -66f);
+        bs.FindProperty("_laneDemoCameraLookAt").vector3Value = new Vector3(0f, 0f, 0f);
+        bs.FindProperty("_laneDemoCameraPosition2").vector3Value = new Vector3(6f, 30f, -38f);
+        bs.FindProperty("_laneDemoCameraLookAt2").vector3Value = new Vector3(0f, 0f, -2f);
+        bs.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // ---------------------------------------------------------------- layers
@@ -508,7 +2362,7 @@ public static class BainoviaSceneBuilder
             Object.DestroyImmediate(c);
     }
 
-    static void SetRect(RectTransform rt, Vector2 aMin, Vector2 aMax, Vector2 anchoredPos, Vector2 size)
+    static void SetRectUI(RectTransform rt, Vector2 aMin, Vector2 aMax, Vector2 anchoredPos, Vector2 size)
     {
         rt.anchorMin = aMin;
         rt.anchorMax = aMax;
@@ -522,7 +2376,7 @@ public static class BainoviaSceneBuilder
         var go = new GameObject(name, typeof(RectTransform), typeof(Text));
         var rt = (RectTransform)go.transform;
         rt.SetParent(parent, false);
-        SetRect(rt, aMin, aMax, pos, size);
+        SetRectUI(rt, aMin, aMax, pos, size);
         var t = go.GetComponent<Text>();
         t.text = txt;
         t.fontSize = fontSize;
@@ -551,7 +2405,7 @@ public static class BainoviaSceneBuilder
         var go = new GameObject(name, typeof(RectTransform), typeof(Image));
         var rt = (RectTransform)go.transform;
         rt.SetParent(parent, false);
-        SetRect(rt, aMin, aMax, pos, size);
+        SetRectUI(rt, aMin, aMax, pos, size);
         var im = go.GetComponent<Image>();
         im.color = color;
         return im;
@@ -579,7 +2433,7 @@ public static class BainoviaSceneBuilder
         var bg = new GameObject("Background", typeof(RectTransform), typeof(Image));
         var bgr = (RectTransform)bg.transform;
         bgr.SetParent(rt, false);
-        SetRect(bgr, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        SetRectUI(bgr, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         bgr.offsetMin = Vector2.zero;
         bgr.offsetMax = Vector2.zero;
         var bgImg = bg.GetComponent<Image>();
@@ -609,7 +2463,7 @@ public static class BainoviaSceneBuilder
         var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
         var fr = (RectTransform)fill.transform;
         fr.SetParent(rt, false);
-        SetRect(fr, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        SetRectUI(fr, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         fr.offsetMin = new Vector2(4f, 4f);
         fr.offsetMax = new Vector2(-4f, -4f);
         var fi = fill.GetComponent<Image>();
@@ -681,10 +2535,12 @@ public static class BainoviaSceneBuilder
         }
         layer.diffuseTexture = snowGroundTexture;
         layer.tileSize = new Vector2(12f, 12f);
-        // Keep the snow in the cold storm-night palette instead of blown-out
-        // white: remap max multiplies the diffuse texture (terrain layer tint).
+        // SnowGround.png is already authored in the cold storm-night palette
+        // (mean ~ 0.44/0.47/0.58 sRGB). Keep the terrain layer remap neutral:
+        // the earlier 0.48/0.53/0.64 remap did not take effect in the player
+        // terrain shader, and relying on it made the night grade unpredictable.
         layer.diffuseRemapMin = new Vector4(0f, 0f, 0f, 0f);
-        layer.diffuseRemapMax = new Vector4(0.62f, 0.66f, 0.76f, 1f);
+        layer.diffuseRemapMax = new Vector4(1f, 1f, 1f, 1f);
         layer.metallic = 0f;
         layer.smoothness = 0.12f;
         EditorUtility.SetDirty(layer);
@@ -747,17 +2603,13 @@ public static class BainoviaSceneBuilder
 
     static void BuildSnowPath()
     {
-        // Packed-snow trail made from overlapping low ellipsoids instead of the
-        // old hard-edged cube slabs, which read as a grey table under the hero.
-        var pathMat = MakeMat("SnowPathMat", new Color(0.55f, 0.58f, 0.68f, 1f));
-        pathMat.mainTexture = ProceduralGlowTexture(64, new Color(0.6f, 0.62f, 0.7f));
-        if (snowDriftTexture != null)
-        {
-            pathMat.mainTexture = snowDriftTexture;
-            pathMat.mainTextureScale = new Vector2(1.6f, 1.6f);
-        }
-        pathMat.SetFloat("_Metallic", 0f);
-        pathMat.SetFloat("_Glossiness", 0.24f);
+        // Packed-snow trail made from overlapping feathered decals. The earlier
+        // opaque quad patches had hard rectangular edges that read as stamped
+        // tables on the snow; soft alpha edges blend the trail into the terrain.
+        var pathMat = new Material(PickSpriteShader());
+        pathMat.name = "SnowPathMat";
+        pathMat.mainTexture = ProceduralTrailPatchTexture(64);
+        pathMat.color = new Color(0.36f, 0.41f, 0.54f, 0.52f);
 
         Vector3 campStart = new Vector3(0.6f, 0f, 0.4f);
         Vector3 campEnd = new Vector3(6.5f, 0f, 6.2f);
@@ -820,7 +2672,7 @@ public static class BainoviaSceneBuilder
         var mr = patch.GetComponent<MeshRenderer>();
         mr.sharedMaterial = mat;
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        mr.receiveShadows = true;
+        mr.receiveShadows = false;
         Object.DestroyImmediate(patch.GetComponent<Collider>());
         patch.isStatic = true;
     }
@@ -838,31 +2690,43 @@ public static class BainoviaSceneBuilder
         // Low raking moonlight from behind-left: long soft shadows fall toward
         // the camera, the snow gets dark blue shadow sides and characters get a
         // modelling rim instead of a flat, pale front wash.
-        moonGO.transform.rotation = Quaternion.Euler(34f, -142f, 0f);
+        // Dreamloop pass: raise the moon's elevation so prop shadows stay
+        // grounded instead of stretching into half-screen blobs, cool the light
+        // toward neutral moon-white (the old blue light + blue tint clipped the
+        // snow to neon periwinkle) and soften shadow strength for night depth.
+        // Pass 3: the default daylight directional is now deleted in
+        // BuildPrototypeScene, so the moon is the only key light again and can
+        // carry the whole snowfield. Values re-balanced for a moonlit night
+        // that still keeps the hero and props readable.
+        moonGO.transform.rotation = Quaternion.Euler(50f, -142f, 0f);
         moon.intensity = 1.0f;
-        moon.color = new Color(0.62f, 0.72f, 0.94f);
+        moon.color = new Color(0.88f, 0.93f, 1.0f);
         moon.shadows = LightShadows.Soft;
-        moon.shadowStrength = 0.86f;
-        moon.shadowBias = 0.04f;
-        moon.shadowNormalBias = 0.35f;
+        moon.shadowStrength = 0.78f;
+        moon.shadowBias = 0.05f;
+        moon.shadowNormalBias = 0.45f;
 
         var fillGO = new GameObject("AuroraFill");
         var fill = fillGO.AddComponent<Light>();
         fill.type = LightType.Directional;
         fill.shadows = LightShadows.None;
         fillGO.transform.rotation = Quaternion.Euler(24f, 32f, 0f);
-        fill.intensity = 0.28f;
-        fill.color = new Color(0.34f, 0.56f, 0.80f);
+        fill.intensity = 0.40f;
+        fill.color = new Color(0.50f, 0.43f, 0.54f);
 
-        RenderSettings.ambientLight = new Color(0.070f, 0.085f, 0.130f);
+        // MOBA retune (Phase 2): the league camera sits ~95 m from the map, so
+        // the old 0.013 exp2 fog + near-black fog colour erased 80% of the view
+        // (overview lum 42, 20% near-black). Lower density + storm-blue fog lets
+        // the far map dissolve into night blue instead of into black.
+        // Gate fix: ambient (0.14,0.16,0.22) + AuroraFill 0.45 + fog 0.0045 lifts
+        // overview mean from ~(79,93,127) into the night gate (R85-115 G105-130 B135-165).
+        RenderSettings.ambientLight = new Color(0.164f, 0.149f, 0.148f);
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
 
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
-        // Denser night haze: fades the far terrain edge and the outer crags
-        // into the sky colour, so the snowfield does not end on a hard line.
-        RenderSettings.fogDensity = 0.011f;
-        RenderSettings.fogColor = new Color(0.022f, 0.034f, 0.064f);
+        RenderSettings.fogDensity = 0.0045f;
+        RenderSettings.fogColor = new Color(0.110f, 0.160f, 0.255f);
 
         // Kill the default bright skybox so a stale clearFlags/Camera can never
         // flood the frame with pale blue in the built player.
@@ -956,8 +2820,8 @@ public static class BainoviaSceneBuilder
         var cf = campFire.AddComponent<Light>();
         cf.type = LightType.Point;
         cf.color = new Color(1f, 0.50f, 0.18f);
-        cf.range = 11.5f;
-        cf.intensity = 3.6f;
+        cf.range = 9.5f;
+        cf.intensity = 2.6f;
 
         // Cold blue glow over the spawn keeps the hero readable.
         var spawnLight = new GameObject("SpawnCoolLight");
@@ -1078,6 +2942,11 @@ public static class BainoviaSceneBuilder
         flameRenderer.sharedMaterial = flameMat;
         flameRenderer.renderMode = ParticleSystemRenderMode.Billboard;
 
+        // Soft warm halo over the rest-camp fire so it stays the warm focal
+        // point even while the gameplay camera looks down from 46 degrees.
+        AddGlowSprite(null, "CampfireHalo", new Vector3(6.5f, 0.70f, 6f), 4.2f,
+            new Color(1f, 0.55f, 0.22f, 1f), 0.24f);
+
         var embers = new GameObject("CampfireEmbers");
         embers.transform.position = new Vector3(6.5f, 0.45f, 6f);
         var eps = embers.AddComponent<ParticleSystem>();
@@ -1123,7 +2992,7 @@ public static class BainoviaSceneBuilder
         main.startLifetime = new ParticleSystem.MinMaxCurve(18f, 28f);
         main.startSpeed = 0.05f;
         main.startSize = new ParticleSystem.MinMaxCurve(9f, 17f);
-        main.startColor = new Color(0.42f, 0.56f, 0.80f, 0.030f);
+        main.startColor = new Color(0.46f, 0.60f, 0.88f, 0.20f);
         main.maxParticles = 46;
         main.loop = true;
         main.prewarm = true;
@@ -1142,7 +3011,7 @@ public static class BainoviaSceneBuilder
         var renderer = ps.GetComponent<ParticleSystemRenderer>();
         var mat = new Material(PickSpriteShader());
         mat.mainTexture = ProceduralGlowTexture(128, new Color(0.55f, 0.7f, 1f));
-        mat.color = new Color(0.5f, 0.65f, 0.95f, 0.035f);
+        mat.color = new Color(0.55f, 0.68f, 0.95f, 0.09f);
         renderer.sharedMaterial = mat;
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
     }
@@ -1167,6 +3036,32 @@ public static class BainoviaSceneBuilder
                 float glow = Mathf.Pow(Mathf.Clamp01(1f - d / 1.15f), 2.6f);
                 float a = Mathf.Lerp(core, glow, 0.45f) * 0.85f;
                 tex.SetPixel(x, y, new Color(tint.r, tint.g, tint.b, a));
+            }
+        }
+        tex.Apply(false, true);
+        return tex;
+    }
+
+    /// <summary>
+    /// Feathered soft-edged snow patch used by the trail decals: white RGB and an
+    /// alpha mask that fades to zero at every edge (with a little grain) so
+    /// overlapping quads read as one worn path instead of tiled rectangles.
+    /// </summary>
+    static Texture2D ProceduralTrailPatchTexture(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, true);
+        tex.name = "SnowTrailPatch";
+        tex.wrapMode = TextureWrapMode.Clamp;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)(size - 1);
+                float v = y / (float)(size - 1);
+                float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                float feather = Mathf.SmoothStep(0f, 0.32f, edge);
+                float grain = 0.70f + 0.30f * TileNoise(u, v, 5, 771);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, feather * grain));
             }
         }
         tex.Apply(false, true);
@@ -1254,12 +3149,16 @@ public static class BainoviaSceneBuilder
         float fine = TileNoise(u, v, 40, seed + 2);
         float wind = Mathf.Sin((v * 5f + broad * 1.8f) * Mathf.PI * 2f) * 0.5f + 0.5f;
         float n = broad * 0.45f + medium * 0.32f + fine * 0.23f;
-        float value = Mathf.Lerp(0.30f, 0.88f, n);
-        value = Mathf.Lerp(value, 0.42f + wind * 0.36f, 0.22f);
-        if (Hash01(x, y, seed + 9) > 0.9965f) value = 0.97f;
-        if (Hash01(x, y, seed + 13) > 0.9975f) value = 0.20f;
+        float value = Mathf.Lerp(0.24f, 0.90f, n);
+        value = Mathf.Lerp(value, 0.36f + wind * 0.46f, 0.28f);
+        if (Hash01(x, y, seed + 9) > 0.9965f) value = 0.98f;
+        if (Hash01(x, y, seed + 13) > 0.9978f) value = 0.18f;
         value = Mathf.Clamp01(value + grain * 0.08f);
-        return Color.Lerp(new Color(0.24f, 0.29f, 0.40f), new Color(0.50f, 0.56f, 0.70f), value);
+        // Pass 4: steel-blue moonlit snow instead of deep violet-blue. Brighter,
+        // slightly more neutral albedo so the moon key light can read as crisp
+        // moonlit snow (bright tops, blue shadows) with the hero and enemies as
+        // dark silhouettes against it.
+        return Color.Lerp(new Color(0.31f, 0.32f, 0.335f), new Color(0.775f, 0.825f, 0.85f), value);
     }
 
     static float TileNoise(float u, float v, int cells, int seed)
@@ -1329,42 +3228,43 @@ public static class BainoviaSceneBuilder
         fi.raycastTarget = false;
     }
 
+    static Color RuneRingPixel(int x, int y, int size)
+    {
+        float half = (size - 1) * 0.5f;
+        float dx = (x - half) / half;
+        float dy = (y - half) / half;
+        float r = Mathf.Sqrt(dx * dx + dy * dy);
+        float ang = Mathf.Atan2(dy, dx);
+
+        float ringA = Mathf.Exp(-Mathf.Pow((r - 0.40f) / 0.018f, 2f));
+        float ringB = Mathf.Exp(-Mathf.Pow((r - 0.485f) / 0.009f, 2f));
+        float glow = Mathf.Exp(-Mathf.Pow((r - 0.43f) / 0.12f, 2f)) * 0.20f;
+
+        // Six small rune ticks around the ring.
+        float tick = 0f;
+        for (int k = 0; k < 6; k++)
+        {
+            float ta = k * Mathf.PI / 3f + 0.35f;
+            float da = Mathf.Abs(Mathf.Atan2(Mathf.Sin(ang - ta), Mathf.Cos(ang - ta)));
+            float perp = r * Mathf.Sin(da);
+            float along = r * Mathf.Cos(da);
+            if (along > 0.27f && along < 0.36f)
+                tick = Mathf.Max(tick, Mathf.Exp(-Mathf.Pow(perp / 0.018f, 2f)));
+        }
+
+        float a = Mathf.Clamp01(ringA * 0.9f + ringB * 0.55f + glow + tick * 0.8f);
+        a *= Mathf.Clamp01((0.52f - r) / 0.04f);
+        Color c = Color.Lerp(new Color(0.20f, 0.55f, 1f), new Color(0.72f, 0.95f, 1f), ringA + tick);
+        return new Color(c.r, c.g, c.b, a);
+    }
+
     static Texture2D ProceduralRuneRingTexture(int size)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, true);
         tex.name = "HeroRuneRing";
-        float half = (size - 1) * 0.5f;
         for (int y = 0; y < size; y++)
-        {
             for (int x = 0; x < size; x++)
-            {
-                float dx = (x - half) / half;
-                float dy = (y - half) / half;
-                float r = Mathf.Sqrt(dx * dx + dy * dy);
-                float ang = Mathf.Atan2(dy, dx);
-
-                float ringA = Mathf.Exp(-Mathf.Pow((r - 0.40f) / 0.018f, 2f));
-                float ringB = Mathf.Exp(-Mathf.Pow((r - 0.485f) / 0.009f, 2f));
-                float glow = Mathf.Exp(-Mathf.Pow((r - 0.43f) / 0.12f, 2f)) * 0.20f;
-
-                // Six small rune ticks around the ring.
-                float tick = 0f;
-                for (int k = 0; k < 6; k++)
-                {
-                    float ta = k * Mathf.PI / 3f + 0.35f;
-                    float da = Mathf.Abs(Mathf.Atan2(Mathf.Sin(ang - ta), Mathf.Cos(ang - ta)));
-                    float perp = r * Mathf.Sin(da);
-                    float along = r * Mathf.Cos(da);
-                    if (along > 0.27f && along < 0.36f)
-                        tick = Mathf.Max(tick, Mathf.Exp(-Mathf.Pow(perp / 0.018f, 2f)));
-                }
-
-                float a = Mathf.Clamp01(ringA * 0.9f + ringB * 0.55f + glow + tick * 0.8f);
-                a *= Mathf.Clamp01((0.52f - r) / 0.04f);
-                Color c = Color.Lerp(new Color(0.20f, 0.55f, 1f), new Color(0.72f, 0.95f, 1f), ringA + tick);
-                tex.SetPixel(x, y, new Color(c.r, c.g, c.b, a));
-            }
-        }
+                tex.SetPixel(x, y, RuneRingPixel(x, y, size));
         tex.Apply(false, true);
         return tex;
     }
@@ -1373,13 +3273,21 @@ public static class BainoviaSceneBuilder
     {
         var aura = new GameObject("StormAuraRing");
         aura.transform.SetParent(player.transform, false);
-        aura.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+        // Ring sits just above the rune-slab road surface (RoadHeight 0.2);
+        // at the old 0.045 it was buried under the lane/bridge and invisible.
+        aura.transform.localPosition = new Vector3(0f, 0.26f, 0f);
         aura.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         aura.transform.localScale = new Vector3(5.2f, 5.2f, 1f);
         var sr = aura.AddComponent<SpriteRenderer>();
-        sr.sprite = Sprite.Create(ProceduralRuneRingTexture(128), new Rect(0, 0, 128, 128), new Vector2(0.5f, 0.5f), 100f);
+        // The ring sprite/material must be saved ASSETS: a Sprite.Create() or
+        // new Material() made in the builder is not serialised into the saved
+        // prefab, which left sr.sprite == null (invisible ring) in the player.
+        const string ringPath = "Assets/Generated/Moba/HeroAuraRing.png";
+        EnsurePngTexture(ringPath, 128, (x, y) => RuneRingPixel(x, y, 128), true, Vector4.zero, TextureWrapMode.Clamp, false);
+        sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ringPath);
         var auraMat = new Material(PickSpriteShader());
         auraMat.color = new Color(0.55f, 0.85f, 1f, 0.88f);
+        auraMat = SaveMobaMaterial(auraMat, "HeroAuraRing");
         sr.sharedMaterial = auraMat;
         sr.sortingOrder = 1;
 
@@ -1391,8 +3299,8 @@ public static class BainoviaSceneBuilder
         var hl = heroLight.AddComponent<Light>();
         hl.type = LightType.Point;
         hl.color = new Color(0.34f, 0.66f, 1f);
-        hl.range = 6.5f;
-        hl.intensity = 1.7f;
+        hl.range = 5.8f;
+        hl.intensity = 1.3f;
         hl.shadows = LightShadows.None;
     }
 
@@ -1497,6 +3405,8 @@ public static class BainoviaSceneBuilder
 
         DestroyChildColliders(model);
         var tint = DecorTint(name);
+        if (name.Contains("Torch"))
+            AddTorchGlow(root, targetSize);
         if (tint != Color.white)
         {
             // Foliage and rocks carry saturated toy-box source colours;
@@ -1525,6 +3435,228 @@ public static class BainoviaSceneBuilder
         if (blocking)
             AddColliderFromBounds(root, ModelLocalBounds(model)).isTrigger = false;
         root.isStatic = true;
+    }
+
+    /// <summary>
+    /// Soft camera-facing warm halo sprite. Sprites/Default alpha-blends the
+    /// radial ProceduralGlowTexture into the scene and ships in every build.
+    /// </summary>
+    static Color RewardSparkPixel(int x, int y, int size)
+    {
+        float half = (size - 1) * 0.5f;
+        float dx = (x - half) / half;
+        float dy = (y - half) / half;
+        float r = Mathf.Sqrt(dx * dx + dy * dy);
+        float core = Mathf.Pow(Mathf.Clamp01(1f - r), 2.4f);
+        float spikeX = Mathf.Max(0f, 1f - Mathf.Abs(dx) * 11f) * Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(dy)), 2.0f);
+        float spikeY = Mathf.Max(0f, 1f - Mathf.Abs(dy) * 11f) * Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(dx)), 2.0f);
+        float a = Mathf.Clamp01(core + (spikeX + spikeY) * 0.9f);
+        return new Color(1f, 1f, 1f, a);
+    }
+
+    static Color RewardRingPixel(int x, int y, int size)
+    {
+        float half = (size - 1) * 0.5f;
+        float dx = (x - half) / half;
+        float dy = (y - half) / half;
+        float r = Mathf.Sqrt(dx * dx + dy * dy);
+        float ang = Mathf.Atan2(dy, dx);
+        float ringA = Mathf.Exp(-Mathf.Pow((r - 0.40f) / 0.020f, 2f));
+        float ringB = Mathf.Exp(-Mathf.Pow((r - 0.475f) / 0.010f, 2f));
+        float glow = Mathf.Exp(-Mathf.Pow((r - 0.43f) / 0.11f, 2f)) * 0.22f;
+        float tick = 0f;
+        for (int k = 0; k < 8; k++)
+        {
+            float ta = k * Mathf.PI / 4f;
+            float da = Mathf.Abs(Mathf.Atan2(Mathf.Sin(ang - ta), Mathf.Cos(ang - ta)));
+            float perp = r * Mathf.Sin(da);
+            float along = r * Mathf.Cos(da);
+            if (along > 0.26f && along < 0.36f)
+                tick = Mathf.Max(tick, Mathf.Exp(-Mathf.Pow(perp / 0.020f, 2f)));
+        }
+        float a = Mathf.Clamp01(ringA * 0.95f + ringB * 0.6f + glow + tick * 0.85f);
+        a *= Mathf.Clamp01((0.50f - r) / 0.03f);
+        return new Color(1f, 1f, 1f, a);
+    }
+
+    /// <summary>
+    /// Phase 6 camp/pit reward FX pool: gold sparkle particle template + ground
+    /// buff-ring template, both backed by saved PNG + .mat assets under
+    /// Assets/Generated/Moba so they survive the player build.
+    /// </summary>
+    static void CreateMobaRewardFX(Transform root)
+    {
+        EnsurePngTexture("Assets/Generated/Moba/RewardSpark.png", 64, (x, y) => RewardSparkPixel(x, y, 64), false, Vector4.zero, TextureWrapMode.Clamp, false);
+        EnsurePngTexture("Assets/Generated/Moba/RewardRing.png", 128, (x, y) => RewardRingPixel(x, y, 128), true, Vector4.zero, TextureWrapMode.Clamp, false);
+        var sparkTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Generated/Moba/RewardSpark.png");
+        var ringSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Generated/Moba/RewardRing.png");
+
+        var goldMat = new Material(PickSpriteShader());
+        if (sparkTex != null) goldMat.mainTexture = sparkTex;
+        goldMat.color = Color.white;
+        goldMat = SaveMobaMaterial(goldMat, "RewardGoldSpark");
+
+        var ringMat = new Material(PickSpriteShader());
+        ringMat.color = Color.white;
+        ringMat = SaveMobaMaterial(ringMat, "RewardRing");
+
+        var pool = new GameObject("RewardFXPool");
+        pool.transform.SetParent(root, false);
+        var lib = pool.AddComponent<RewardFXLibrary>();
+
+        // Gold sparkle template (played on reward).
+        var gold = new GameObject("GoldSparkleTemplate");
+        gold.transform.SetParent(pool.transform, false);
+        var ps = gold.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.duration = 0.6f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.05f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 5.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.38f);
+        main.startColor = new Color(1f, 0.80f, 0.28f, 1f);
+        main.gravityModifier = 0.85f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 80;
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+        var em = ps.emission;
+        em.enabled = true;
+        em.rateOverTime = 0f;
+        em.SetBursts(new[] { new ParticleSystem.Burst(0f, 30) });
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.4f;
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(new Color(1f, 0.92f, 0.55f), 0f), new GradientColorKey(new Color(1f, 0.62f, 0.18f), 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.55f), new GradientAlphaKey(0f, 1f) });
+        col.color = new ParticleSystem.MinMaxGradient(grad);
+        var goldPsr = gold.GetComponent<ParticleSystemRenderer>();
+        goldPsr.sharedMaterial = goldMat;
+        goldPsr.renderMode = ParticleSystemRenderMode.Billboard;
+        gold.SetActive(false);
+
+        // Ground ring template (burst or hero-following buff ring).
+        var ring = new GameObject("BuffRingTemplate");
+        ring.transform.SetParent(pool.transform, false);
+        var sr = ring.AddComponent<SpriteRenderer>();
+        sr.sprite = ringSprite;
+        sr.sharedMaterial = ringMat;
+        sr.sortingOrder = 2;
+        sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        sr.receiveShadows = false;
+        ring.AddComponent<BuffRingFX>();
+        ring.SetActive(false);
+
+        // Alpha Wolf boss reward: the wolf pack uses the real Thunder Wolf
+        // model. BossEnemy.SpawnWolfPack falls back to its primitive capsule
+        // when this template is missing.
+        var wolfPack = new GameObject("WolfPackTemplate");
+        wolfPack.transform.SetParent(pool.transform, false);
+        int enemyLayer = LayerMask.NameToLayer("Enemy");
+        if (enemyLayer >= 0) wolfPack.layer = enemyLayer;
+        var wolfPackModel = AttachMobaEnemyModel(wolfPack, "enemies/thunder_wolf.fbx", 1.5f,
+            new Color(0.96f, 0.72f, 0.58f, 1f), "WolfPack", 0.06f);
+        if (wolfPackModel != null) WireThunderWolfAnim(wolfPackModel);
+        wolfPack.SetActive(false);
+
+        lib.Configure(gold, ring, wolfPackModel != null ? wolfPack : null);
+        Debug.Log($"Phase6 reward FX pool built: goldSpark={(sparkTex != null)} ringSprite={(ringSprite != null)} wolfPack={(wolfPackModel != null)}");
+    }
+
+    static void PersistWiredMaterials(GameObject model, string prefix)
+    {
+        var saved = new Dictionary<Material, Material>();
+        int index = 0;
+        foreach (var r in CollectRenderers(model))
+        {
+            if (r == null) continue;
+            var mats = r.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m == null) continue;
+                if (!saved.TryGetValue(m, out Material asset))
+                {
+                    asset = SaveMobaMaterial(m, prefix + "_" + index);
+                    index++;
+                    saved[m] = asset;
+                }
+                if (!ReferenceEquals(asset, m)) { mats[i] = asset; changed = true; }
+            }
+            if (changed) r.sharedMaterials = mats;
+        }
+    }
+
+    /// <summary>
+    /// Phase 6: attaches a real enemy FBX (clean LP) under a MOBA camp/boss root,
+    /// wires its PBR textures (saved as .mat assets) and returns the model child.
+    /// Returns null when the model is missing so the caller can keep primitives.
+    /// </summary>
+    static GameObject AttachMobaEnemyModel(GameObject parent, string modelFile, float height, Color tint, string matPrefix, float footLift)
+    {
+        var model = AttachModel(parent, "Model", modelFile, height, false);
+        if (model == null) return null;
+        DestroyChildColliders(model);
+        if (modelFile.IndexOf("frost_brute", System.StringComparison.OrdinalIgnoreCase) >= 0) WireFrostBruteMaterials(model, tint);
+        else if (modelFile.IndexOf("ancient_spirit", System.StringComparison.OrdinalIgnoreCase) >= 0) WireAncientSpiritMaterials(model, tint);
+        else if (modelFile.IndexOf("thunder_wolf", System.StringComparison.OrdinalIgnoreCase) >= 0) WireThunderWolfMaterials(model, tint);
+        else if (modelFile.IndexOf("rune_stalker", System.StringComparison.OrdinalIgnoreCase) >= 0) WireRuneStalkerMaterials(model, tint);
+        else if (modelFile.IndexOf("spiks_lion", System.StringComparison.OrdinalIgnoreCase) >= 0) WireSpiksMaterials(model, tint);
+        else if (modelFile.IndexOf("alpha_wolf", System.StringComparison.OrdinalIgnoreCase) >= 0) WireAlphaWolfMaterials(model, tint);
+        else TintModel(model, tint, 0.12f);
+        PersistWiredMaterials(model, matPrefix);
+        if (Mathf.Abs(footLift) > 0.0001f)
+            model.transform.localPosition += new Vector3(0f, footLift, 0f);
+        int layer = parent.layer;
+        foreach (var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+        Debug.Log($"Phase6 enemy model attached: {parent.name} <- {modelFile} (h={height:F1}, lift={footLift:F2})");
+        return model;
+    }
+
+    static SpriteRenderer AddGlowSprite(Transform parent, string name, Vector3 localPos, float size, Color tint, float alpha)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        go.transform.localRotation = Quaternion.Euler(46f, 0f, 0f);
+        go.transform.localScale = new Vector3(size, size, 1f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        var tex = ProceduralGlowTexture(64, new Color(tint.r, tint.g, tint.b, 1f));
+        sr.sprite = Sprite.Create(tex, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 100f);
+        var mat = new Material(PickSpriteShader());
+        mat.color = new Color(tint.r, tint.g, tint.b, alpha);
+        sr.sharedMaterial = mat;
+        sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        sr.receiveShadows = false;
+        return sr;
+    }
+
+    /// <summary>
+    /// Every torch prop gets a warm halo sprite and a small shadowless point
+    /// light so the trail reads as pools of firelight across the cold field
+    /// (the Dreamloop target's warm fire accents against the night snow).
+    /// </summary>
+    static void AddTorchGlow(GameObject root, float targetSize)
+    {
+        float flameY = targetSize * 0.84f;
+        AddGlowSprite(root.transform, "TorchGlow", new Vector3(0f, flameY, 0f),
+            targetSize * 1.5f, new Color(1f, 0.58f, 0.24f, 1f), 0.42f);
+
+        var lightGo = new GameObject("TorchLight");
+        lightGo.transform.SetParent(root.transform, false);
+        lightGo.transform.localPosition = new Vector3(0f, flameY, 0f);
+        var l = lightGo.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.color = new Color(1f, 0.55f, 0.22f);
+        l.range = 5.0f;
+        l.intensity = 1.5f;
+        l.shadows = LightShadows.None;
     }
 
     /// <summary>
@@ -1588,7 +3720,7 @@ public static class BainoviaSceneBuilder
         return new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
     }
 
-    static void TintModel(GameObject model, Color tint, float smoothness, float desat = 0f)
+    static void TintModel(GameObject model, Color tint, float smoothness, float desat = 0f, string assetPrefix = null)
     {
         var clones = new Dictionary<Material, Material>();
         foreach (var r in CollectRenderers(model))
@@ -1620,6 +3752,7 @@ public static class BainoviaSceneBuilder
                     if (clone.HasProperty("_Metallic")) clone.SetFloat("_Metallic", 0f);
                     if (clone.HasProperty("roughnessFactor")) clone.SetFloat("roughnessFactor", Mathf.Clamp01(1f - smoothness));
                     if (clone.HasProperty("metallicFactor")) clone.SetFloat("metallicFactor", 0f);
+                    if (assetPrefix != null) clone = SaveMobaMaterial(clone, assetPrefix + "_" + clones.Count);
                     clones[src] = clone;
                 }
                 mats[i] = clone;
@@ -1920,13 +4053,14 @@ public static class BainoviaSceneBuilder
         {
             var fx = camObj.AddComponent<BainoviaPostFX>();
             fx.gradeShader = gradeShader;
-            fx.vignette = 0.52f;
-            fx.contrast = 1.10f;
-            fx.saturation = 0.95f;
-            fx.tint = new Color(0.95f, 0.985f, 1.06f, 1f);
-            fx.lift = new Color(0.002f, 0.005f, 0.012f, 1f);
-            fx.shadowTint = new Color(0.10f, 0.22f, 0.48f, 0.35f);
-            fx.grain = 0.014f;
+            fx.vignette = 0.58f;
+            fx.contrast = 1.15f;
+            fx.saturation = 0.90f;
+            fx.tint = new Color(1.0f, 1.01f, 1.03f, 1f);
+            fx.lift = new Color(0.004f, 0.006f, 0.018f, 1f);
+            fx.shadowTint = new Color(0.14f, 0.18f, 0.44f, 0.30f);
+            fx.grain = 0.017f;
+            fx.aurora = 0.55f;
         }
         else
         {
@@ -2811,6 +4945,26 @@ public static class BainoviaSceneBuilder
         Debug.Log($"Spiks materials wired: albedo={albedo != null} normal={normal != null} metalsmooth={metalsmooth != null} emission={emission != null} orm={orm != null}");
     }
 
+    // Controllers authored during this build. The Wire*Anim helpers used to
+    // delete and re-create the .controller asset on every call, which
+    // invalidated the Animator reference of every earlier model of the same
+    // kind (only the last camp enemy kept a valid controller). Author once per
+    // build, then reuse the asset for the remaining models.
+    static readonly HashSet<string> _builtEnemyControllers = new HashSet<string>();
+
+    static bool TryReuseEnemyController(Animator anim, string ctrlPath, string fbxRelPath, string label, Avatar avatar)
+    {
+        if (!_builtEnemyControllers.Contains(ctrlPath)) return false;
+        var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath);
+        if (existing == null) return false;
+        anim.avatar = avatar != null ? avatar : FindAvatar(fbxRelPath);
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        anim.runtimeAnimatorController = existing;
+        Debug.Log(label + " animation wired: reused " + ctrlPath);
+        return true;
+    }
+
     /// <summary>
     /// Builds the URSIAN werebear AnimatorController from the outsourced RPG
     /// animation pack. The model, its idle clip and the RPG clips are imported as
@@ -2856,6 +5010,7 @@ public static class BainoviaSceneBuilder
         anim.avatar = avatar;
         anim.applyRootMotion = false;
         anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        if (TryReuseEnemyController(anim, "Assets/Animators/SpiksAnimator.controller", "enemies/spiks_lion.fbx", "Spiks", avatar)) return;
 
         if (idle != null) SetLoop(idle, true);
         SetLoop(walk, true);
@@ -2869,6 +5024,7 @@ public static class BainoviaSceneBuilder
         if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
             AssetDatabase.DeleteAsset(ctrlPath);
         var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+        _builtEnemyControllers.Add(ctrlPath);
 
         ctrl.parameters = new AnimatorControllerParameter[0];
         AddBool(ctrl, "IsWalking", false);
@@ -2956,6 +5112,7 @@ public static class BainoviaSceneBuilder
         anim.avatar = FindAvatar(fbxRelPath);
         anim.applyRootMotion = false;
         anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        if (TryReuseEnemyController(anim, ctrlPath, fbxRelPath, label, null)) return;
 
         SetLoop(idle, true);
         SetLoop(walk, true);
@@ -2967,6 +5124,7 @@ public static class BainoviaSceneBuilder
         if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
             AssetDatabase.DeleteAsset(ctrlPath);
         var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+        _builtEnemyControllers.Add(ctrlPath);
 
         ctrl.parameters = new AnimatorControllerParameter[0];
         AddBool(ctrl, "IsWalking", false);
@@ -3145,6 +5303,7 @@ public static class BainoviaSceneBuilder
         anim.avatar = FindAvatar("enemies/ancient_spirit.fbx");
         anim.applyRootMotion = false;
         anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        if (TryReuseEnemyController(anim, "Assets/Animators/AncientSpiritAnimator.controller", "enemies/ancient_spirit.fbx", "AncientSpirit", null)) return;
 
         SetLoop(idle, true);
         SetLoop(walk, true);
@@ -3156,6 +5315,7 @@ public static class BainoviaSceneBuilder
         if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
             AssetDatabase.DeleteAsset(ctrlPath);
         var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+        _builtEnemyControllers.Add(ctrlPath);
 
         ctrl.parameters = new AnimatorControllerParameter[0];
         AddBool(ctrl, "IsWalking", false);
@@ -3236,6 +5396,7 @@ public static class BainoviaSceneBuilder
         anim.avatar = FindAvatar("enemies/alpha_wolf.fbx");
         anim.applyRootMotion = false;
         anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        if (TryReuseEnemyController(anim, "Assets/Animators/AlphaWolfAnimator.controller", "enemies/alpha_wolf.fbx", "AlphaWolf", null)) return;
 
         SetLoop(idle, true);
         SetLoop(walk, true);
@@ -3249,6 +5410,7 @@ public static class BainoviaSceneBuilder
         if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath) != null)
             AssetDatabase.DeleteAsset(ctrlPath);
         var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+        _builtEnemyControllers.Add(ctrlPath);
 
         ctrl.parameters = new AnimatorControllerParameter[0];
         AddBool(ctrl, "IsWalking", false);
@@ -4264,135 +6426,182 @@ public static class BainoviaSceneBuilder
         scaler.matchWidthOrHeight = 0.5f;
         var rt = (RectTransform)canvas.transform;
 
-        // ---------------- top-left status card ----------------
-        // A framed dark card groups the four resource bars and their readable
-        // numeric labels so the HUD reads as one dark-fantasy panel instead of
-        // four loose progress bars floating over bright snow.
-        Vector2 barSize = new Vector2(300, 22);
-        Vector2 labelPos = new Vector2(402, 0);
-        Vector2 labelSize = new Vector2(176, 24);
+        Color panelBg = new Color(0.04f, 0.06f, 0.11f, 0.90f);
+        Color gold = new Color(1f, 0.82f, 0.45f, 1f);
+        Color blueTeam = new Color(0.25f, 0.55f, 1f, 1f);
+        Color redTeam = new Color(1f, 0.30f, 0.25f, 1f);
         Color labelColor = new Color(0.96f, 0.97f, 1f, 1f);
 
-        var statusPanel = MakeImage(rt, "StatusPanel", new Color(0.012f, 0.018f, 0.032f, 0.84f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(270, -114), new Vector2(520, 204));
-        StylePanel(statusPanel, new Color(0.50f, 0.66f, 0.90f, 0.95f));
-        var statusTitle = MakeText((RectTransform)statusPanel.transform, "StatusTitle", "KAELAR  ·  STORM-BREAKER", 14, new Color(0.94f, 0.97f, 1f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(472f, 18f), TextAnchor.MiddleCenter);
-        AddTextOutline(statusTitle, 0.8f);
-        MakeImage((RectTransform)statusPanel.transform, "StatusRule", new Color(0.72f, 0.84f, 1f, 0.55f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(468f, 1f));
+        // ---------------- top center: score bar + boss countdown ----------------
+        // NOTE: MakeImage/MakeText set pivot (0.5, 0.5) and anchoredPosition = pos,
+        // so pos is the element CENTER relative to its anchor corner. Offsets below
+        // are center positions chosen so each panel sits fully on screen.
+        var scorePanel = MakeImage(rt, "ScorePanel", panelBg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -34), new Vector2(520, 52));
+        StylePanel(scorePanel, gold);
+        var blueScore = MakeText((RectTransform)scorePanel.transform, "BlueScore", "0", 26, blueTeam, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(48, 0), new Vector2(80, 40), TextAnchor.MiddleCenter);
+        AddTextOutline(blueScore, 1f);
+        var redScore = MakeText((RectTransform)scorePanel.transform, "RedScore", "0", 26, redTeam, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-40, 0), new Vector2(80, 40), TextAnchor.MiddleCenter);
+        AddTextOutline(redScore, 1f);
+        var bossCd = MakeText((RectTransform)scorePanel.transform, "BossCountdown", "Boss 0:00", 14, new Color(1f, 0.9f, 0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(200, 24), TextAnchor.MiddleCenter);
+        AddTextOutline(bossCd, 0.8f);
 
-        var health = MakeSlider(rt, "HealthBar", new Color(0.92f, 0.20f, 0.22f, 1f));
-        AddAsChild(rt, health.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -54), barSize);
-        var healthTxt = MakeText(rt, "HealthText", "HP 100%", 13, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -54), labelSize, TextAnchor.MiddleLeft);
-        AddTextOutline(healthTxt, 1.0f);
-
-        var spirit = MakeSlider(rt, "SpiritBar", new Color(0.30f, 0.62f, 1f, 1f));
-        AddAsChild(rt, spirit.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -86), barSize);
-        var spiritTxt = MakeText(rt, "SpiritText", "SP 100%", 13, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -86), labelSize, TextAnchor.MiddleLeft);
-        AddTextOutline(spiritTxt, 1.0f);
-
-        var rage = MakeSlider(rt, "RageBar", new Color(0.98f, 0.60f, 0.16f, 1f));
-        AddAsChild(rt, rage.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -118), barSize);
-        var rageTxt = MakeText(rt, "RageText", "Rage 0%", 13, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -118), labelSize, TextAnchor.MiddleLeft);
-        AddTextOutline(rageTxt, 1.0f);
-
-        var shield = MakeSlider(rt, "ShieldBar", new Color(0.55f, 0.86f, 1f, 1f));
-        AddAsChild(rt, shield.gameObject, new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -150), barSize);
-        var shieldTxt = MakeText(rt, "ShieldText", "Shield 0%", 13, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(labelPos.x, -150), labelSize, TextAnchor.MiddleLeft);
-        AddTextOutline(shieldTxt, 1.0f);
-
-        // Berserk indicator
-        var berserk = MakeImage(rt, "BerserkIndicator", new Color(0.95f, 0.35f, 0.05f, 0.92f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(160, -184), new Vector2(130, 24));
-        if (uiPanelSprite != null) { berserk.sprite = uiPanelSprite; berserk.type = Image.Type.Sliced; }
-        var bText = MakeText((RectTransform)berserk.transform, "BerserkText", "BERSERK", 12, Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        bText.transform.SetParent(berserk.transform, false);
-        AddTextOutline(bText, 0.8f);
-        berserk.gameObject.SetActive(false);
-
-        // ---------------- top-right rune attunement card ----------------
-        // Framed dark card, 54px icon wells with rune-coloured borders, and
-        // key labels tucked below the icons so they no longer clip the screen top.
-        var runePanel = MakeImage(rt, "RunePanel", new Color(0.012f, 0.018f, 0.032f, 0.82f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-293, -68), new Vector2(432, 116));
-        StylePanel(runePanel, new Color(0.50f, 0.66f, 0.90f, 0.95f));
-        var runeTitle = MakeText((RectTransform)runePanel.transform, "RuneTitle", "RUNE ATTUNEMENT", 11, new Color(0.92f, 0.96f, 1f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(260f, 14f), TextAnchor.MiddleCenter);
-        AddTextOutline(runeTitle, 0.7f);
-
-        var runeImages = new Image[6];
-        for (int i = 0; i < 6; i++)
+        // ---------------- kill feed under score ----------------
+        var killFeed = MakeImage(rt, "KillFeed", new Color(0,0,0,0f), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -122), new Vector2(420, 90));
+        for (int i = 0; i < 4; i++)
         {
-            float rx = -120f - i * 70f;
-            var baseIcon = MakeImage(rt, "RuneCooldown" + i, new Color(0.025f, 0.035f, 0.056f, 0.96f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(rx, -58), new Vector2(54, 54));
-            if (uiPanelSprite != null) { baseIcon.sprite = uiPanelSprite; baseIcon.type = Image.Type.Sliced; }
-            var iconSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UI/Icons/Rune_" + RuneName(i) + ".png");
-            if (iconSprite != null)
-            {
-                var icon = MakeImage((RectTransform)baseIcon.transform, "Icon" + i, new Color(0.92f, 0.96f, 1f, 0.95f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                icon.sprite = iconSprite;
-                var iconRect = (RectTransform)icon.transform;
-                iconRect.offsetMin = new Vector2(6f, 6f);
-                iconRect.offsetMax = new Vector2(-6f, -6f);
-                icon.raycastTarget = false;
-            }
-            else Debug.LogWarning($"Rune HUD icon missing (not a Sprite yet?): Assets/UI/Icons/Rune_{RuneName(i)}.png");
-
-            var overlay = MakeImage((RectTransform)baseIcon.transform, "Overlay" + i, RuneOverlayColor(i), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            // Filled Images need a sprite or fillAmount is ignored and the whole
-            // quad paints over the rune art (the old solid-color squares).
-            if (uiPanelSprite != null) overlay.sprite = uiPanelSprite;
-            overlay.type = Image.Type.Filled;
-            overlay.fillMethod = Image.FillMethod.Radial360;
-            overlay.fillOrigin = 0;
-            overlay.fillClockwise = true;
-            overlay.fillAmount = 0f;
-            overlay.raycastTarget = false;
-            var overlayRect = (RectTransform)overlay.transform;
-            overlayRect.offsetMin = new Vector2(5f, 5f);
-            overlayRect.offsetMax = new Vector2(-5f, -5f);
-
-            if (uiFrameSprite != null)
-            {
-                var runeFrame = MakeImage((RectTransform)baseIcon.transform, "Frame" + i, new Color(RuneOverlayColor(i).r, RuneOverlayColor(i).g, RuneOverlayColor(i).b, 0.95f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                runeFrame.sprite = uiFrameSprite;
-                runeFrame.type = Image.Type.Sliced;
-                runeFrame.raycastTarget = false;
-            }
-
-            var rl = MakeText(rt, "RuneLabel" + i, RuneLabel(i), 10, new Color(0.92f, 0.96f, 1f, 1f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(rx, -93), new Vector2(66, 16));
-            AddTextOutline(rl, 0.8f);
-            var ct = MakeText(rt, "RuneCooldownText" + i, "", 14, Color.white, new Vector2(1, 1), new Vector2(1, 1), new Vector2(rx, -58), new Vector2(50, 50));
-            AddTextOutline(ct, 0.9f);
-            runeImages[i] = overlay;
+            var k = MakeText((RectTransform)killFeed.transform, "KillFeedLine" + i, "", 13, labelColor, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -9 - i * 18), new Vector2(400, 18), TextAnchor.MiddleCenter);
+            AddTextOutline(k, 0.6f);
         }
 
-        // Quest panel (left)
-        var questPanel = MakeImage(rt, "QuestPanel", new Color(0.012f, 0.018f, 0.032f, 0.88f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(196, -150), new Vector2(360, 150));
-        StylePanel(questPanel, new Color(0.50f, 0.66f, 0.90f, 0.92f));
-        var qt = MakeText((RectTransform)questPanel.transform, "QuestTitle", "", 15, new Color(1f, 0.9f, 0.5f, 1f), new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -18), new Vector2(330, 22), TextAnchor.MiddleLeft);
-        qt.transform.SetParent(questPanel.transform, false);
-        var qd = MakeText((RectTransform)questPanel.transform, "QuestDescription", "", 12, Color.white, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, -14), new Vector2(330, 44), TextAnchor.MiddleLeft);
-        qd.transform.SetParent(questPanel.transform, false);
-        var qObj = MakeText((RectTransform)questPanel.transform, "QuestObjective", "", 12, new Color(0.9f, 0.95f, 1f, 1f), new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 26), new Vector2(330, 16), TextAnchor.MiddleLeft);
-        qObj.transform.SetParent(questPanel.transform, false);
-        var qp = MakeSlider(questPanel.transform as RectTransform, "QuestProgress", new Color(1f, 0.85f, 0.3f, 1f));
-        SetRect((RectTransform)qp.transform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 10), new Vector2(330, 12));
-        qp.transform.SetParent(questPanel.transform, false);
+        // ---------------- top right: clock + kda + cs ----------------
+        var topRight = MakeImage(rt, "TopRightPanel", panelBg, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-142, -72), new Vector2(260, 110));
+        StylePanel(topRight, gold);
+        var clock = MakeText((RectTransform)topRight.transform, "MatchClock", "00:00", 22, gold, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(240, 26), TextAnchor.MiddleCenter);
+        AddTextOutline(clock, 1f);
+        var kills = MakeText((RectTransform)topRight.transform, "TeamKills", "Kills 0 - 0", 13, labelColor, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -42), new Vector2(240, 18), TextAnchor.MiddleCenter);
+        var kda = MakeText((RectTransform)topRight.transform, "KDA", "0/0/0", 13, labelColor, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -62), new Vector2(240, 18), TextAnchor.MiddleCenter);
+        var cs = MakeText((RectTransform)topRight.transform, "CreepScore", "CS 0", 13, labelColor, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -82), new Vector2(240, 18), TextAnchor.MiddleCenter);
 
-        // Interaction prompt (bottom center)
-        var prompt = MakeImage(rt, "InteractionPrompt", new Color(0.012f, 0.018f, 0.032f, 0.88f), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(520, 46));
-        StylePanel(prompt, new Color(0.50f, 0.66f, 0.90f, 0.92f));
-        var pt = MakeText((RectTransform)prompt.transform, "PromptText", "", 15, new Color(0.92f, 0.96f, 1f, 1f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        pt.transform.SetParent(prompt.transform, false);
-        AddTextOutline(pt, 0.8f);
-        prompt.gameObject.SetActive(true);
+        // ---------------- left edge: blue team frames ----------------
+        var blueFrames = MakeImage(rt, "BlueTeamFrames", new Color(0,0,0,0f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(108, 0), new Vector2(200, 420));
+        for (int i = 0; i < 5; i++)
+        {
+            var f = MakeImage((RectTransform)blueFrames.transform, "BlueFrame" + i, panelBg, new Vector2(0, 1), new Vector2(0, 1), new Vector2(95, -40 - i * 84), new Vector2(190, 80));
+            StylePanel(f, blueTeam);
+            var hb = MakeSlider((RectTransform)f.transform, "BlueHealth" + i, blueTeam);
+            SetRectUI((RectTransform)hb.transform, new Vector2(0.05f, 0.35f), new Vector2(0.95f, 0.6f), Vector2.zero, Vector2.zero);
+            var lvl = MakeText((RectTransform)f.transform, "BlueLevel" + i, "1", 12, gold, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0), new Vector2(24, 24), TextAnchor.MiddleCenter);
+            var timer = MakeText((RectTransform)f.transform, "BlueRespawn" + i, "", 12, redTeam, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180, 24), TextAnchor.MiddleCenter);
+        }
+        // ---------------- right edge: red team frames ----------------
+        var redFrames = MakeImage(rt, "RedTeamFrames", new Color(0,0,0,0f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-108, 0), new Vector2(200, 420));
+        for (int i = 0; i < 5; i++)
+        {
+            var f = MakeImage((RectTransform)redFrames.transform, "RedFrame" + i, panelBg, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-95, -40 - i * 84), new Vector2(190, 80));
+            StylePanel(f, redTeam);
+            var hb = MakeSlider((RectTransform)f.transform, "RedHealth" + i, redTeam);
+            SetRectUI((RectTransform)hb.transform, new Vector2(0.05f, 0.35f), new Vector2(0.95f, 0.6f), Vector2.zero, Vector2.zero);
+            var lvl = MakeText((RectTransform)f.transform, "RedLevel" + i, "1", 12, gold, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-16, 0), new Vector2(24, 24), TextAnchor.MiddleCenter);
+            var timer = MakeText((RectTransform)f.transform, "RedRespawn" + i, "", 12, redTeam, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180, 24), TextAnchor.MiddleCenter);
+        }
 
-        // Dialogue panel (anchored bottom-center; 265px tall so 9 numbered options never overlap the body)
-        var dlgPanel = MakeImage(rt, "DialoguePanel", new Color(0.012f, 0.018f, 0.032f, 0.95f), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(900, 265));
-        StylePanel(dlgPanel, new Color(0.50f, 0.66f, 0.90f, 0.95f));
+        // ---------------- bottom right: minimap + items under minimap ----------------
+        var brPanel = MakeImage(rt, "BottomRightPanel", new Color(0,0,0,0f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-127, 177), new Vector2(230, 330));
+        // minimap on top (square, bottom-right with a 12 px margin)
+        var minimap = MakeImage((RectTransform)brPanel.transform, "MinimapPanel", new Color(0.02f, 0.04f, 0.07f, 0.92f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-100, -100), new Vector2(200, 200));
+        StylePanel(minimap, gold);
+        var minimapMask = minimap.gameObject.AddComponent<Mask>();
+        minimapMask.showMaskGraphic = true;
+        BuildMinimap(minimap);
+        // items under minimap
+        var itemsPanel = MakeImage((RectTransform)brPanel.transform, "ItemsPanel", new Color(0,0,0,0f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-115, 46), new Vector2(230, 92));
+        for (int i = 0; i < 6; i++)
+        {
+            int col = i % 3;
+            int row = i / 3;
+            var slot = MakeImage((RectTransform)itemsPanel.transform, "ItemSlot" + i, new Color(0.06f, 0.08f, 0.14f, 0.95f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(30 + col * 46, -20 - row * 46), new Vector2(40, 40));
+            StylePanel(slot, new Color(0.5f, 0.6f, 0.8f, 0.6f));
+        }
+        var ward = MakeImage((RectTransform)itemsPanel.transform, "WardSlot", new Color(0.06f, 0.08f, 0.14f, 0.95f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-30, 24), new Vector2(40, 40));
+        StylePanel(ward, new Color(0.5f, 0.6f, 0.8f, 0.6f));
+        var goldTxt = MakeText((RectTransform)brPanel.transform, "GoldCount", "0 g", 14, new Color(1f, 0.85f, 0.3f, 1f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-57, 106), new Vector2(90, 20), TextAnchor.MiddleRight);
+        AddTextOutline(goldTxt, 0.8f);
+
+        // ---------------- bottom left: hero bar ----------------
+        var heroBar = MakeImage(rt, "HeroBar", panelBg, new Vector2(0, 0), new Vector2(0, 0), new Vector2(242, 92), new Vector2(460, 160));
+        StylePanel(heroBar, gold);
+        // portrait placeholder (round seal)
+        var portrait = MakeImage((RectTransform)heroBar.transform, "Portrait", new Color(0.1f, 0.15f, 0.25f, 1f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(60, 0), new Vector2(100, 100));
+        StylePanel(portrait, blueTeam);
+        var portraitLetter = MakeText((RectTransform)portrait.transform, "PortraitLetter", "K", 44, gold, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+        AddTextOutline(portraitLetter, 1f);
+        // hero name label
+        var heroName = MakeText((RectTransform)heroBar.transform, "HeroName", "KAELAR", 16, labelColor, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(222, 36), new Vector2(200, 24), TextAnchor.MiddleLeft);
+        AddTextOutline(heroName, 1f);
+        // level chip under name
+        var lvlChip = MakeImage((RectTransform)heroBar.transform, "LevelChip", new Color(0.06f, 0.08f, 0.14f, 0.95f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(136, 12), new Vector2(28, 20));
+        StylePanel(lvlChip, gold);
+        var lvlNum = MakeText((RectTransform)lvlChip.transform, "LevelNum", "1", 12, gold, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+        AddTextOutline(lvlNum, 0.8f);
+        // health bar (red)
+        var health = MakeSlider((RectTransform)heroBar.transform, "HealthBar", new Color(0.92f, 0.20f, 0.22f, 1f));
+        SetRectUI((RectTransform)health.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(285, 62), new Vector2(326, 22));
+        var healthTxt = MakeText((RectTransform)health.transform, "HealthText", "HP 600 / 600", 12, labelColor, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+        AddTextOutline(healthTxt, 0.8f);
+        // resource bar (blue)
+        var mana = MakeSlider((RectTransform)heroBar.transform, "ManaBar", new Color(0.20f, 0.45f, 0.95f, 1f));
+        SetRectUI((RectTransform)mana.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(285, 38), new Vector2(326, 14));
+        var manaTxt = MakeText((RectTransform)mana.transform, "ManaText", "MP 300 / 300", 11, labelColor, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+        AddTextOutline(manaTxt, 0.7f);
+        // XP strip at bottom
+        var xpBar = MakeSlider((RectTransform)heroBar.transform, "XPBar", new Color(0.3f, 0.8f, 0.4f, 1f));
+        SetRectUI((RectTransform)xpBar.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(285, 22), new Vector2(326, 6));
+
+        // ---------------- bottom centre: ability / rune slots ----------------
+        var abilityBar = MakeImage(rt, "AbilityBar", new Color(0,0,0,0f), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 57), new Vector2(700, 90));
+        // QWER main slots
+        for (int i = 0; i < 4; i++)
+        {
+            float ax = -177f + i * 74f;
+            var slot = MakeImage((RectTransform)abilityBar.transform, "AbilitySlot" + i, new Color(0.06f, 0.08f, 0.14f, 0.95f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(ax, 0), new Vector2(58, 58));
+            StylePanel(slot, gold);
+            var key = MakeText((RectTransform)slot.transform, "Key" + i, "QWER"[i].ToString(), 14, gold, new Vector2(0.5f,0), new Vector2(0.5f,0), new Vector2(0, 11), new Vector2(58, 20), TextAnchor.LowerCenter);
+            AddTextOutline(key, 0.8f);
+            var lvl = MakeText((RectTransform)slot.transform, "Level" + i, "1", 10, labelColor, new Vector2(1,1), new Vector2(1,1), new Vector2(-12, -10), new Vector2(16, 14), TextAnchor.MiddleCenter);
+            AddTextOutline(lvl, 0.8f);
+            var cd = MakeImage((RectTransform)slot.transform, "Cooldown" + i, new Color(0,0,0,0.65f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            cd.type = Image.Type.Filled;
+            cd.fillMethod = Image.FillMethod.Radial360;
+            cd.fillAmount = 0f;
+            cd.raycastTarget = false;
+        }
+        // D/F spell slots
+        for (int i = 0; i < 2; i++)
+        {
+            float ax = 119f + i * 62f;
+            var slot = MakeImage((RectTransform)abilityBar.transform, "SpellSlot" + i, new Color(0.06f, 0.08f, 0.14f, 0.95f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(ax, 0), new Vector2(50, 50));
+            StylePanel(slot, new Color(0.5f, 0.6f, 0.8f, 0.6f));
+            var key = MakeText((RectTransform)slot.transform, "SpellKey" + i, (i==0?"D":"F"), 13, gold, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+            AddTextOutline(key, 0.8f);
+            var cd = MakeImage((RectTransform)slot.transform, "SpellCD" + i, new Color(0,0,0,0.65f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            cd.type = Image.Type.Filled;
+            cd.fillMethod = Image.FillMethod.Radial360;
+            cd.fillAmount = 0f;
+            cd.raycastTarget = false;
+        }
+
+        // ---------------- rage/shield/berserk hidden (kept for wiring) ----------------
+        var rage = MakeSlider(rt, "RageBar", new Color(0.98f, 0.60f, 0.16f, 1f));
+        SetRectUI((RectTransform)rage.transform, new Vector2(0,0), new Vector2(0,0), new Vector2(-1000,-1000), new Vector2(1,1));
+        rage.gameObject.SetActive(false);
+        var rageTxt = MakeText(rt, "RageText", "Rage —", 12, labelColor, new Vector2(0,0), new Vector2(0,0), new Vector2(-1000,-1000), new Vector2(1,1), TextAnchor.MiddleLeft);
+        rageTxt.gameObject.SetActive(false);
+        var shield = MakeSlider(rt, "ShieldBar", new Color(0.55f, 0.86f, 1f, 1f));
+        SetRectUI((RectTransform)shield.transform, new Vector2(0,0), new Vector2(0,0), new Vector2(-1000,-1000), new Vector2(1,1));
+        shield.gameObject.SetActive(false);
+        var shieldTxt = MakeText(rt, "ShieldText", "Shield —", 12, labelColor, new Vector2(0,0), new Vector2(0,0), new Vector2(-1000,-1000), new Vector2(1,1), TextAnchor.MiddleLeft);
+        shieldTxt.gameObject.SetActive(false);
+        var berserk = MakeImage(rt, "BerserkIndicator", new Color(0.95f, 0.35f, 0.05f, 0.92f), new Vector2(0,0), new Vector2(0,0), new Vector2(-1000,-1000), new Vector2(1,1));
+        berserk.gameObject.SetActive(false);
+
+        // ---------------- quest panel (hidden in moba) ----------------
+        var questPanel = MakeImage(rt, "QuestPanel", panelBg, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(-1000, 0), new Vector2(1, 1));
+        questPanel.gameObject.SetActive(false);
+        var qt = MakeText((RectTransform)questPanel.transform, "QuestTitle", "", 12, labelColor, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleLeft);
+        var qd = MakeText((RectTransform)questPanel.transform, "QuestDescription", "", 12, labelColor, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleLeft);
+        var qObj = MakeText((RectTransform)questPanel.transform, "QuestObjective", "", 12, labelColor, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleLeft);
+        var qp = MakeSlider((RectTransform)questPanel.transform, "QuestProgress", new Color(1f, 0.85f, 0.3f, 1f));
+        qp.gameObject.SetActive(false);
+
+        // ---------------- dialogue panel (kept) ----------------
+        var dlgPanel = MakeImage(rt, "DialoguePanel", panelBg, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(900, 265));
+        StylePanel(dlgPanel, gold);
         var dlgTitle = MakeText((RectTransform)dlgPanel.transform, "DialogueSpeaker", "", 16, new Color(1f, 0.85f, 0.5f, 1f), new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -18), new Vector2(860, 22), TextAnchor.MiddleLeft);
         dlgTitle.transform.SetParent(dlgPanel.transform, false);
         var dlgBody = MakeText((RectTransform)dlgPanel.transform, "DialogueBody", "", 14, Color.white, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -52), new Vector2(860, 34), TextAnchor.UpperLeft);
         dlgBody.transform.SetParent(dlgPanel.transform, false);
         var dlgHint = MakeText((RectTransform)dlgPanel.transform, "DialogueHint", "Press 1-9 to choose, ESC to exit", 11, new Color(0.6f, 0.65f, 0.7f, 1f), new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 10), new Vector2(860, 16));
         dlgHint.transform.SetParent(dlgPanel.transform, false);
-
         var dlgOptions = new Text[9];
         for (int i = 0; i < 9; i++)
         {
@@ -4402,11 +6611,29 @@ public static class BainoviaSceneBuilder
         }
         dlgPanel.gameObject.SetActive(false);
 
-        // EventSystem
-        var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.EventSystems.StandaloneInputModule));
-        _ = es;
+        // ---------------- announce banner (center) ----------------
+        var announce = MakeImage(rt, "AnnounceBanner", new Color(0.04f, 0.06f, 0.11f, 0.92f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(600, 60));
+        StylePanel(announce, gold);
+        var annText = MakeText((RectTransform)announce.transform, "AnnounceText", "", 22, gold, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+        AddTextOutline(annText, 1f);
+        announce.gameObject.SetActive(false);
 
-        // GameUI wiring
+        // rune cooldown images wiring: 6 hidden overlays for GameUI compatibility.
+        var runeImages = new Image[6];
+        for (int i = 0; i < 6; i++)
+        {
+            var ri = MakeImage(rt, "RuneCooldown" + i, new Color(0.025f, 0.035f, 0.056f, 0.96f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-1000, -1000), new Vector2(4, 4));
+            runeImages[i] = ri;
+        }
+
+        // spirit bar reused as mana (wire alias) handled in GameUI? keep spirit slider hidden
+        var spirit = MakeSlider(rt, "SpiritBar", new Color(0.30f, 0.62f, 1f, 1f));
+        SetRectUI((RectTransform)spirit.transform, new Vector2(0,0), new Vector2(0,0), new Vector2(-1000,-1000), new Vector2(1,1));
+        spirit.gameObject.SetActive(false);
+        var spiritTxt = MakeText(rt, "SpiritText", "SP —", 12, labelColor, new Vector2(0,0), new Vector2(0,0), new Vector2(-1000,-1000), new Vector2(1,1), TextAnchor.MiddleCenter);
+        spiritTxt.gameObject.SetActive(false);
+
+        // ---------------- GameUI wiring ----------------
         var gameUI = canvas.gameObject.AddComponent<GameUI>();
         gameUI.healthBar = health;
         gameUI.healthText = healthTxt;
@@ -4423,29 +6650,51 @@ public static class BainoviaSceneBuilder
         gameUI.questObjectiveText = qObj;
         gameUI.questProgress = qp;
         gameUI.runeCooldownImages = runeImages;
-        gameUI.runeCooldownTexts = ActualRuneTexts(rt);
+        gameUI.runeCooldownTexts = new Text[6];
+        for (int i = 0; i < 6; i++) gameUI.runeCooldownTexts[i] = runeImages[i].GetComponentInChildren<Text>();
 
-        // Capture the dialogue text refs here; the DialogueSystem (created in
-        // CreateSystems, which runs after CreateUI) is wired up in WireDialogueUI.
+        // Interaction prompt (hidden in moba)
+        var prompt = MakeImage(rt, "InteractionPrompt", panelBg, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(520, 46));
+        prompt.gameObject.SetActive(false);
+
+        // EventSystem
+        var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.EventSystems.StandaloneInputModule));
+        _ = es;
+
+        // Match state + HUD controller for live data binding.
+        canvas.gameObject.AddComponent<MobaMatchState>();
+        canvas.gameObject.AddComponent<MobaHUDController>();
+
+        // Shop panel (hidden until near a trader)
+        var shopPanel = MakeImage(rt, "ShopPanel", new Color(0.04f, 0.06f, 0.11f, 0.95f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(420, 320));
+        StylePanel(shopPanel, gold);
+        var shopTitle = MakeText((RectTransform)shopPanel.transform, "ShopTitle", "TRADER", 20, gold, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(380, 24), TextAnchor.MiddleCenter);
+        AddTextOutline(shopTitle, 1f);
+        shopPanel.gameObject.SetActive(false);
+        var shopUI = canvas.gameObject.AddComponent<ShopPanelUI>();
+        shopUI.panel = shopPanel.gameObject;
+
+        // Dialogue refs captured by caller via uiDialogue* fields set below
         uiDialogueSpeaker = dlgTitle.gameObject;
         uiDialogueBody = dlgBody.gameObject;
         uiDialogueHint = dlgHint.gameObject;
         uiDialogueOptions = new GameObject[dlgOptions.Length];
-        for (int i = 0; i < dlgOptions.Length; i++)
-            uiDialogueOptions[i] = dlgOptions[i].gameObject;
+        for (int i = 0; i < dlgOptions.Length; i++) uiDialogueOptions[i] = dlgOptions[i].gameObject;
 
         // Interaction prompt references
         var player = GameObject.Find("Player");
         if (player != null)
         {
             var inter = player.GetComponent<InteractionSystem>();
-            var so2 = new SerializedObject(inter);
-            so2.FindProperty("interactionPrompt").objectReferenceValue = prompt.gameObject;
-            so2.FindProperty("promptText").objectReferenceValue = pt;
-            so2.ApplyModifiedProperties();
+            if (inter != null)
+            {
+                var so2 = new SerializedObject(inter);
+                so2.FindProperty("interactionPrompt").objectReferenceValue = prompt.gameObject;
+                so2.ApplyModifiedProperties();
+            }
         }
 
-        // Tab menu + settings window. Other systems are resolved in its Start().
+        // Tab menu + settings window.
         var gameMenu = canvas.gameObject.AddComponent<GameMenuUI>();
         if (player != null)
         {
@@ -4457,15 +6706,149 @@ public static class BainoviaSceneBuilder
         }
         gameMenu.cameraController = Object.FindObjectOfType<CameraController>();
 
-        // Main menu / Pause / Defeat / Ending screens (runtime-built uGUI overlay).
+        // Main menu / Pause / Defeat / Ending screens.
         var screens = canvas.gameObject.AddComponent<GameScreensUI>();
         if (player != null) screens.player = player.GetComponent<BainoviaCharacterController>();
         screens.journal = gameMenu;
 
-        // Audio manager + placeholder clip table (Assets/Audio).
+        // Audio manager + placeholder clip table.
         WireAudioManager(canvas.gameObject);
 
-        return canvas.gameObject;
+        return canvas;
+    }
+
+    static void BuildMinimap(Image minimap)
+    {
+        // MobaMap drawn as simple shapes inside the minimap panel.
+        // Map coords: world (x,z) in [-100,100]; minimap is 200x200, scale 1 world unit = 1 px, center (0,0).
+        var rt = (RectTransform)minimap.transform;
+        Color blueTeam = new Color(0.25f, 0.55f, 1f, 1f);
+        Color redTeam = new Color(1f, 0.30f, 0.25f, 1f);
+        // Snow (lower-left) and sand (upper-right) halves split along the
+        // diagonal river line x + z = 0. Two rotated rects (pivot 0.5, 0.5,
+        // anchored to the minimap centre), inserted above the panel background
+        // and below the frame border.
+        foreach (var half in new[]
+        {
+            (name: "MinimapHalfSnow", center: new Vector2(-60f, -60f), col: new Color(0.42f, 0.54f, 0.78f, 0.92f)),
+            (name: "MinimapHalfSand", center: new Vector2(60f, 60f), col: new Color(0.66f, 0.48f, 0.30f, 0.92f)),
+        })
+        {
+            var hgo = new GameObject(half.name, typeof(RectTransform), typeof(Image));
+            var hrt = (RectTransform)hgo.transform;
+            hrt.SetParent(rt, false);
+            hrt.anchorMin = hrt.anchorMax = new Vector2(0.5f, 0.5f);
+            hrt.pivot = new Vector2(0.5f, 0.5f);
+            hrt.anchoredPosition = half.center;
+            hrt.sizeDelta = new Vector2(300f, 170f);
+            hrt.localRotation = Quaternion.Euler(0f, 0f, -45f);
+            var himg = hgo.GetComponent<Image>();
+            himg.color = half.col;
+            himg.raycastTarget = false;
+            hgo.transform.SetAsFirstSibling();
+        }
+        // river: diagonal teal band along x + z = 0
+        DrawLine(rt, new Vector2(-100f, 100f), new Vector2(100f, -100f), 13f, new Color(0.14f, 0.40f, 0.60f, 0.92f));
+        // lanes: thin rects along segments
+        Color laneCol = new Color(0.62f, 0.68f, 0.80f, 0.75f);
+        // blue lanes
+        foreach (var lane in Bainovia.Data.MobaMap.BlueLanes)
+        {
+            for (int i = 0; i < lane.BluePoints.Length - 1; i++)
+            {
+                Vector2 a = lane.BluePoints[i];
+                Vector2 b = lane.BluePoints[i + 1];
+                DrawLine(rt, a, b, 2f, laneCol);
+            }
+            // red mirror
+            for (int i = 0; i < lane.BluePoints.Length - 1; i++)
+            {
+                Vector2 a = Bainovia.Data.MobaMap.Mirror(lane.BluePoints[i]);
+                Vector2 b = Bainovia.Data.MobaMap.Mirror(lane.BluePoints[i + 1]);
+                DrawLine(rt, a, b, 2f, new Color(0.78f, 0.62f, 0.46f, 0.75f));
+            }
+        }
+        // pits
+        foreach (var p in Bainovia.Data.MobaMap.Pits)
+        {
+            MakeDot(rt, "Pit_" + p.Name, p.Point, 6f, new Color(0.5f, 0.3f, 0.7f, 0.8f));
+            var m = Bainovia.Data.MobaMap.Mirror(p.Point);
+            MakeDot(rt, "PitR_" + p.Name, m, 6f, new Color(0.5f, 0.3f, 0.7f, 0.8f));
+        }
+        // camps (blue + red mirror, warm gold so they read on both halves)
+        foreach (var c in Bainovia.Data.MobaMap.BlueCamps)
+        {
+            MakeDot(rt, "Camp_" + c.Name, c.Point, 3.5f, new Color(1f, 0.78f, 0.32f, 0.9f));
+            var cm = Bainovia.Data.MobaMap.Mirror(c.Point);
+            MakeDot(rt, "CampR_" + c.Name, cm, 3.5f, new Color(1f, 0.62f, 0.28f, 0.9f));
+        }
+        // turrets (blue + red)
+        foreach (var t in Bainovia.Data.MobaMap.BlueTurrets)
+        {
+            MakeDot(rt, "TurretB", t, 3f, blueTeam);
+        }
+        foreach (var t in Bainovia.Data.MobaMap.BlueTurrets)
+        {
+            var m = Bainovia.Data.MobaMap.Mirror(t);
+            MakeDot(rt, "TurretR", m, 3f, redTeam);
+        }
+        // nexus towers
+        foreach (var t in Bainovia.Data.MobaMap.BlueNexusTowers)
+        {
+            MakeDot(rt, "NexusB", t, 4f, blueTeam);
+            var m = Bainovia.Data.MobaMap.Mirror(t);
+            MakeDot(rt, "NexusR", m, 4f, redTeam);
+        }
+        // inhibitors
+        foreach (var inh in Bainovia.Data.MobaMap.BlueInhibitors)
+        {
+            MakeDot(rt, "InhB", inh, 4f, blueTeam);
+            var m = Bainovia.Data.MobaMap.Mirror(inh);
+            MakeDot(rt, "InhR", m, 4f, redTeam);
+        }
+        // crystals
+        MakeDot(rt, "CrystalB", Bainovia.Data.MobaMap.BlueCrystal, 5f, blueTeam);
+        var cr = Bainovia.Data.MobaMap.Mirror(Bainovia.Data.MobaMap.BlueCrystal);
+        MakeDot(rt, "CrystalR", cr, 5f, redTeam);
+        // gates
+        foreach (var g in Bainovia.Data.MobaMap.BlueGates)
+        {
+            MakeDot(rt, "GateB", g, 2f, new Color(0.8f, 0.8f, 0.8f, 0.6f));
+            MakeDot(rt, "GateR", Bainovia.Data.MobaMap.Mirror(g), 2f, new Color(0.8f, 0.8f, 0.8f, 0.6f));
+        }
+    }
+
+    static void DrawLine(RectTransform parent, Vector2 a, Vector2 b, float thickness, Color col)
+    {
+        Vector2 d = b - a;
+        float len = d.magnitude;
+        if (len < 0.001f) return;
+        float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+        var go = new GameObject("Line", typeof(RectTransform), typeof(Image));
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = (a + b) * 0.5f;
+        rt.sizeDelta = new Vector2(len, thickness);
+        rt.localRotation = Quaternion.Euler(0, 0, -ang);
+        var img = go.GetComponent<Image>();
+        img.color = col;
+        img.raycastTarget = false;
+    }
+
+    static void MakeDot(RectTransform parent, string name, Vector2 p, float size, Color col)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = p;
+        rt.sizeDelta = new Vector2(size, size);
+        var img = go.GetComponent<Image>();
+        img.color = col;
+        img.raycastTarget = false;
     }
 
     /// <summary>
@@ -4525,7 +6908,7 @@ public static class BainoviaSceneBuilder
     {
         var rt = (RectTransform)go.transform;
         rt.SetParent(parent, false);
-        SetRect(rt, aMin, aMax, pos, size);
+        SetRectUI(rt, aMin, aMax, pos, size);
     }
 
     static string RuneLabel(int i)

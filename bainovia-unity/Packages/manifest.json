@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.firstgeargames.fishnet": "https://github.com/FirstGearGames/FishNet.git?path=Assets/FishNet#4.7.5",
     "com.unity.cloud.gltfast": "6.21.0",
     "com.unity.multiplayer.center": "3.0.0",
     "com.unity.nuget.newtonsoft-json": "3.2.2",

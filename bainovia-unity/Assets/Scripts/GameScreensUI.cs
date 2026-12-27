@@ -85,6 +85,9 @@ public class GameScreensUI : MonoBehaviour
         if (skipMainMenuOnce)
         {
             skipMainMenuOnce = false;
+            SetRootsActive(false);
+            current = Screen.None;
+            SetHudVisible(true);
             Time.timeScale = 1f;
             Debug.Log("GameScreens: restart - straight into play");
         }
@@ -113,9 +116,9 @@ public class GameScreensUI : MonoBehaviour
 
         if (current == Screen.None)
         {
+            // MOBA mode has no legacy ARPG player, so do not gate pause on it.
             if (Input.GetKeyDown(KeyCode.Escape)
-                && (dialogue == null || !dialogue.IsDialogueActive())
-                && player != null && !player.IsDead())
+                && (dialogue == null || !dialogue.IsDialogueActive()))
             {
                 OpenPause();
             }
@@ -402,6 +405,19 @@ public class GameScreensUI : MonoBehaviour
         if (instance != null) instance.StartCoroutine(instance.EndingAfterDelay());
     }
 
+    public static void NotifyMatchOver(string winner)
+    {
+        if (instance == null) return;
+        if (instance.roots.TryGetValue(Screen.Defeat, out var root) && root != null)
+        {
+            var title = root.transform.Find("Title");
+            if (title != null) { var t = title.GetComponent<Text>(); if (t != null) t.text = winner.ToUpper() + " TEAM WINS"; }
+            var sub = root.transform.Find("Subtitle");
+            if (sub != null) { var t = sub.GetComponent<Text>(); if (t != null) t.text = "The crystal has been destroyed."; }
+        }
+        instance.Show(Screen.Defeat);
+    }
+
     public static void NotifyJournalClosed()
     {
         journalClosedFrame = Time.frameCount;
@@ -487,16 +503,22 @@ public class GameScreensUI : MonoBehaviour
     {
         if (!visible)
         {
-            hiddenHudWidgets.Clear();
-            var hud = GameObject.Find("HUD");
-            if (hud == null) return;
-            foreach (Transform child in hud.transform)
+            // Populate the hidden list only once. Start() hides the HUD and then
+            // Show(MainMenu) hides it again; the old code cleared the list on
+            // every hide, so HideAndUnfreeze(true) restored nothing and the HUD
+            // stayed invisible after Continue / Play.
+            if (hiddenHudWidgets.Count == 0)
             {
-                if (child.name == "ScreensCanvas" || child.name == "TabMenuRoot") continue;
-                if (child.gameObject.activeSelf)
+                var hud = GameObject.Find("HUD");
+                if (hud == null) return;
+                foreach (Transform child in hud.transform)
                 {
-                    hiddenHudWidgets.Add(child.gameObject);
-                    child.gameObject.SetActive(false);
+                    if (child.name == "ScreensCanvas" || child.name == "TabMenuRoot") continue;
+                    if (child.gameObject.activeSelf)
+                    {
+                        hiddenHudWidgets.Add(child.gameObject);
+                        child.gameObject.SetActive(false);
+                    }
                 }
             }
             return;

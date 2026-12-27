@@ -34,3 +34,14 @@ npm-debug.log*
 
 # ===== Large local build/prototype files (keep on disk, not in git) =====
 08_Builds/proto.glb
+
+# ===== Root scratch screenshots and temporary inspection output (root only) =====
+/shot_*.png
+/shot_*.jpg
+/crop_*.jpg
+/game_screenshot*
+/dreamloop_target*
+/inspect_out/
+
+# ===== Dream-loop working folder (local only) =====
+.dream-loop/

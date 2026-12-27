@@ -1,0 +1,235 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7485db841d417304d9dc60cbb2436c6a, type: 3}
+  m_Name: MatchConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Bainovia.Data.MatchConfig
+  HeroTeam: 1
+  HeroMaxHealth: 600
+  HeroSpawnPosition: {x: -90, y: 0, z: -90}
+  HeroSpawnYaw: 45
+  MinionKinds:
+  - Kind: 0
+    MaxHealth: 450
+    BaseDamage: 24
+    AttackRange: 1.8
+    AttackIntervalSeconds: 1
+    MoveSpeed: 3.4
+  - Kind: 1
+    MaxHealth: 300
+    BaseDamage: 20
+    AttackRange: 6.5
+    AttackIntervalSeconds: 1.1
+    MoveSpeed: 3.4
+  - Kind: 2
+    MaxHealth: 900
+    BaseDamage: 55
+    AttackRange: 2.2
+    AttackIntervalSeconds: 1.6
+    MoveSpeed: 2.6
+  WaveTeams:
+  - Team: 1
+    SpawnPosition: {x: -55, y: 0, z: -55}
+    LaneGoal: {x: 55, y: 0, z: 55}
+    MeleePerWave: 3
+    RangedPerWave: 2
+    SiegeEveryWaves: 3
+    SiegeCount: 1
+    FirstWaveDelaySeconds: 10
+    WaveIntervalSeconds: 30
+    SpawnSpacing: 1.6
+  - Team: 2
+    SpawnPosition: {x: 55, y: 0, z: 55}
+    LaneGoal: {x: -55, y: 0, z: -55}
+    MeleePerWave: 3
+    RangedPerWave: 2
+    SiegeEveryWaves: 3
+    SiegeCount: 1
+    FirstWaveDelaySeconds: 10
+    WaveIntervalSeconds: 30
+    SpawnSpacing: 1.6
+  Towers:
+  - Team: 1
+    Position: {x: -90, y: 0, z: -20}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 90, y: 0, z: 20}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -90, y: 0, z: 10}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 90, y: 0, z: -10}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -90, y: 0, z: 40}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 90, y: 0, z: -40}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -15, y: 0, z: -15}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 15, y: 0, z: 15}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -30, y: 0, z: -30}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 30, y: 0, z: 30}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -45, y: 0, z: -45}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 45, y: 0, z: 45}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -20, y: 0, z: -90}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 20, y: 0, z: 90}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: 10, y: 0, z: -90}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: -10, y: 0, z: 90}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: 40, y: 0, z: -90}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: -40, y: 0, z: 90}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -70, y: 0, z: -86}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 70, y: 0, z: 86}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 1
+    Position: {x: -86, y: 0, z: -70}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
+  - Team: 2
+    Position: {x: 86, y: 0, z: 70}
+    MaxHealth: 2500
+    BaseDamage: 60
+    DamageToMinion: 60
+    DamageToHero: 90
+    ScanRadius: 10
+    AttackIntervalSeconds: 1
