@@ -231,6 +231,7 @@ namespace Bainovia.Abilities
             if (!CanCast(now, out string blockReason))
             {
                 LastRejectedSlot = idx; LastRejectedTime = Time.unscaledTime;
+                AudioManager.Play("ability_refused");
                 Debug.Log($"ABILITY REJECTED: {CasterName} {key} {def.AbilityId} reason={blockReason}");
                 return false;
             }
@@ -238,6 +239,7 @@ namespace Bainovia.Abilities
             {
                 float remaining = (_cooldownReadyTick[idx] - now) / 60f;
                 LastRejectedSlot = idx; LastRejectedTime = Time.unscaledTime;
+                AudioManager.Play("ability_refused");
                 Debug.Log($"ABILITY REJECTED: {CasterName} {key} {def.AbilityId} reason=Cooldown remaining={remaining:F1}s");
                 return false;
             }
@@ -246,12 +248,14 @@ namespace Bainovia.Abilities
             // burn mana or start a cooldown without producing an effect.
             if (!IsSupportedGeometry(def.Geometry))
             {
+                AudioManager.Play("ability_refused");
                 Debug.LogWarning($"ABILITY REJECTED: {CasterName} {key} {def.AbilityId} reason=UnsupportedGeometry({def.Geometry})");
                 return false;
             }
             if (!_motor.TrySpendMana(def.EnergyCost))
             {
                 LastRejectedSlot = idx; LastRejectedTime = Time.unscaledTime;
+                AudioManager.Play("ability_refused");
                 Debug.Log($"ABILITY REJECTED: {CasterName} {key} {def.AbilityId} reason=NotEnoughMana need={def.EnergyCost:F0} have={_motor.Mana:F0}");
                 return false;
             }

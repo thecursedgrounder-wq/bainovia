@@ -153,6 +153,7 @@ namespace Bainovia.Map
                     if (_team == TeamId.NorthStormborn) MobaMatchState.Instance.BlueTowersFallen++;
                     else MobaMatchState.Instance.RedTowersFallen++;
                 }
+                AudioManager.Play("tower_fall");
                 // Bot chat on tower fall.
                 try
                 {

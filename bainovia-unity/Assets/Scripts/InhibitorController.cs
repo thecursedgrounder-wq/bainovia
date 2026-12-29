@@ -106,7 +106,7 @@ namespace Bainovia.Map
             // Stop lane minion spawn for this lane.
             StopLaneSpawn(true);
             Debug.Log($"INHIBITOR DARK: {_team} inhibitor (lane {_laneIndex}) destroyed; lane spawn stopped.");
-            AudioManager.Play("inhibitor_break");
+            AudioManager.Play("inhibitor_fall");
             if (MobaMatchState.Instance != null) MobaMatchState.Instance.OnInhibitorDown(_team, _laneIndex);
             _respawnAt = Time.time + 600f;
         }

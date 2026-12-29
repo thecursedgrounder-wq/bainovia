@@ -450,6 +450,10 @@ public class GameScreensUI : MonoBehaviour
             if (subText != null) subText.text = stats;
         }
         instance.Show(Screen.Defeat);
+        // Audio: victory/defeat + stop match bed.
+        if (winner == "Blue") AudioManager.Play("victory");
+        else AudioManager.Play("defeat");
+        AudioManager.StopMatchBed();
         // Update MMR.
         if (winner == "Blue") GameSaveSystem.AddMMR(25);
         else GameSaveSystem.AddMMR(-15);

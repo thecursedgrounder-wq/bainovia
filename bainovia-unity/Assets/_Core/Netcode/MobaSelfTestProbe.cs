@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using System.Reflection;
 using FishNet.Managing;
 using FishNet.Object;
@@ -451,6 +452,35 @@ namespace Bainovia.Netcode
             Check("level_hp_increased", hp3 > hp1, $"hp {hp1:F1}->{hp3:F1}");
             Check("level_mana_increased", mana3 > mana1, $"mana {mana1:F1}->{mana3:F1}");
             Check("level_dmg_increased", dmg3 > dmg1, $"dmg {dmg1:F1}->{dmg3:F1}");
+
+            // ---- Audio probe: play each cue, report name + length, mute check ----
+            string[] cueNames = { "tower_fall", "inhibitor_fall", "hero_kill", "own_death", "level_up", "ability_refused", "victory", "defeat" };
+            foreach (string cue in cueNames)
+            {
+                AudioManager.Play(cue);
+                yield return new WaitForSeconds(0.05f);
+                bool played = AudioManager.PlayedIds.Contains(cue);
+                float len = AudioManager.GetClipLength(cue);
+                Debug.Log($"AUDIO CUE: {cue} played={played} length={len:F2}s");
+                Check($"audio_{cue}", played, $"played={played}");
+            }
+            // Mute check: mute, play a cue, verify AudioListener.volume == 0.
+            bool wasMuted = AudioManager.IsMuted;
+            // Simulate mute by setting volume to 0.
+            AudioManager.SetVolumes(0f, AudioManager.SfxVolume, AudioManager.AmbienceVolume);
+            yield return new WaitForSeconds(0.05f);
+            AudioManager.Play("ability_refused");
+            yield return new WaitForSeconds(0.05f);
+            bool muteOk = AudioListener.volume <= 0.001f;
+            Check("audio_mute_obeyed", muteOk, $"listenerVol={AudioListener.volume:F3}");
+            // Restore volume.
+            AudioManager.SetVolumes(0.8f, AudioManager.SfxVolume, AudioManager.AmbienceVolume);
+            // Match bed stop check.
+            AudioManager.StopMatchBed();
+            yield return new WaitForSeconds(0.1f);
+            Check("audio_bed_stopped", !AudioManager.IsMatchBedPlaying, $"playing={AudioManager.IsMatchBedPlaying}");
+            // Restart bed for normal play.
+            AudioManager.StartMatchBed();
 
             yield return Finish();
         }

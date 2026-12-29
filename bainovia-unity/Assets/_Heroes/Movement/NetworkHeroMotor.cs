@@ -198,6 +198,8 @@ namespace Bainovia.Heroes
 
             _respawnPending = true;
             _deaths++;
+            // Sound: own death.
+            if (base.IsOwner) AudioManager.Play("own_death");
             // Credit the killer.
             if (_lastAttackerObjectId != 0 && _lastAttackerObjectId != NetworkObjectId)
             {
@@ -208,6 +210,7 @@ namespace Bainovia.Heroes
                         h.AddKill();
                         h.AddGold(MobaMap.HeroKillGold);
                         h.AddXP(MobaMap.HeroKillXp);
+                        AudioManager.Play("hero_kill");
                         // Assist gold: nearby teammates of the killer get a share.
                         foreach (var ally in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
                         {
