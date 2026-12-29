@@ -524,6 +524,19 @@ namespace Bainovia.Netcode
             Check("new_key_cast", newCast, $"cast={newCast}");
             ControlsPanelUI.Hide();
 
+            // Scoreboard check: print full scoreboard and verify one hero's row.
+            var sbUi = FindAnyObjectByType<ScoreboardUI>();
+            string scoreText = sbUi != null ? sbUi.GetScoreboardText() : "";
+            Debug.Log("SCOREBOARD TEXT START\n" + scoreText + "SCOREBOARD TEXT END");
+            // Verify the player hero's row matches its own values.
+            bool rowMatch = false;
+            if (sbUi != null && _hero != null)
+            {
+                string ownLine = $"{_hero.gameObject.name}";
+                rowMatch = scoreText.Contains(ownLine) && scoreText.Contains($"{_hero.Kills}") && scoreText.Contains($"{_hero.Gold}");
+            }
+            Check("scoreboard_row_matches_hero", rowMatch, $"hero={_hero?.gameObject.name} kills={_hero?.Kills} gold={_hero?.Gold}");
+
             // Difficulty check: run all three, show real differences.
             foreach (GameDifficulty.Level lvl in new GameDifficulty.Level[] { GameDifficulty.Level.Easy, GameDifficulty.Level.Normal, GameDifficulty.Level.Hard })
             {
