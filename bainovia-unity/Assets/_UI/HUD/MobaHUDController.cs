@@ -35,6 +35,9 @@ namespace Bainovia.UI
         private Image[] wardDots;
         private Image[] laneMarkers;
         private Text tutorialHint;
+        private Text countdownText;
+        private float countdownTimer = 3f;
+        private bool countdownActive = true;
         private float particleCleanupTimer;
         private Text chatHistory;
         private readonly List<string> chatMessages = new List<string>();
@@ -292,6 +295,57 @@ namespace Bainovia.UI
                 if (tutorialTimer <= 0f)
                 {
                     tutorialHint.gameObject.SetActive(false);
+                }
+            }
+
+            // Match start countdown.
+            if (countdownText == null)
+            {
+                var canvas = FindObjectOfType<Canvas>();
+                if (canvas != null)
+                {
+                    var go = new GameObject("CountdownText", typeof(RectTransform), typeof(Text));
+                    go.transform.SetParent(canvas.transform, false);
+                    var rt = (RectTransform)go.transform;
+                    rt.anchorMin = new Vector2(0.5f, 0.5f);
+                    rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = new Vector2(0f, 0f);
+                    rt.sizeDelta = new Vector2(200f, 100f);
+                    countdownText = go.GetComponent<Text>();
+                    countdownText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    countdownText.fontSize = 64;
+                    countdownText.color = new Color(1f, 0.95f, 0.3f, 1f);
+                    countdownText.alignment = TextAnchor.MiddleCenter;
+                    countdownText.text = "3";
+                    // Lock controls during countdown.
+                    foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                        h.SetControlLocked(true);
+                }
+            }
+            if (countdownActive && countdownText != null)
+            {
+                countdownTimer -= Time.deltaTime;
+                if (countdownTimer > 2f)
+                    countdownText.text = "3";
+                else if (countdownTimer > 1f)
+                    countdownText.text = "2";
+                else if (countdownTimer > 0f)
+                    countdownText.text = "1";
+                else if (countdownTimer > -1f)
+                {
+                    countdownText.text = "GO!";
+                    if (countdownTimer <= 0f && countdownTimer > -0.1f)
+                    {
+                        // Unlock controls once.
+                        foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                            h.SetControlLocked(false);
+                    }
+                }
+                else
+                {
+                    countdownText.gameObject.SetActive(false);
+                    countdownActive = false;
                 }
             }
             // Chat toggle and send.

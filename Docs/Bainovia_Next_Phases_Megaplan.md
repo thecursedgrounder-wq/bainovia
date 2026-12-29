@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 54 — Match start countdown, end screen, music (P1, 1 pass)
+
+Goal: make match start and match end clear to the player.
+
+Tasks:
+1. **Match start countdown**: a short countdown (3, 2, 1, GO) before gates open. Show a clear line on screen. Player should know when they can move.
+2. **Match end screen**: a victory/defeat screen showing who won and why (crystal destroyed, surrender, time). Must match what the replay viewer records.
+3. **Music**: if the project has a music track, play it in the match and stop it at the end screen. If none, say so and leave music out.
+
+Files: `MobaHUDController.cs`, `GameScreensUI.cs`, `MobaMatchState.cs`, `AudioManager.cs`.
+
+Gate: `-chatprobe` (no exceptions), `-soakprobe` (match still plays), screenshot, 0 errors; 14/14 visual gates PASS.
+
 ## Phase 53 — Prove the attack swing plays (P1, 1 pass)
 
 Goal: prove the attack animation actually plays for the player and for a bot.
