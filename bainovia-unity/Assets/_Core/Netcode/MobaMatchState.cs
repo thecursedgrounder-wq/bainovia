@@ -15,6 +15,8 @@ namespace Bainovia.Core
         public bool MatchOver;
         public int BlueKills;
         public int RedKills;
+        public int BlueTowersFallen;
+        public int RedTowersFallen;
         public float NextBossSpawnTime = MobaMap.BossFirstSpawnSeconds;
         public string CurrentAnnounce = "";
         public float AnnounceTimer;

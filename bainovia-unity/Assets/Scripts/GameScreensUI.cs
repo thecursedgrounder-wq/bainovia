@@ -6,6 +6,7 @@ using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Bainovia.Core;
+using Bainovia.Netcode;
 using Bainovia.Heroes;
 
 /// <summary>
@@ -419,7 +420,19 @@ public class GameScreensUI : MonoBehaviour
             if (allTexts.Length > 0) titleText = allTexts[0];
             if (allTexts.Length > 1) subText = allTexts[1];
             if (titleText != null) titleText.text = (winner == "Blue") ? "VICTORY" : "DEFEAT";
-            if (subText != null) subText.text = winner.ToUpper() + " TEAM WINS - The crystal has been destroyed.";
+            string stats = winner.ToUpper() + " TEAM WINS - The crystal has been destroyed.";
+            var ms = MobaMatchState.Instance;
+            if (ms != null)
+            {
+                float len = ms.MatchTime;
+                int blueKills = ms.BlueKills;
+                int redKills = ms.RedKills;
+                int blueTowers = ms.BlueTowersFallen;
+                int redTowers = ms.RedTowersFallen;
+                stats += string.Format("\n\nBlue: {0} kills, {1} towers fallen, {2:F0}s", blueKills, blueTowers, len);
+                stats += string.Format("\nRed:  {0} kills, {1} towers fallen", redKills, redTowers);
+            }
+            if (subText != null) subText.text = stats;
         }
         instance.Show(Screen.Defeat);
         // Update MMR.

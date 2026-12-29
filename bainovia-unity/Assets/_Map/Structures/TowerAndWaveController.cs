@@ -6,6 +6,7 @@ using Bainovia.Combat;
 using Bainovia.Abilities;
 using Bainovia.Data;
 using Bainovia.UI;
+using Bainovia.Core;
 
 namespace Bainovia.Map
 {
@@ -146,6 +147,12 @@ namespace Bainovia.Map
             {
                 _isDead = true;
                 _currentTarget = null;
+                // Track tower falls in match state.
+                if (MobaMatchState.Instance != null)
+                {
+                    if (_team == TeamId.NorthStormborn) MobaMatchState.Instance.RedTowersFallen++;
+                    else MobaMatchState.Instance.BlueTowersFallen++;
+                }
                 // Bot chat on tower fall.
                 try
                 {

@@ -310,7 +310,7 @@ namespace Bainovia.UI
                     rt.anchorMin = new Vector2(0.5f, 0.5f);
                     rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.pivot = new Vector2(0.5f, 0.5f);
-                    rt.anchoredPosition = new Vector2(0f, 0f);
+                    rt.anchoredPosition = new Vector2(0f, 150f);
                     rt.sizeDelta = new Vector2(200f, 100f);
                     countdownText = go.GetComponent<Text>();
                     countdownText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");

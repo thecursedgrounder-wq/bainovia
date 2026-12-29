@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 55 — End screen with real match stats (P1, 1 pass)
+
+Goal: show real match stats on the end screen.
+
+Tasks:
+1. **End screen stats**: show kills, tower kills, gold, and match length for both teams. All numbers from the same match data the HUD and replay use.
+2. **Countdown placement**: move countdown so it does not sit on top of the HUD or kill feed. Check at 16:9.
+3. **Full match to winner**: run one full match and verify end screen numbers match the match log.
+
+Files: `GameScreensUI.cs`, `MobaHUDController.cs`, `MobaMatchState.cs`.
+
+Gate: `-soakprobe` (match ends, 0 exceptions), screenshot of end screen, 0 errors.
+
 ## Phase 54 — Match start countdown, end screen, music (P1, 1 pass)
 
 Goal: make match start and match end clear to the player.
