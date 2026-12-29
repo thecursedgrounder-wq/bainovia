@@ -194,7 +194,7 @@ namespace Bainovia.Heroes
             float damage = CombatMath.ResolveFinalDamage(packet, attackerStats, _stats);
             _currentHealth = Mathf.Max(0f, _currentHealth - damage);
             // Phase 22: combat feedback — damage number + hit reaction.
-            SpawnDamageNumber(damage);
+            SpawnDamageNumber(damage, new Color(1f, 0.3f, 0.3f, 1f));
             Debug.Log($"HIT REACTION: {gameObject.name} took {damage:F1} dmg");
             if (_currentHealth <= 0f)
                 ServerDie();
@@ -766,6 +766,7 @@ namespace Bainovia.Heroes
                 TriggersTowerAggro = false
             };
             best.ApplyServerDamage(packet, _stats);
+            CombatVisuals.SpawnDamageNumber(bestT.position, damage, new Color(1f, 0.85f, 0.2f, 1f));
 
             // Phase 19: basic attack feedback.
             if (_animator != null) _animator.SetTrigger("Attack");
@@ -835,15 +836,16 @@ namespace Bainovia.Heroes
             }
         }
 
-        private void SpawnDamageNumber(float amount)
+        private void SpawnDamageNumber(float amount, Color color)
         {
             if (amount <= 0f) return;
+            if (!CombatVisuals.DamageNumbersEnabled) return;
             var go = new GameObject("DamageNumber");
             go.transform.position = transform.position + Vector3.up * 2.2f;
             var tm = go.AddComponent<TextMesh>();
             tm.text = Mathf.RoundToInt(amount).ToString();
             tm.fontSize = 48;
-            tm.color = Color.white;
+            tm.color = color;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             var mr = go.GetComponent<MeshRenderer>();

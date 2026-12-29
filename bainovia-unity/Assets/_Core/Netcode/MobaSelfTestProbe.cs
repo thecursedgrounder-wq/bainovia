@@ -685,6 +685,57 @@ namespace Bainovia.Netcode
             Check("respawn_full_mana", fullMana, $"mana={_hero?.Mana}/{_hero?.MaxMana}");
             Check("respawn_control", controlOk, $"rooted={_hero?.IsStunnedOrRooted}");
 
+            // Combat visuals check: range ring radius equals hero attack range; target marker is nearest valid enemy in range.
+            // Teleport near an enemy bot to make the marker test meaningful.
+            NetworkHeroMotor enemyBot = null;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                if (h != _hero && h.IsAlive && h.Team != _hero.Team) { enemyBot = h; break; }
+            }
+            if (enemyBot != null)
+            {
+                Vector3 near = enemyBot.transform.position + new Vector3(1f, 0f, 0f);
+                var cc2 = _hero.GetComponent<CharacterController>();
+                if (cc2 != null) cc2.enabled = false;
+                _hero.transform.position = near;
+                if (cc2 != null) cc2.enabled = true;
+            }
+            yield return new WaitForSeconds(0.5f);
+            float range = MobaMap.HeroAttackRange;
+            float ringR = MobaHUDController.LastRingRadius;
+            Vector3 marked = MobaHUDController.LastMarkedTarget;
+            // Compute nearest valid enemy in range.
+            Vector3 cvCenter = _hero.transform.position;
+            IDamageable nearest = null;
+            float nearestDist = range;
+            Vector3 nearestPos = Vector3.zero;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                if (h == _hero || !h.IsAlive || h.Team == _hero.Team) continue;
+                float d = Vector3.Distance(cvCenter, h.transform.position);
+                if (d > range || d > nearestDist) continue;
+                nearest = h; nearestPos = h.transform.position; nearestDist = d;
+            }
+            foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+            {
+                if (!m.IsAlive || m.Team == _hero.Team) continue;
+                float d = Vector3.Distance(cvCenter, m.transform.position);
+                if (d > range || d > nearestDist) continue;
+                nearest = m; nearestPos = m.transform.position; nearestDist = d;
+            }
+            foreach (var c in FindObjectsByType<CampEnemy>(FindObjectsSortMode.None))
+            {
+                if (!c.IsAlive || c.Team == _hero.Team) continue;
+                float d = Vector3.Distance(cvCenter, c.transform.position);
+                if (d > range || d > nearestDist) continue;
+                nearest = c; nearestPos = c.transform.position; nearestDist = d;
+            }
+            bool rangeEq = Mathf.Abs(range - ringR) < 0.001f;
+            bool targetOk = (nearest == null && marked == Vector3.zero) || (nearest != null && Vector3.Distance(marked, nearestPos) < 0.01f);
+            Debug.Log($"COMBAT VISUALS CHECK: attackRange={range} ringRadius={ringR} equal={rangeEq} markedTarget={marked} nearest={(nearest != null ? nearestPos.ToString() : "none")} match={targetOk}");
+            Check("combat_range_ring_equal", rangeEq, $"range={range} ring={ringR}");
+            Check("combat_target_marker_nearest", targetOk, $"marked={marked} nearest={(nearest != null ? nearestPos.ToString() : "none")}");
+
             yield return Finish();
         }
 

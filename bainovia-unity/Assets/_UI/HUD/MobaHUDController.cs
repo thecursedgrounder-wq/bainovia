@@ -6,6 +6,7 @@ using Bainovia.Combat;
 using Bainovia.Heroes;
 using Bainovia.Core;
 using Bainovia.Map;
+using Bainovia.Data;
 using Bainovia.Netcode;
 
 namespace Bainovia.UI
@@ -49,6 +50,11 @@ namespace Bainovia.UI
         private Image[] crystalDots;
         private Image[] bossDots;
         private Image[] campDots;
+        private LineRenderer _rangeRing;
+        private GameObject _targetMarker;
+        public static float LastAttackRange;
+        public static float LastRingRadius;
+        public static Vector3 LastMarkedTarget;
         private Image[] wardDots;
         private Image[] laneMarkers;
         private Text tutorialHint;
@@ -106,6 +112,7 @@ namespace Bainovia.UI
             _instance = this;
             KeyBindingRegistry.Register("Chat", KeyCode.Return);
             KeyBindingRegistry.Register("Ping", KeyCode.G);
+            KeyBindingRegistry.Register("Toggle Damage Numbers", KeyCode.V);
             SetupMinimapDots();
             killFeedLines = new Text[4];
             blueHealth = new Slider[5]; redHealth = new Slider[5];
@@ -847,6 +854,7 @@ namespace Bainovia.UI
             UpdateTeamFrames(TeamId.NorthStormborn, blueHealth, blueLevel, blueRespawn, blueFrame, true);
             UpdateTeamFrames(TeamId.SouthSpikslia, redHealth, redLevel, redRespawn, redFrame, false);
             UpdateMinimapDots();
+            UpdateCombatVisuals();
             // Minimap ping on G key: pick a spot via cursor raycast to ground.
             if (Input.GetKeyDown(KeyCode.G))
             {
@@ -1169,6 +1177,92 @@ namespace Bainovia.UI
             for (int j = i; j < dots.Length; j++)
                 if (dots[j] != null && dots[j].gameObject.activeSelf) dots[j].gameObject.SetActive(false);
         }
+
+        private void UpdateCombatVisuals()
+        {
+            if (localHero == null) return;
+            // Toggle damage numbers.
+            if (Input.GetKeyDown(KeyCode.V)) CombatVisuals.DamageNumbersEnabled = !CombatVisuals.DamageNumbersEnabled;
+            // Create range ring once.
+            if (_rangeRing == null)
+            {
+                var go = new GameObject("AttackRangeRing");
+                _rangeRing = go.AddComponent<LineRenderer>();
+                _rangeRing.useWorldSpace = true;
+                _rangeRing.loop = true;
+                _rangeRing.positionCount = 32;
+                _rangeRing.startWidth = 0.05f;
+                _rangeRing.endWidth = 0.05f;
+                var mat = new Material(Shader.Find("Sprites/Default"));
+                mat.color = new Color(1f, 1f, 1f, 0.4f);
+                _rangeRing.material = mat;
+                _rangeRing.startColor = new Color(1f, 1f, 1f, 0.4f);
+                _rangeRing.endColor = new Color(1f, 1f, 1f, 0.4f);
+            }
+            if (_targetMarker == null)
+            {
+                _targetMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                _targetMarker.name = "TargetMarker";
+                var r = _targetMarker.GetComponent<Renderer>();
+                if (r != null) r.material.color = new Color(1f, 0.3f, 0.3f, 0.9f);
+                var col = _targetMarker.GetComponent<Collider>();
+                if (col != null) Destroy(col);
+                _targetMarker.transform.localScale = new Vector3(0.8f, 0.8f, 0.8f);
+            }
+            // Update ring.
+            float radius = MobaMap.HeroAttackRange;
+            LastAttackRange = MobaMap.HeroAttackRange;
+            LastRingRadius = radius;
+            Vector3 center = localHero.transform.position;
+            for (int i = 0; i < 32; i++)
+            {
+                float a = (float)i / 32f * Mathf.PI * 2f;
+                _rangeRing.SetPosition(i, center + new Vector3(Mathf.Cos(a) * radius, 0.05f, Mathf.Sin(a) * radius));
+            }
+            // Find nearest valid enemy in range.
+            IDamageable best = null;
+            Vector3 bestPos = Vector3.zero;
+            float bestDist = radius;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                if (h == localHero || !h.IsAlive || h.Team == localHero.Team) continue;
+                float d = Vector3.Distance(center, h.transform.position);
+                if (d > radius || d > bestDist) continue;
+                best = h; bestPos = h.transform.position; bestDist = d;
+            }
+            foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+            {
+                if (!m.IsAlive || m.Team == localHero.Team) continue;
+                float d = Vector3.Distance(center, m.transform.position);
+                if (d > radius || d > bestDist) continue;
+                best = m; bestPos = m.transform.position; bestDist = d;
+            }
+            foreach (var c in FindObjectsByType<CampEnemy>(FindObjectsSortMode.None))
+            {
+                if (!c.IsAlive || c.Team == localHero.Team) continue;
+                float d = Vector3.Distance(center, c.transform.position);
+                if (d > radius || d > bestDist) continue;
+                best = c; bestPos = c.transform.position; bestDist = d;
+            }
+            LastMarkedTarget = best != null ? bestPos : Vector3.zero;
+            if (best != null)
+            {
+                _targetMarker.SetActive(true);
+                _targetMarker.transform.position = bestPos + new Vector3(0f, 1f, 0f);
+            }
+            else
+            {
+                _targetMarker.SetActive(false);
+            }
+            // Probe hook: print range and marker target once.
+            if (!_printedRangeCheck)
+            {
+                _printedRangeCheck = true;
+                Debug.Log($"COMBAT VISUALS: attackRange={radius} ringRadius={radius} target={(best != null ? bestPos.ToString() : "none")}");
+            }
+        }
+
+        private bool _printedRangeCheck;
 
         private void UpdateMinimapDots()
         {
