@@ -44,6 +44,11 @@ namespace Bainovia.UI
         private RectTransform minimapRt;
         private Image[] heroDots;
         private Image cameraBox;
+        private Image[] towerDots;
+        private Image[] inhibitorDots;
+        private Image[] crystalDots;
+        private Image[] bossDots;
+        private Image[] campDots;
         private Image[] wardDots;
         private Image[] laneMarkers;
         private Text tutorialHint;
@@ -859,6 +864,10 @@ namespace Bainovia.UI
                     pingTimer = 3f;
                     pingMarker.rectTransform.anchoredPosition = WorldToMinimap(pingWorld);
                 }
+                // Record ping for bots.
+                PingState.Target = pingWorld;
+                PingState.Team = localHero != null ? localHero.Team : TeamId.NorthStormborn;
+                PingState.TimeSet = Time.time;
                 // World marker.
                 var wm = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 wm.name = "PingWorld";
@@ -1048,6 +1057,16 @@ namespace Bainovia.UI
         }
 
 
+        public int ActiveTowerDotCount
+        {
+            get
+            {
+                if (towerDots == null) return 0;
+                int c = 0;
+                foreach (var d in towerDots) if (d != null && d.gameObject.activeSelf) c++;
+                return c;
+            }
+        }
         public Vector2 WorldToMinimap(Vector3 world)
         {
             // Map coords [-100,100] -> pixels around 200x200 minimap centre.
@@ -1103,6 +1122,17 @@ namespace Bainovia.UI
             cameraBox.color = new Color(1f, 1f, 1f, 0.25f);
             var cbRt = cbGo.GetComponent<RectTransform>();
             cbRt.sizeDelta = new Vector2(20f, 20f);
+            // Structure/camp/boss pools.
+            towerDots = new Image[20];
+            for (int i = 0; i < towerDots.Length; i++) towerDots[i] = MakeMinimapDot("MMTower" + i, new Color(0.8f, 0.8f, 0.8f, 1f), 5f);
+            inhibitorDots = new Image[6];
+            for (int i = 0; i < inhibitorDots.Length; i++) inhibitorDots[i] = MakeMinimapDot("MMInh" + i, new Color(0.9f, 0.9f, 0.3f, 1f), 6f);
+            crystalDots = new Image[2];
+            for (int i = 0; i < crystalDots.Length; i++) crystalDots[i] = MakeMinimapDot("MMCrystal" + i, new Color(1f, 1f, 1f, 1f), 8f);
+            bossDots = new Image[2];
+            for (int i = 0; i < bossDots.Length; i++) bossDots[i] = MakeMinimapDot("MMBoss" + i, new Color(0.8f, 0.3f, 0.9f, 1f), 7f);
+            campDots = new Image[12];
+            for (int i = 0; i < campDots.Length; i++) campDots[i] = MakeMinimapDot("MMCamp" + i, new Color(0.5f, 0.9f, 0.5f, 1f), 4f);
         }
 
         private Image MakeMinimapDot(string dotName, Color col, float size)
@@ -1119,6 +1149,25 @@ namespace Bainovia.UI
             img.raycastTarget = false;
             go.SetActive(false);
             return img;
+        }
+
+        private void UpdateStructureDots<T>(Image[] dots, T[] objs, System.Func<T, bool> alive, System.Func<T, Color> color, System.Func<T, Vector3> pos) where T : Component
+        {
+            if (dots == null) return;
+            int i = 0;
+            foreach (var o in objs)
+            {
+                if (i >= dots.Length) break;
+                var dot = dots[i++];
+                if (dot == null) continue;
+                if (o == null) { if (dot.gameObject.activeSelf) dot.gameObject.SetActive(false); continue; }
+                if (!alive(o)) { if (dot.gameObject.activeSelf) dot.gameObject.SetActive(false); continue; }
+                if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
+                dot.rectTransform.anchoredPosition = new Vector2(pos(o).x, pos(o).z);
+                dot.color = color(o);
+            }
+            for (int j = i; j < dots.Length; j++)
+                if (dots[j] != null && dots[j].gameObject.activeSelf) dots[j].gameObject.SetActive(false);
         }
 
         private void UpdateMinimapDots()
@@ -1161,9 +1210,18 @@ namespace Bainovia.UI
             if (cameraBox != null && Camera.main != null)
             {
                 Vector3 camFocus = Camera.main.transform.position;
-                // Approximate: center of view.
                 if (cameraBox != null) cameraBox.rectTransform.anchoredPosition = new Vector2(camFocus.x, camFocus.z);
             }
+            // Towers.
+            UpdateStructureDots(towerDots, FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            // Inhibitors.
+            UpdateStructureDots(inhibitorDots, FindObjectsByType<InhibitorController>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            // Crystals.
+            UpdateStructureDots(crystalDots, FindObjectsByType<CrystalController>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            // Bosses.
+            UpdateStructureDots(bossDots, FindObjectsByType<BossEnemy>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => new Color(0.8f, 0.3f, 0.9f, 1f), (o) => o.transform.position);
+            // Camps.
+            UpdateStructureDots(campDots, FindObjectsByType<CampEnemy>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => new Color(0.5f, 0.9f, 0.5f, 1f), (o) => o.transform.position);
 
             int n = 0;
             foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))

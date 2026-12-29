@@ -74,6 +74,19 @@ namespace Bainovia.AI
             if (now < _nextDecisionTick) return;
             var diff = GameDifficulty.Current;
             _nextDecisionTick = now + GameDifficulty.DecisionInterval(diff);
+            // React to ping: move toward pinged point if same team.
+            if (PingState.Active && PingState.Team == _team)
+            {
+                float pd = Vector3.Distance(transform.position, PingState.Target);
+                if (pd < 60f)
+                {
+                    if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(PingState.Target);
+                    State = BotState.PushLane;
+                    if (_motor != null) _motor.PreferStructures = false;
+                    Debug.Log($"BOT PING REACT: {gameObject.name} moving to ping {PingState.Target}");
+                    return;
+                }
+            }
 
             // Socket 2 runes once at base.
             if (!SocketedRune && _caster != null)

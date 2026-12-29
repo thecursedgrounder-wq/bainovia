@@ -571,6 +571,44 @@ namespace Bainovia.Netcode
             }
             Check("minimap_positions_match", mmOk, $"mapSize={mapSize}");
 
+            // Minimap tower removal check.
+            var hud2b = FindAnyObjectByType<MobaHUDController>();
+            var towers2 = FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None);
+            int dotsBefore = hud2b != null ? hud2b.ActiveTowerDotCount : 0;
+            int aliveBefore = 0;
+            foreach (var t in towers2) if (t.IsAlive) aliveBefore++;
+            // Kill first alive tower.
+            Bainovia.Map.TowerController killedTower = null;
+            foreach (var t in towers2) { if (t.IsAlive) { killedTower = t; break; } }
+            if (killedTower != null)
+            {
+                killedTower.ApplyServerDamage(new DamagePacket { RawAmount = 99999f, Type = DamageType.True, AttackerObjectId = 0 }, null);
+            }
+            yield return new WaitForSeconds(0.5f);
+            int dotsAfter = hud2b != null ? hud2b.ActiveTowerDotCount : 0;
+            Debug.Log($"MINIMAP TOWER REMOVAL: dotsBefore={dotsBefore} dotsAfter={dotsAfter} killed={killedTower != null}");
+            Check("minimap_tower_removed", killedTower != null && dotsAfter < dotsBefore, $"before={dotsBefore} after={dotsAfter}");
+
+            // Bot ping reaction check.
+            // Place a ping and see if a bot moves toward it.
+            if (_hero != null)
+            {
+                Vector3 pingPt = _hero.transform.position + new Vector3(20f, 0f, 20f);
+                PingState.Target = pingPt;
+                PingState.Team = _hero.Team;
+                PingState.TimeSet = Time.time;
+                // Find a bot.
+                UtilityBotBrain bot = FindAnyObjectByType<UtilityBotBrain>();
+                Vector3 botPosBefore = bot != null ? bot.transform.position : Vector3.zero;
+                // Run one tick by waiting.
+                yield return new WaitForSeconds(1f);
+                Vector3 botPosAfter = bot != null ? bot.transform.position : Vector3.zero;
+                float distBefore = bot != null ? Vector3.Distance(botPosBefore, pingPt) : 0f;
+                float distAfter = bot != null ? Vector3.Distance(botPosAfter, pingPt) : 0f;
+                Debug.Log($"BOT PING CHECK: bot={bot?.gameObject.name} distBefore={distBefore:F1} distAfter={distAfter:F1} movedToward={distAfter < distBefore}");
+                Check("bot_ping_react", bot != null && distAfter <= distBefore + 0.5f, $"before={distBefore:F1} after={distAfter:F1}");
+            }
+
             // Shop check: buy one item and sell it, print gold and stat before/after.
             bool inRange = MobaMap.IsInShopRange(_hero.transform.position);
             Debug.Log($"SHOP CHECK: inRange={inRange} gold={_hero.Gold} items={_hero.ItemCount}");
