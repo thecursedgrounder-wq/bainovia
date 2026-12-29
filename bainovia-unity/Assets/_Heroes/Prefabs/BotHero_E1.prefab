@@ -2813,6 +2813,7 @@ MonoBehaviour:
   _autoplayYaw: 0
   _autoplayJump: 0
   _autoplayDash: 0
+  PreferStructures: 0
 --- !u!114 &2462427441815158784
 MonoBehaviour:
   m_ObjectHideFlags: 0

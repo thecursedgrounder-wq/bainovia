@@ -13,6 +13,7 @@ namespace Bainovia.Core
 
         public float MatchTime;
         public bool MatchOver;
+        public TeamId WinnerTeam;
         public int BlueKills;
         public int RedKills;
         public int BlueTowersFallen;
@@ -136,6 +137,7 @@ namespace Bainovia.Core
         public void OnCrystalDestroyed(TeamId team)
         {
             MatchOver = true;
+            WinnerTeam = team == TeamId.NorthStormborn ? TeamId.SouthSpikslia : TeamId.NorthStormborn;
             string t = team == TeamId.NorthStormborn ? "Blue" : "Red";
             RecordEvent(t + " crystal destroyed - match over");
             // Save replay.

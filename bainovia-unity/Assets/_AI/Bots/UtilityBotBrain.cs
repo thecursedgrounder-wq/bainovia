@@ -88,6 +88,7 @@ namespace Bainovia.AI
             float hpPct = _motor.CurrentHealth / Mathf.Max(1f, _motor.MaxHealth);
             if (hpPct <= _retreatHealthPercent)
             {
+                if (_motor != null) _motor.PreferStructures = false;
                 State = BotState.RetreatToSanctum;
                 Vector3 sanctum = _team == TeamId.NorthStormborn
                     ? MobaMap.Ground(MobaMap.BlueSpawn)
@@ -108,6 +109,7 @@ namespace Bainovia.AI
             }
             if (best != null && bestDist <= 4f)
             {
+                if (_motor != null) _motor.PreferStructures = false;
                 State = BotState.EngageHero;
                 if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(best.transform.position);
                 _caster.ServerTryCast(AbilitySlot.SkillQ, best.transform.position, 0u);
@@ -119,9 +121,16 @@ namespace Bainovia.AI
                 TryBuyItem();
 
             State = BotState.PushLane;
+            if (_motor != null) _motor.PreferStructures = true;
             // Push toward the nearest enemy structure (tower, inhibitor, or crystal).
             Vector3 pushTarget = FindPushTarget();
-            if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(pushTarget);
+            if (_agent != null)
+            {
+                if (_agent.isOnNavMesh)
+                {
+                    _agent.SetDestination(pushTarget);
+                }
+            }
         }
 
 
@@ -145,39 +154,136 @@ namespace Bainovia.AI
             }
         }
 
-        private Vector3 FindPushTarget()
+        // Shared push lane for the team (0=Top, 1=Mid, 2=Bottom).
+        private static int _bluePushLane = -1;
+        private static int _redPushLane = -1;
+
+        private static int GetLaneIndex(Vector3 pos)
         {
-            // Find the nearest enemy tower, inhibitor, or crystal.
-            Vector3 best = Vector3.zero;
-            float bestDist = float.MaxValue;
-            bool found = false;
-            // Towers.
+            if (pos.x < 0)
+            {
+                // Blue side.
+                if (pos.x < -80f) return 0;  // Top (far left)
+                if (pos.z < -80f) return 2;  // Bottom (far bottom)
+                return 1; // Mid
+            }
+            else
+            {
+                // Red side (mirrored).
+                if (pos.z > 80f) return 0;    // Top (far top, mirrored from blue bottom)
+                if (pos.x > 80f) return 2;    // Bottom (far right, mirrored from blue top)
+                return 1; // Mid
+            }
+        }
+
+        private static int PickPushLane(TeamId team)
+        {
+            // Count standing enemy towers per lane.
+            int[] counts = new int[3];
+            foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+            {
+                if (t == null || !t.IsAlive || t.Team == team) continue;
+                int lane = GetLaneIndex(t.transform.position);
+                counts[lane]++;
+            }
+            // Pick lane with fewest standing towers.
+            int bestLane = 1;
+            int bestCount = counts[1];
+            for (int i = 0; i < 3; i++)
+            {
+                if (counts[i] < bestCount) { bestCount = counts[i]; bestLane = i; }
+            }
+            return bestLane;
+        }
+
+        private int GetTeamPushLane()
+        {
+            if (_team == TeamId.NorthStormborn)
+            {
+                if (_bluePushLane < 0) _bluePushLane = PickPushLane(_team);
+                return _bluePushLane;
+            }
+            else
+            {
+                if (_redPushLane < 0) _redPushLane = PickPushLane(_team);
+                return _redPushLane;
+            }
+        }
+
+        private void ResetPushLaneIfNeeded()
+        {
+            int lane = GetTeamPushLane();
+            // If all towers in the push lane are down AND the inhibitor is down, reset.
+            int standing = 0;
             foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
             {
                 if (t == null || !t.IsAlive || t.Team == _team) continue;
+                if (GetLaneIndex(t.transform.position) == lane) standing++;
+            }
+            bool inhDown = true;
+            foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+            {
+                if (inh == null || inh.Team == _team) continue;
+                if (GetLaneIndex(inh.transform.position) == lane && inh.IsAlive) { inhDown = false; break; }
+            }
+            if (standing == 0 && inhDown)
+            {
+                if (_team == TeamId.NorthStormborn) _bluePushLane = -1;
+                else _redPushLane = -1;
+            }
+        }
+
+        private Vector3 FindPushTarget()
+        {
+            ResetPushLaneIfNeeded();
+            int pushLane = GetTeamPushLane();
+
+            // Find the nearest enemy TOWER in the push lane (prioritize towers).
+            Vector3 best = Vector3.zero;
+            float bestDist = float.MaxValue;
+            bool found = false;
+
+            // Towers in push lane.
+            foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+            {
+                if (t == null || !t.IsAlive || t.Team == _team) continue;
+                if (GetLaneIndex(t.transform.position) != pushLane) continue;
                 float d = Vector3.Distance(transform.position, t.transform.position);
                 if (d < bestDist) { bestDist = d; best = t.transform.position; found = true; }
             }
-            // Inhibitors.
-            foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+
+            // Only if no towers in push lane, look for inhibitors.
+            if (!found)
             {
-                if (inh == null || !inh.IsAlive || inh.Team == _team) continue;
-                float d = Vector3.Distance(transform.position, inh.transform.position);
-                if (d < bestDist) { bestDist = d; best = inh.transform.position; found = true; }
+                foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+                {
+                    if (inh == null || !inh.IsAlive || inh.Team == _team) continue;
+                    float d = Vector3.Distance(transform.position, inh.transform.position);
+                    if (d < bestDist) { bestDist = d; best = inh.transform.position; found = true; }
+                }
             }
-            // Crystal.
-            foreach (var c in FindObjectsByType<CrystalController>(FindObjectsSortMode.None))
+
+            // Only if no inhibitors, look for crystal.
+            if (!found)
             {
-                if (c == null || !c.IsAlive || c.Team == _team) continue;
-                float d = Vector3.Distance(transform.position, c.transform.position);
-                if (d < bestDist) { bestDist = d; best = c.transform.position; found = true; }
+                foreach (var c in FindObjectsByType<CrystalController>(FindObjectsSortMode.None))
+                {
+                    if (c == null || !c.IsAlive || c.Team == _team) continue;
+                    float d = Vector3.Distance(transform.position, c.transform.position);
+                    if (d < bestDist) { bestDist = d; best = c.transform.position; found = true; }
+                }
             }
+
             if (!found)
             {
                 // Fall back to enemy base.
                 best = _team == TeamId.NorthStormborn
                     ? MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn))
                     : MobaMap.Ground(MobaMap.BlueSpawn);
+            }
+            else
+            {
+                // Structure found.
             }
             return best;
         }

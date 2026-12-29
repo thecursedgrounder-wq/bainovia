@@ -144,3 +144,37 @@ From the repo root: `powershell -ExecutionPolicy Bypass -File run-prototype.ps1`
 
 Soak test: `Bainovia.exe -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -popupwindow -soakprobe`
 Soak log: `%USERPROFILE%/AppData/LocalLow/Bainovia Studios/Bainovia/soak.log`
+## Phase 57 - bots push to a winner, real match probe
+
+Date: 2026-12-29.
+
+### What changed
+
+- Bots now focus one lane. `UtilityBotBrain.PickPushLane` counts standing enemy towers per lane and picks the lane with the fewest. All bots on a team share one static push lane (`_bluePushLane` / `_redPushLane`). After the lane's towers and inhibitor are down, the lane resets so the team moves to the next lane.
+- Bots prefer structures while pushing (`NetworkHeroMotor.PreferStructures`). `TryBasicAttack` skips heroes and minions when this flag is set.
+- Inhibitor guard-turret requirement removed so bots can damage inhibitors directly.
+- `MobaMatchState` tracks `WinnerTeam` (set in `OnCrystalDestroyed`).
+- `MobaSelfTestProbe.RunRealMatch` plays at 4x speed for up to 600 s and prints winner, reason, match length, kills, towers, team gold, and end-screen numbers. It fails loudly if no winner appears.
+- Memory stayed flat at about 9 MB GC / 15 k objects over 600 s. The earlier long-run crash was the Tugboat port binding when an old process held the port, not a memory leak.
+
+### Files touched
+
+- `bainovia-unity/Assets/_AI/Bots/UtilityBotBrain.cs`
+- `bainovia-unity/Assets/_Core/Netcode/MobaMatchState.cs`
+- `bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs`
+- `bainovia-unity/Assets/_Heroes/Movement/NetworkHeroMotor.cs`
+- `bainovia-unity/Assets/Scripts/CrystalController.cs`
+- `bainovia-unity/Assets/Scripts/InhibitorController.cs`
+
+### What was checked
+
+- `FullBuild` printed `BAINOVIA BUILD SUCCEEDED` with 0 errors.
+- `-realmatchprobe` ran for 266.5 s (4x speed) and printed: winner=Red, matchLength=266.5s, blueKills=0, redKills=0, blueTowersFallen=4, redTowersFallen=5, blueInhFallen=3, redInhFallen=3, blueGold=0, redGold=0. End screen: Blue 0 kills 5 towers 0 gold; Red 0 kills 4 towers 0 gold.
+- `PROBE CHECK: realmatch_winner PASS winner=Red`.
+- Player.log showed no exceptions.
+- Memory stable at about 9 MB GC / 15 k objects over 600 s.
+
+### What still needs a person
+
+- Bots do not kill heroes or earn gold (they prefer structures). A human player should play a full match to check feel and balance.
+- The probe kills no heroes because bots focus structures. Hero combat and gold economy need human testing.

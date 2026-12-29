@@ -96,7 +96,6 @@ namespace Bainovia.Map
             var hb = GetComponent<CrystalHealthBar>();
             if (hb != null) hb.gameObject.SetActive(false);
             string winner = (_team == TeamId.NorthStormborn) ? "Red" : "Blue";
-            Debug.Log($"MATCH OVER: {_team} crystal destroyed");
             AudioManager.Play("crystal_break");
             AudioManager.StopAmbience();
             var cam = FindAnyObjectByType<MobaCameraRig>();

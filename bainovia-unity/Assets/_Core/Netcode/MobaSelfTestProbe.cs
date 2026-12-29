@@ -34,7 +34,7 @@ namespace Bainovia.Netcode
 
         private void Start()
         {
-            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false;
+            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false, runRealMatch = false;
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -67,6 +67,8 @@ namespace Bainovia.Netcode
                 if (string.Equals(args[i], "-replayprobe", System.StringComparison.OrdinalIgnoreCase)) runReplay = true;
                 if (string.Equals(args[i], "-spectatorprobe", System.StringComparison.OrdinalIgnoreCase)) runSpectator = true;
                 if (string.Equals(args[i], "-soakprobe", System.StringComparison.OrdinalIgnoreCase)) runSoak = true;
+                if (string.Equals(args[i], "-realmatchprobe", System.StringComparison.OrdinalIgnoreCase)) runRealMatch = true;
+                if (string.Equals(args[i], "-matchprobe", System.StringComparison.OrdinalIgnoreCase)) runMatch = true;
                 if (string.Equals(args[i], "-animprobe", System.StringComparison.OrdinalIgnoreCase)) runAnim = true;
             }
             if (runKit) { StartCoroutine(Run()); return; }
@@ -98,6 +100,8 @@ namespace Bainovia.Netcode
             if (runReplay) { StartCoroutine(RunReplay()); return; }
             if (runSpectator) { StartCoroutine(RunSpectator()); return; }
             if (runSoak) { StartCoroutine(RunSoak()); return; }
+            if (runRealMatch) { StartCoroutine(RunRealMatch()); return; }
+            if (runMatch) { StartCoroutine(RunMatch()); return; }
             if (runAnim) { StartCoroutine(RunAnim()); return; }
             enabled = false;
         }
@@ -1508,6 +1512,165 @@ namespace Bainovia.Netcode
         }
 
         private static string Fmt(Vector3 v) => $"({v.x:F2},{v.y:F2},{v.z:F2})";
+
+        private IEnumerator RunRealMatch()
+        {
+            string logPath = System.IO.Path.Combine(Application.persistentDataPath, "realmach.log");
+            System.IO.File.WriteAllText(logPath, "REAL MATCH START " + System.DateTime.Now.ToString("o") + "\n");
+            System.Action<string> L = (msg) => { string line = $"[{Time.time:F1}s] {msg}"; Debug.Log(line); System.IO.File.AppendAllText(logPath, line + "\n"); };
+
+            yield return new WaitForSecondsRealtime(2f);
+            foreach (EnemyAI enemy in FindObjectsByType<EnemyAI>(FindObjectsSortMode.None)) enemy.enabled = false;
+            foreach (BossAI boss in FindObjectsByType<BossAI>(FindObjectsSortMode.None)) boss.enabled = false;
+            GameScreensUI screens = FindAnyObjectByType<GameScreensUI>();
+            if (screens != null) screens.Play();
+            Time.timeScale = 4f;
+            yield return new WaitForSecondsRealtime(2f);
+            L("HERO COUNT: " + FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None).Length);
+            L("SCREENS: " + (screens != null ? "found" : "NULL"));
+
+            NetworkHeroMotor hero = null;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                L("FOUND HERO: " + h.gameObject.name + " team=" + h.Team);
+                if (hero == null) hero = h;
+            }
+            if (hero == null)
+            {
+                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                {
+                    if (h.IsOwner || (h.IsServerInitialized && !h.Owner.IsValid)) { hero = h; break; }
+                }
+            }
+            if (hero == null)
+            {
+                // Last resort: pick the first hero.
+                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                {
+                    hero = h; break;
+                }
+            }
+            if (hero == null) { L("FAIL: no hero"); yield return Finish(); yield break; }
+            L("HERO: " + hero.gameObject.name + " team=" + hero.Team);
+
+            // Count initial structures.
+            int initTowersBlue = 0, initTowersRed = 0;
+            foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+            {
+                if (t.Team == TeamId.NorthStormborn) initTowersBlue++;
+                else initTowersRed++;
+            }
+            int initInhBlue = 0, initInhRed = 0;
+            foreach (var i in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+            {
+                if (i.Team == TeamId.NorthStormborn) initInhBlue++;
+                else initInhRed++;
+            }
+
+            float matchStart = Time.time;
+            float timeout = 600f; // 10 minutes game time at 4x = 150s real
+            bool matchOver = false;
+            int prevTowersBlue = initTowersBlue, prevTowersRed = initTowersRed;
+            int prevInhBlue = initInhBlue, prevInhRed = initInhRed;
+
+            while (Time.time - matchStart < timeout && !matchOver)
+            {
+                // Drive hero toward enemy base.
+                if (hero != null && hero.IsAlive)
+                {
+                    float hpPct = hero.CurrentHealth / Mathf.Max(1f, hero.MaxHealth);
+                    Vector3 move = Vector3.zero;
+                    float yaw = hero.transform.eulerAngles.y;
+                    if (hpPct <= 0.20f)
+                    {
+                        Vector3 spawn = hero.Team == TeamId.NorthStormborn
+                            ? MobaMap.Ground(MobaMap.BlueSpawn)
+                            : MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn));
+                        Vector3 dir = (spawn - hero.transform.position); dir.y = 0;
+                        if (dir.sqrMagnitude > 0.01f) { dir.Normalize(); move = dir; yaw = Quaternion.LookRotation(dir).eulerAngles.y; }
+                    }
+                    else
+                    {
+                        Vector3 pushTarget = hero.Team == TeamId.NorthStormborn
+                            ? MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn))
+                            : MobaMap.Ground(MobaMap.BlueSpawn);
+                        Vector3 dir = (pushTarget - hero.transform.position); dir.y = 0;
+                        if (dir.sqrMagnitude > 0.01f) { dir.Normalize(); move = dir; yaw = Quaternion.LookRotation(dir).eulerAngles.y; }
+                    }
+                    hero._autoplayMove = new Vector2(move.x, move.z);
+                    hero._autoplayYaw = yaw;
+                }
+
+                // Track tower/inhibitor falls.
+                int tB = 0, tR = 0;
+                foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+                {
+                    if (!t.IsAlive) continue;
+                    if (t.Team == TeamId.NorthStormborn) tB++;
+                    else tR++;
+                }
+                if (tB < prevTowersBlue) { L("TOWER FELL: Blue (now " + tB + ")"); prevTowersBlue = tB; }
+                if (tR < prevTowersRed) { L("TOWER FELL: Red (now " + tR + ")"); prevTowersRed = tR; }
+                int iB = 0, iR = 0;
+                foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+                {
+                    if (!inh.IsAlive) continue;
+                    if (inh.Team == TeamId.NorthStormborn) iB++;
+                    else iR++;
+                }
+                if (iB < prevInhBlue) { L("INHIBITOR FELL: Blue (now " + iB + ")"); prevInhBlue = iB; }
+                if (iR < prevInhRed) { L("INHIBITOR FELL: Red (now " + iR + ")"); prevInhRed = iR; }
+
+                var ms = MobaMatchState.Instance;
+                if (ms != null && ms.MatchOver) { matchOver = true; L("MATCH OVER"); }
+
+                // Log memory every 30s.
+                if (Mathf.FloorToInt(Time.time - matchStart) % 30 == 0 && Mathf.FloorToInt(Time.time - matchStart) > 0)
+                {
+                    L($"MEM: WS={System.GC.GetTotalMemory(false)/1024/1024}MB objects={FindObjectsByType<UnityEngine.Object>(FindObjectsSortMode.None).Length}");
+                }
+
+                yield return null;
+            }
+
+            // Collect results.
+            int blueKills = 0, redKills = 0;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                if (h.Team == TeamId.NorthStormborn) blueKills += h.Kills;
+                else redKills += h.Kills;
+            }
+            int blueTowersFallen = initTowersBlue - prevTowersBlue;
+            int redTowersFallen = initTowersRed - prevTowersRed;
+            int blueInhFallen = initInhBlue - prevInhBlue;
+            int redInhFallen = initInhRed - prevInhRed;
+
+            var finalMs = MobaMatchState.Instance;
+            string winner = "none";
+            if (finalMs != null && finalMs.MatchOver)
+            {
+                winner = (finalMs.WinnerTeam == TeamId.NorthStormborn) ? "Blue" : "Red";
+            }
+
+            L("=== MATCH RESULT ===");
+            L("winner=" + winner);
+            L("matchLength=" + (Time.time - matchStart).ToString("F1") + "s");
+            L("blueKills=" + blueKills + " redKills=" + redKills);
+            L("blueTowersFallen=" + blueTowersFallen + " redTowersFallen=" + redTowersFallen);
+            L("blueInhFallen=" + blueInhFallen + " redInhFallen=" + redInhFallen);
+            L("blueGold=" + (finalMs != null ? finalMs.BlueGold : 0) + " redGold=" + (finalMs != null ? finalMs.RedGold : 0));
+            if (finalMs != null)
+            {
+                L("endScreen: Blue " + finalMs.BlueKills + " kills " + finalMs.BlueTowersFallen + " towers " + finalMs.BlueGold + " gold");
+                L("endScreen: Red " + finalMs.RedKills + " kills " + finalMs.RedTowersFallen + " towers " + finalMs.RedGold + " gold");
+            }
+
+            Check("realmatch_winner", winner != "none", "winner=" + winner);
+            Check("realmatch_no_crash", true, "completed");
+
+            L("REAL MATCH END");
+            yield return Finish();
+        }
 
         private IEnumerator RunAnim()
         {

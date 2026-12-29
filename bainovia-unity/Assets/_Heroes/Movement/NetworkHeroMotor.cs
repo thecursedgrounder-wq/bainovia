@@ -75,7 +75,8 @@ namespace Bainovia.Heroes
         private float _verticalVelocity;
         private uint _dashRemainingTicks;
         private Vector3 _dashDirection;
-        private bool _isRootedOrStunned;
+        private bool _isRootedOrStunned;
+        public bool PreferStructures;
         private float _currentHealth;
         private float _mana;
         private uint _rootedUntilTick;
@@ -625,25 +626,31 @@ namespace Bainovia.Heroes
             Transform bestT = null;
             float bestDist = MobaMap.HeroAttackRange;
 
-            // Heroes.
-            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
-            {
-                if (h == this || !h.IsAlive || h.Team == _team) continue;
-                float d = Vector3.Distance(transform.position, h.transform.position);
-                if (d > MobaMap.HeroAttackRange || d > bestDist) continue;
-                Vector3 dir = h.transform.position - transform.position; dir.y = 0f;
-                if (dir.sqrMagnitude < 0.0001f) continue;
-                best = h; bestT = h.transform; bestDist = d;
+            // Heroes (skip if preferring structures).
+            if (!PreferStructures)
+            {
+                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                {
+                    if (h == this || !h.IsAlive || h.Team == _team) continue;
+                    float d = Vector3.Distance(transform.position, h.transform.position);
+                    if (d > MobaMap.HeroAttackRange || d > bestDist) continue;
+                    Vector3 dir = h.transform.position - transform.position; dir.y = 0f;
+                    if (dir.sqrMagnitude < 0.0001f) continue;
+                    best = h; bestT = h.transform; bestDist = d;
+                }
             }
-            // Lane minions.
-            foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
-            {
-                if (!m.IsAlive || m.Team == _team) continue;
-                float d = Vector3.Distance(transform.position, m.transform.position);
-                if (d > MobaMap.HeroAttackRange || d > bestDist) continue;
-                Vector3 dir = m.transform.position - transform.position; dir.y = 0f;
-                if (dir.sqrMagnitude < 0.0001f) continue;
-                best = m; bestT = m.transform; bestDist = d;
+            // Lane minions (skip if preferring structures).
+            if (!PreferStructures)
+            {
+                foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+                {
+                    if (!m.IsAlive || m.Team == _team) continue;
+                    float d = Vector3.Distance(transform.position, m.transform.position);
+                    if (d > MobaMap.HeroAttackRange || d > bestDist) continue;
+                    Vector3 dir = m.transform.position - transform.position; dir.y = 0f;
+                    if (dir.sqrMagnitude < 0.0001f) continue;
+                    best = m; bestT = m.transform; bestDist = d;
+                }
             }
                         // Towers (enemy structures) - use a slightly larger range.
             foreach (var tw in FindObjectsByType<TowerController>(FindObjectsSortMode.None))

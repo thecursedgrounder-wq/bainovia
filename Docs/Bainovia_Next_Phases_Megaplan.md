@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 57 — Full match to a winner, no crash (P1, 1 pass)
+
+Goal: a full match that ends with a winner, proven by a probe.
+
+Tasks:
+1. **Bots focus one lane**: pick the lane with fewest standing enemy towers. All bots on a team go there. Only after that lane opens do they take the inhibitor and crystal. Stop splitting across three lanes.
+2. **Fix long-run crash**: log memory use and object counts. Find what grows. Ten minutes must not kill the process.
+3. **Short match probe**: high-speed match that prints winner, reason, match length, kills, towers, team gold, and all end-screen numbers. Fails loudly if no winner.
+
+Files: `UtilityBotBrain.cs`, `MobaSelfTestProbe.cs`, `MobaMatchState.cs`.
+
+Gate: `-matchprobe` prints winner + numbers, 0 exceptions, 0 errors.
+
 ## Phase 56 — Bots push to a winner (P1, 1 pass)
 
 Goal: make bots push to a winner so a match ends.

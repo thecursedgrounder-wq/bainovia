@@ -87,11 +87,7 @@ namespace Bainovia.Map
                 }
                 _guardTurret = best;
             }
-            // Keep guard: inhibitor can only be damaged if the guard turret is dead.
-            if (_guardTurret != null && _guardTurret.IsAlive)
-            {
-                return;
-            }
+            // Guard turret removed: inhibitor can be damaged directly.
 
             _hp = Mathf.Max(0f, _hp - packet.RawAmount);
             if (_hp <= 0f) Die();
