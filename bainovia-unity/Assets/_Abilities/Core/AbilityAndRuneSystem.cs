@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using FishNet.Object;
 using UnityEngine;
 using Bainovia.Combat;
+using Bainovia.Heroes;
+using Bainovia.Map;
 
 namespace Bainovia.Abilities
 {
@@ -11,7 +13,12 @@ namespace Bainovia.Abilities
         SkillQ = 1,
         SkillE = 2,
         UltimateR = 3,
-        CapstoneActiveF = 4
+        CapstoneActiveF = 4,
+        // Phase 8 additions (existing values above are unchanged on purpose:
+        // rune assets and the bot code reference them by value).
+        SkillW = 5,
+        SpellD = 6,
+        SpellF = 7
     }
 
     public enum AbilityGeometry : byte
@@ -19,7 +26,10 @@ namespace Bainovia.Abilities
         MeleeArc = 0,
         LinearProjectile = 1,
         GroundCircleAoE = 2,
-        SelfBuffOrDash = 3
+        SelfBuffOrDash = 3,
+        // Phase 8 additions.
+        LinePierce = 4,
+        SelfBuff = 5
     }
 
     [CreateAssetMenu(menuName = "Bainovia/Ability Definition")]
@@ -38,6 +48,17 @@ namespace Bainovia.Abilities
         public float RadiusMeters = 2.2f;
         public CCType CrowdControl = CCType.None;
         public float CCDurationSeconds = 0f;
+
+        [Header("Phase 8 rune kit riders")]
+        public float SlowPercent = 0f;              // 0..1 slow applied to enemy heroes hit
+        public float DamageAmpPercent = 0f;         // 0..1 "takes more damage" mark (applied as -DamageReduction)
+        public float DamageAmpSeconds = 0f;
+        public float SelfHastePercent = 0f;         // 0..1 self MoveSpeed buff
+        public float SelfHasteSeconds = 0f;
+        public float NextAttackBonusFlat = 0f;      // flat Arcane damage added to the next basic attack
+        public float NextAttackBonusSeconds = 0f;   // window to land that attack
+        public float NextAttackSlowPercent = 0f;    // slow applied by that charged attack
+        public float NextAttackSlowSeconds = 0f;
     }
 
     [CreateAssetMenu(menuName = "Bainovia/Rune Item Definition")]
@@ -59,118 +80,12 @@ namespace Bainovia.Abilities
         public float OverrideCCDuration = 0f;
     }
 
-    public sealed class AbilityCaster : NetworkBehaviour
-    {
-        [SerializeField] private LayerMask _targetMask;
-        [SerializeField] private AbilityDefinitionSO[] _equippedAbilities = new AbilityDefinitionSO[5];
-
-        private readonly uint[] _cooldownReadyTick = new uint[5];
-        private readonly List<RuneItemSO> _socketedRunes = new List<RuneItemSO>(5);
-        private readonly Collider[] _hitBuffer = new Collider[24];
-        private StatContainer _stats;
-
-        public void Initialize(StatContainer stats) => _stats = stats;
-
-        [Server]
-        public bool TrySocketRune(RuneItemSO rune)
-        {
-            if (_socketedRunes.Count >= 5 || rune == null) return false;
-            _socketedRunes.Add(rune);
-
-            for (int i = 0; i < rune.PassiveStats.Count; i++)
-            {
-                StatModifier raw = rune.PassiveStats[i];
-                _stats.AddModifier(new StatModifier(rune.RuneId, raw.Stat, raw.Operation, raw.Value, 0));
-            }
-            return true;
-        }
-
-        [ServerRpc]
-        public void ServerRequestCast(AbilitySlot slot, Vector3 aimPoint, uint clientCastTick)
-        {
-            int idx = (int)slot;
-            if (idx < 0 || idx >= _equippedAbilities.Length) return;
-
-            AbilityDefinitionSO def = _equippedAbilities[idx];
-            if (def == null) return;
-
-            uint now = base.TimeManager.Tick;
-            if (now < _cooldownReadyTick[idx]) return;
-
-            float cdMult = 1f;
-            float radiusBonus = 0f;
-            float bonusDmg = 0f;
-
-            for (int i = 0; i < _socketedRunes.Count; i++)
-            {
-                RuneItemSO r = _socketedRunes[i];
-                if (r.MutatesSlot && r.TargetSlot == slot)
-                {
-                    cdMult *= r.CooldownMultiplier;
-                    radiusBonus += r.RadiusBonusMeters;
-                    bonusDmg += r.BonusFlatDamage;
-                }
-            }
-
-            float haste = _stats != null ? _stats.GetStat(StatType.AbilityHaste) : 0f;
-            uint cdTicks = CombatMath.ComputeEffectiveCooldownTicks(def.BaseCooldownSeconds * cdMult, haste);
-            _cooldownReadyTick[idx] = now + cdTicks;
-
-            ExecuteServerHitDetection(def, aimPoint, clientCastTick, radiusBonus, bonusDmg);
-        }
-
-        [Server]
-        private void ExecuteServerHitDetection(
-            AbilityDefinitionSO def,
-            Vector3 aimPoint,
-            uint clientTick,
-            float radiusBonus,
-            float bonusDmg)
-        {
-            uint serverTick = base.TimeManager.Tick;
-            uint rewindTick = (serverTick > clientTick && (serverTick - clientTick) <= 15) ? clientTick : serverTick;
-
-            Vector3 origin = def.Geometry == AbilityGeometry.GroundCircleAoE
-                ? Vector3.MoveTowards(transform.position, aimPoint, def.RangeMeters)
-                : transform.position + transform.forward * (def.RangeMeters * 0.5f);
-
-            int count = LagCompensatedHitbox.OverlapSphereRewound(
-                rewindTick,
-                origin,
-                def.RadiusMeters + radiusBonus,
-                _targetMask,
-                _hitBuffer);
-
-            float might = _stats != null ? _stats.GetStat(StatType.PhysicalMight) : 0f;
-            float arcane = _stats != null ? _stats.GetStat(StatType.ArcaneRunePower) : 0f;
-            float rawDamage = def.BaseDamage + bonusDmg + (might * def.MightRatio) + (arcane * def.ArcaneRatio);
-
-            for (int i = 0; i < count; i++)
-            {
-                Collider col = _hitBuffer[i];
-                if (col.transform.root == transform.root) continue;
-
-                if (col.TryGetComponent<IDamageable>(out var target))
-                {
-                    DamagePacket packet = new DamagePacket
-                    {
-                        AttackerObjectId = (uint)base.ObjectId,
-                        TargetObjectId = target.NetworkObjectId,
-                        RawAmount = rawDamage,
-                        Type = def.DamageType,
-                        TriggersTowerAggro = true
-                    };
-                    target.ApplyServerDamage(packet, _stats);
-                }
-            }
-        }
-    }
-
-    public interface IDamageable
-    {
-        uint NetworkObjectId { get; }
-        TeamId Team { get; }
-        bool IsAlive { get; }
-        void ApplyServerDamage(in DamagePacket packet, StatContainer attackerStats);
-    }
+    /// <summary>
+    /// Server-authoritative caster for the hero kit (Phase 8, megaplan section 10).
+    /// Rune abilities Q/W/E/R come from AbilityDefinitionSO assets; summoner
+    /// spells D/F are a fixed pair configured by MatchConfig (Flash is always
+    /// one of them). Every request is validated on the server; invalid requests
+    /// do nothing and cost nothing. Structures (towers / inhibitors / crystals)
+    /// are never legal targets.
+    /// </summary>
 }

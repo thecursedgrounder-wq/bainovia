@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Bainovia.Abilities;
 using Bainovia.Combat;
 using Bainovia.Map;
 
@@ -59,6 +60,14 @@ namespace Bainovia.Data
         public float HeroMaxHealth = 600f;
         public Vector3 HeroSpawnPosition = new Vector3(-28f, 0f, 0f);
         public float HeroSpawnYaw = 90f;
+
+        [Header("Phase 8 hero kit")]
+        public float HeroMaxMana = 300f;
+        public float HeroManaRegen = 6f;
+        public float HeroArcanePower = 50f;
+        // D/F summoner spells. Flash is always one of them in v1; F defaults
+        // to Cinder Brand and can be switched here (Rimebind / Wardspark / Mender's Pulse).
+        public SummonerSpellId[] SummonerSpells = new SummonerSpellId[] { SummonerSpellId.Flash, SummonerSpellId.CinderBrand };
 
         [Header("Lane")]
         public MinionKindData[] MinionKinds = new MinionKindData[0];

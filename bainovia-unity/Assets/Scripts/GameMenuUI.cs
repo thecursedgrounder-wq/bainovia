@@ -89,12 +89,17 @@ public class GameMenuUI : MonoBehaviour
         }
     }
 
+    private bool IsMobaMatch()
+    {
+        return Bainovia.Core.MobaMatchState.Instance != null;
+    }
+
     void Update()
     {
         if (Input.GetKeyDown(KeyCode.Tab))
         {
             if (IsOpen) CloseMenu();
-            else if (!GameScreensUI.IsBlocking && (dialogueSystem == null || !dialogueSystem.IsDialogueActive())) OpenMenu();
+            else if (!GameScreensUI.IsBlocking && (dialogueSystem == null || !dialogueSystem.IsDialogueActive()) && !IsMobaMatch()) OpenMenu();
         }
         else if (IsOpen && Input.GetKeyDown(KeyCode.Escape))
         {

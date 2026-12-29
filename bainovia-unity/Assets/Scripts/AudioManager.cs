@@ -33,6 +33,8 @@ public class AudioManager : MonoBehaviour
     public float menuAmbienceDuck = 0.4f;
 
     static AudioManager instance;
+    static readonly HashSet<string> playedIds = new HashSet<string>();
+    public static IReadOnlyCollection<string> PlayedIds => playedIds;
 
     // Bus levels live in statics so values set before this component wakes up
     // (GameMenuUI.Start) are applied as soon as the manager is ready.
@@ -50,6 +52,8 @@ public class AudioManager : MonoBehaviour
     int nextVoice;
     AudioSource ambienceSource;
     bool blockedLast;
+    static bool muted;
+    static float savedMaster = 0.8f;
 
     void Awake()
     {
@@ -128,6 +132,12 @@ public class AudioManager : MonoBehaviour
     }
 
     public static float MasterVolume => volMaster;
+
+    public static void StopAmbience()
+    {
+        if (instance != null && instance.ambienceSource != null)
+            instance.ambienceSource.Stop();
+    }
     public static float SfxVolume => volSfx;
     public static float AmbienceVolume => volAmbience;
 
@@ -158,6 +168,7 @@ public class AudioManager : MonoBehaviour
         if (def.minInterval > 0f && lastPlayed.TryGetValue(id, out float last) && now - last < def.minInterval)
             return;
         lastPlayed[id] = now;
+        playedIds.Add(id);
 
         int slot = PickVoice();
         var src = voices[slot];
@@ -187,6 +198,22 @@ public class AudioManager : MonoBehaviour
 
     void Update()
     {
+        if (Input.GetKeyDown(KeyCode.M))
+        {
+            if (muted)
+            {
+                muted = false;
+                volMaster = savedMaster;
+            }
+            else
+            {
+                muted = true;
+                savedMaster = volMaster;
+                volMaster = 0f;
+            }
+            ApplyNow();
+            Debug.Log("Audio muted=" + muted);
+        }
         bool blocked = IsBlocked;
         if (blocked != blockedLast)
         {

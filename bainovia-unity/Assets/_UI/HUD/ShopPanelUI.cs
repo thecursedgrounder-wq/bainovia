@@ -19,6 +19,7 @@ public class ShopPanelUI : MonoBehaviour
     private readonly Text[] itemLabels = new Text[MobaItems.Items.Length];
     private float msgTimer;
     private Font font;
+    private bool _manualToggle;
 
     void Awake()
     {
@@ -85,12 +86,25 @@ public class ShopPanelUI : MonoBehaviour
             btn.onClick.AddListener(() => OnBuy(idx));
             itemButtons[i] = btn;
 
+            // Item icon (simple colored square).
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(rowGo.transform, false);
+            var iconRt = (RectTransform)iconGo.transform;
+            iconRt.anchorMin = new Vector2(0f, 0.5f);
+            iconRt.anchorMax = new Vector2(0f, 0.5f);
+            iconRt.pivot = new Vector2(0f, 0.5f);
+            iconRt.anchoredPosition = new Vector2(4f, 0f);
+            iconRt.sizeDelta = new Vector2(28f, 28f);
+            var iconImg = iconGo.GetComponent<Image>();
+            Color[] iconColors = { new Color(0.9f,0.3f,0.3f,1f), new Color(0.9f,0.6f,0.2f,1f), new Color(0.3f,0.9f,0.4f,1f), new Color(0.3f,0.7f,0.9f,1f), new Color(0.7f,0.7f,0.7f,1f), new Color(0.9f,0.9f,0.3f,1f) };
+            iconImg.color = iconColors[i % iconColors.Length];
+
             var nameGo = new GameObject("Name", typeof(RectTransform), typeof(Text));
             nameGo.transform.SetParent(rowGo.transform, false);
             var nameRt = (RectTransform)nameGo.transform;
             nameRt.anchorMin = new Vector2(0f, 0.5f);
             nameRt.anchorMax = new Vector2(0.7f, 1f);
-            nameRt.offsetMin = new Vector2(8f, 0f);
+            nameRt.offsetMin = new Vector2(36f, 0f);
             nameRt.offsetMax = new Vector2(-4f, -4f);
             var nameTxt = nameGo.GetComponent<Text>();
             nameTxt.font = font;
@@ -104,7 +118,7 @@ public class ShopPanelUI : MonoBehaviour
             var bonusRt = (RectTransform)bonusGo.transform;
             bonusRt.anchorMin = new Vector2(0f, 0f);
             bonusRt.anchorMax = new Vector2(0.7f, 0.5f);
-            bonusRt.offsetMin = new Vector2(8f, 4f);
+            bonusRt.offsetMin = new Vector2(36f, 4f);
             bonusRt.offsetMax = new Vector2(-4f, 0f);
             var bonusTxt = bonusGo.GetComponent<Text>();
             bonusTxt.font = font;
@@ -146,6 +160,42 @@ public class ShopPanelUI : MonoBehaviour
         ownedText.color = new Color(0.85f, 0.9f, 1f, 1f);
         ownedText.alignment = TextAnchor.UpperLeft;
         ownedText.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+        // Sell button
+        var sellGo = new GameObject("ShopSell", typeof(RectTransform), typeof(Image), typeof(Button));
+        sellGo.transform.SetParent(panel.transform, false);
+        var sellRt = (RectTransform)sellGo.transform;
+        sellRt.anchorMin = new Vector2(0.5f, 0f);
+        sellRt.anchorMax = new Vector2(0.5f, 0f);
+        sellRt.pivot = new Vector2(0.5f, 0f);
+        sellRt.anchoredPosition = new Vector2(0f, 72f);
+        sellRt.sizeDelta = new Vector2(160f, 30f);
+        var sellImg = sellGo.GetComponent<Image>();
+        sellImg.color = new Color(0.16f, 0.12f, 0.10f, 0.95f);
+        var sellBtn = sellGo.GetComponent<Button>();
+        sellBtn.targetGraphic = sellImg;
+        sellBtn.onClick.AddListener(() =>
+        {
+            if (heroMotor != null && heroMotor.Items.Count > 0)
+            {
+                bool ok = heroMotor.TrySellItem(heroMotor.Items.Count - 1, out string r);
+                msgText.text = ok ? "Sold (70% refund)" : r;
+                msgTimer = 2f;
+            }
+        });
+        var sellLbl = new GameObject("Label", typeof(RectTransform), typeof(Text));
+        sellLbl.transform.SetParent(sellGo.transform, false);
+        var sellLrt = (RectTransform)sellLbl.transform;
+        sellLrt.anchorMin = Vector2.zero;
+        sellLrt.anchorMax = Vector2.one;
+        sellLrt.offsetMin = Vector2.zero;
+        sellLrt.offsetMax = Vector2.zero;
+        var sellTxt = sellLbl.GetComponent<Text>();
+        sellTxt.font = font;
+        sellTxt.fontSize = 13;
+        sellTxt.color = new Color(1f, 0.7f, 0.4f, 1f);
+        sellTxt.alignment = TextAnchor.MiddleCenter;
+        sellTxt.text = "Sell last item";
     }
 
     void Update()
@@ -157,7 +207,24 @@ public class ShopPanelUI : MonoBehaviour
         }
 
         bool near = hero != null && MobaMap.IsInShopRange(hero.position);
-        if (panel != null && panel.activeSelf != near) panel.SetActive(near);
+        // B key toggles the shop panel manually.
+        if (Input.GetKeyDown(KeyCode.B) && panel != null)
+        {
+            panel.SetActive(!panel.activeSelf);
+            _manualToggle = panel.activeSelf;
+        }
+        else if (panel != null)
+        {
+            if (near && !panel.activeSelf && !_manualToggle)
+            {
+                panel.SetActive(true);
+            }
+            else if (!near && panel.activeSelf && !_manualToggle)
+            {
+                panel.SetActive(false);
+            }
+            if (!near) _manualToggle = false;
+        }
 
         if (msgTimer > 0f)
         {

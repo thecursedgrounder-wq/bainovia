@@ -16,6 +16,10 @@ MonoBehaviour:
   HeroMaxHealth: 600
   HeroSpawnPosition: {x: -90, y: 0, z: -90}
   HeroSpawnYaw: 45
+  HeroMaxMana: 300
+  HeroManaRegen: 6
+  HeroArcanePower: 50
+  SummonerSpells: 0102y
   MinionKinds:
   - Kind: 0
     MaxHealth: 450
@@ -38,7 +42,7 @@ MonoBehaviour:
   WaveTeams:
   - Team: 1
     SpawnPosition: {x: -55, y: 0, z: -55}
-    LaneGoal: {x: 55, y: 0, z: 55}
+    LaneGoal: {x: 78, y: 0, z: 78}
     MeleePerWave: 3
     RangedPerWave: 2
     SiegeEveryWaves: 3
@@ -48,7 +52,7 @@ MonoBehaviour:
     SpawnSpacing: 1.6
   - Team: 2
     SpawnPosition: {x: 55, y: 0, z: 55}
-    LaneGoal: {x: -55, y: 0, z: -55}
+    LaneGoal: {x: -78, y: 0, z: -78}
     MeleePerWave: 3
     RangedPerWave: 2
     SiegeEveryWaves: 3

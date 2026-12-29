@@ -28,7 +28,8 @@ namespace Bainovia.Combat
         PercentArcanePen = 14,
         DamageAmp = 15,
         DamageReduction = 16,
-        COUNT = 17
+        HealingReduction = 17, // Phase 8: 0..0.9 incoming-heal cut (Cinder Brand = 0.40)
+        COUNT = 18
     }
 
     public enum ModifierOp : byte

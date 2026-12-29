@@ -265,6 +265,8 @@ public class RuneMagicSystem : MonoBehaviour
 
                     h.TakeDamage(Mathf.RoundToInt(rune.damage));
 
+                    NavMeshAgent agent = c.GetComponent<NavMeshAgent>();
+                    if (agent == null) continue; // no slow where nothing moves
                     EnemyStatus status = c.GetComponent<EnemyStatus>();
                     if (status == null)
                         status = c.gameObject.AddComponent<EnemyStatus>();

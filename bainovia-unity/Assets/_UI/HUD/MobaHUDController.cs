@@ -1,16 +1,18 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using Bainovia.Abilities;
 using Bainovia.Combat;
 using Bainovia.Heroes;
 using Bainovia.Core;
 using Bainovia.Map;
+using Bainovia.Netcode;
 
 namespace Bainovia.UI
 {
     public class MobaHUDController : MonoBehaviour
     {
-        private Text matchClock, blueScore, redScore, kda, cs, gold, bossCd;
+        private Text matchClock, blueScore, redScore, kda, cs, gold, bossCd, campTimer, waveTimer, inhibitorTimer;
         private Text announceText;
         private GameObject announceBanner;
         private Text[] killFeedLines;
@@ -19,10 +21,32 @@ namespace Bainovia.UI
         private Image[] blueFrame, redFrame;
         private NetworkHeroMotor localHero;
         private float logTimer;
+        // Phase 8 kit feed: only drives the existing cooldown-overlay fills
+        // (Cooldown0..3 on Q/W/E/R, SpellCD0..1 on D/F) and the mana bar/text.
+        // Layout and colours are unchanged.
+        private Image[] abilityCooldown;
+        private Image[] spellCooldown;
+        private Slider manaBar;
+        private Text manaText;
+        private AbilityCaster localCaster;
         // Minimap live markers: hero dot + pooled minion dots (map coords
         // [-100,100] map 1:1 to pixels around the 200x200 MinimapPanel centre).
         private RectTransform minimapRt;
+        private Image[] wardDots;
+        private Image[] laneMarkers;
+        private Text tutorialHint;
+        private float particleCleanupTimer;
+        private Text chatHistory;
+        private readonly List<string> chatMessages = new List<string>();
+        private Text spectatorList;
+        private bool chatOpen;
+        private string chatBuffer = "";
+        private float tutorialTimer;
+        private const int WardSpotCount = 5;
         private Image heroDot;
+        private Image pingMarker;
+        private float pingTimer;
+        public bool PingVisible => pingMarker != null && pingMarker.gameObject.activeSelf;
         private Image[] minionDots;
         private const int MinionDotPool = 48;
         private static readonly Color BlueDotColor = new Color(0.35f, 0.80f, 1f, 1f);
@@ -31,24 +55,105 @@ namespace Bainovia.UI
         void Start()
         {
             SetupMinimapDots();
+            killFeedLines = new Text[4];
+            blueHealth = new Slider[5]; redHealth = new Slider[5];
+            blueLevel = new Text[5]; redLevel = new Text[5];
+            blueRespawn = new Text[5]; redRespawn = new Text[5];
+            blueFrame = new Image[5]; redFrame = new Image[5];
+            BindHudRefs();
+            SetupChatPanel();
+            SetupSpectatorList();
+        }
+
+        private void SetupChatPanel()
+        {
+            var canvas = FindObjectOfType<Canvas>();
+            if (canvas == null) return;
+            var go = new GameObject("ChatPanel", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(canvas.transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(8f, 8f);
+            rt.sizeDelta = new Vector2(320f, 160f);
+            var img = go.GetComponent<Image>();
+            img.color = new Color(0.04f, 0.06f, 0.11f, 0.7f);
+            var txtGo = new GameObject("ChatHistory", typeof(RectTransform), typeof(Text));
+            txtGo.transform.SetParent(go.transform, false);
+            var txtRt = (RectTransform)txtGo.transform;
+            txtRt.anchorMin = Vector2.zero;
+            txtRt.anchorMax = Vector2.one;
+            txtRt.offsetMin = new Vector2(6f, 6f);
+            txtRt.offsetMax = new Vector2(-6f, -6f);
+            chatHistory = txtGo.GetComponent<Text>();
+            chatHistory.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            chatHistory.fontSize = 12;
+            chatHistory.color = new Color(0.85f, 0.9f, 1f, 1f);
+            chatHistory.alignment = TextAnchor.LowerLeft;
+            chatHistory.horizontalOverflow = HorizontalWrapMode.Wrap;
+            chatHistory.verticalOverflow = VerticalWrapMode.Overflow;
+            chatHistory.text = "Press Enter to chat";
+        }
+
+        private void SetupSpectatorList()
+        {
+            var canvas = FindObjectOfType<Canvas>();
+            if (canvas == null) return;
+            var go = new GameObject("SpectatorList", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(canvas.transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-8f, -8f);
+            rt.sizeDelta = new Vector2(200f, 200f);
+            spectatorList = go.GetComponent<Text>();
+            spectatorList.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            spectatorList.fontSize = 11;
+            spectatorList.color = new Color(0.9f, 0.9f, 0.9f, 1f);
+            spectatorList.alignment = TextAnchor.UpperRight;
+            spectatorList.text = "Spectator (F1)";
+        }
+
+        // GameObject.Find only returns ACTIVE objects. A scene can start with the
+        // main menu open (HUD hidden), e.g. the -lanedemo capture path, so Start()
+        // cannot bind the HUD widgets then; without a retry the clock, boss
+        // countdown, KDA/CS/gold and team frame bars stay frozen at their
+        // placeholder values. Retry each frame until the HUD becomes active.
+        void BindHudRefs()
+        {
             matchClock = FindText("MatchClock");
+            if (matchClock == null) return;
             blueScore = FindText("BlueScore");
             redScore = FindText("RedScore");
             kda = FindText("KDA");
             cs = FindText("CreepScore");
             gold = FindText("GoldCount");
+            manaBar = FindSlider("ManaBar");
+            manaText = FindText("ManaText");
+            abilityCooldown = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                var cdGo = GameObject.Find("Cooldown" + i);
+                abilityCooldown[i] = cdGo != null ? cdGo.GetComponent<Image>() : null;
+            }
+            spellCooldown = new Image[2];
+            for (int i = 0; i < 2; i++)
+            {
+                var cdGo = GameObject.Find("SpellCD" + i);
+                spellCooldown[i] = cdGo != null ? cdGo.GetComponent<Image>() : null;
+            }
             bossCd = FindText("BossCountdown");
+        campTimer = FindText("CampTimer");
+        waveTimer = FindText("WaveTimer");
+        inhibitorTimer = FindText("InhibitorTimer");
             announceText = FindText("AnnounceText");
             announceBanner = GameObject.Find("AnnounceBanner");
             if (announceBanner != null) announceBanner.SetActive(false);
 
-            killFeedLines = new Text[4];
             for (int i = 0; i < 4; i++) killFeedLines[i] = FindText("KillFeedLine" + i);
 
-            blueHealth = new Slider[5]; redHealth = new Slider[5];
-            blueLevel = new Text[5]; redLevel = new Text[5];
-            blueRespawn = new Text[5]; redRespawn = new Text[5];
-            blueFrame = new Image[5]; redFrame = new Image[5];
             for (int i = 0; i < 5; i++)
             {
                 blueHealth[i] = FindSlider("BlueHealth" + i);
@@ -58,26 +163,140 @@ namespace Bainovia.UI
                 blueRespawn[i] = FindText("BlueRespawn" + i);
                 redRespawn[i] = FindText("RedRespawn" + i);
                 var bf = GameObject.Find("BlueFrame" + i);
-                if (bf != null) blueFrame[i] = bf.GetComponent<Image>();
+                blueFrame[i] = bf != null ? bf.GetComponent<Image>() : null;
                 var rf = GameObject.Find("RedFrame" + i);
-                if (rf != null) redFrame[i] = rf.GetComponent<Image>();
+                redFrame[i] = rf != null ? rf.GetComponent<Image>() : null;
             }
         }
 
         void Update()
         {
-            if (localHero == null)
+            if (matchClock == null) BindHudRefs();
+            // Tutorial hint card on first match.
+            if (tutorialHint == null)
             {
-                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                var canvas = FindObjectOfType<Canvas>();
+                if (canvas != null)
                 {
-                    if (h.IsOwner) { localHero = h; break; }
-                }
-                if (localHero == null)
-                {
-                    var all = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
-                    if (all.Length > 0) localHero = all[0];
+                    var go = new GameObject("TutorialHint", typeof(RectTransform), typeof(Text));
+                    go.transform.SetParent(canvas.transform, false);
+                    var rt = (RectTransform)go.transform;
+                    rt.anchorMin = new Vector2(0.5f, 0.5f);
+                    rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = new Vector2(0f, 120f);
+                    rt.sizeDelta = new Vector2(520f, 60f);
+                    tutorialHint = go.GetComponent<Text>();
+                    tutorialHint.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    tutorialHint.fontSize = 16;
+                    tutorialHint.color = new Color(1f, 0.95f, 0.6f, 1f);
+                    tutorialHint.alignment = TextAnchor.MiddleCenter;
+                    tutorialHint.text = "Move WASD - attack auto - Q/W/E/R abilities - B shop - Esc pause";
+                    if (PlayerPrefs.GetInt("bn.tutorialshown", 0) == 1)
+                    {
+                        tutorialHint.gameObject.SetActive(false);
+                        tutorialTimer = 0f;
+                    }
+                    else
+                    {
+                        tutorialTimer = 15f;
+                        PlayerPrefs.SetInt("bn.tutorialshown", 1);
+                        PlayerPrefs.Save();
+                    }
                 }
             }
+            if (tutorialHint != null && tutorialTimer > 0f)
+            {
+                tutorialTimer -= Time.deltaTime;
+                if (tutorialTimer <= 0f)
+                {
+                    tutorialHint.gameObject.SetActive(false);
+                }
+            }
+            // Chat toggle and send.
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+            {
+                if (!chatOpen)
+                {
+                    chatOpen = true;
+                    chatBuffer = "";
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(chatBuffer))
+                    {
+                        chatMessages.Add(chatBuffer);
+                        if (chatMessages.Count > 20) chatMessages.RemoveAt(0);
+                        chatBuffer = "";
+                    }
+                    chatOpen = false;
+                }
+            }
+            if (chatOpen)
+            {
+                string input = Input.inputString;
+                foreach (char c in input)
+                {
+                    if (c == '\b')
+                    {
+                        if (chatBuffer.Length > 0) chatBuffer = chatBuffer.Substring(0, chatBuffer.Length - 1);
+                    }
+                    else if (c == '\n' || c == '\r') { }
+                    else { chatBuffer += c; }
+                }
+            }
+            if (chatHistory != null)
+            {
+                string display = string.Join("\n", chatMessages);
+                if (chatOpen) display += (display.Length > 0 ? "\n" : "") + "> " + chatBuffer;
+                chatHistory.text = string.IsNullOrEmpty(display) ? "Press Enter to chat" : display;
+            }
+
+            // Spectator player list update.
+            if (spectatorList != null)
+            {
+                int heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None).Length;
+                spectatorList.text = "Spectator (F1)\nPlayers: " + heroes;
+            }
+
+            // Particle cleanup.
+            particleCleanupTimer -= Time.deltaTime;
+            if (particleCleanupTimer <= 0f)
+            {
+                particleCleanupTimer = 2f;
+                foreach (var ps in FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
+                {
+                    if (ps != null && !ps.IsAlive()) Destroy(ps.gameObject);
+                }
+            }
+                            if (localHero == null)
+                {
+                    foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                    {
+                        if (h.IsOwner) { localHero = h; break; }
+                    }
+                    if (localHero == null)
+                    {
+                        foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                        {
+                            if (h.gameObject.activeInHierarchy && !h.gameObject.name.Contains("Bot") && h.gameObject.name.StartsWith(HeroSelectUI.SelectedHero))
+                            { localHero = h; break; }
+                        }
+                        if (localHero == null)
+                        {
+                            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                            {
+                                if (h.gameObject.activeInHierarchy && !h.gameObject.name.Contains("Bot"))
+                                { localHero = h; break; }
+                            }
+                        }
+                    }
+                    if (localHero == null)
+                    {
+                        var all = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                        if (all.Length > 0) localHero = all[0];
+                    }
+                }
 
             var state = MobaMatchState.Instance;
             if (state != null)
@@ -94,6 +313,42 @@ namespace Bainovia.UI
                 {
                     float rem = Mathf.Max(0f, state.NextBossSpawnTime - state.MatchTime);
                     bossCd.text = $"Boss {Mathf.FloorToInt(rem / 60):0}:{Mathf.FloorToInt(rem) % 60:00}";
+                }
+                if (campTimer != null)
+                {
+                    float nextCamp = float.MaxValue;
+                    foreach (var c in FindObjectsByType<CampEnemy>(FindObjectsSortMode.None))
+                    {
+                        if (!c.IsAlive && c.RespawnAt < nextCamp) nextCamp = c.RespawnAt;
+                    }
+                    if (nextCamp == float.MaxValue) campTimer.text = "Camps clear";
+                    else
+                    {
+                        float rem = Mathf.Max(0f, nextCamp - Time.time);
+                        campTimer.text = $"Camps {Mathf.FloorToInt(rem / 60):0}:{Mathf.FloorToInt(rem) % 60:00}";
+                    }
+                }
+                if (waveTimer != null)
+                {
+                    float nextWave;
+                    if (state.MatchTime < 10f) nextWave = 10f;
+                    else nextWave = 10f + 30f * (Mathf.Floor((state.MatchTime - 10f) / 30f) + 1f);
+                    float rem = Mathf.Max(0f, nextWave - state.MatchTime);
+                    waveTimer.text = $"Wave {Mathf.FloorToInt(rem / 60):0}:{Mathf.FloorToInt(rem) % 60:00}";
+                }
+                if (inhibitorTimer != null)
+                {
+                    float nextInh = float.MaxValue;
+                    foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+                    {
+                        if (!inh.IsAlive && inh.RespawnAt < nextInh) nextInh = inh.RespawnAt;
+                    }
+                    if (nextInh == float.MaxValue) inhibitorTimer.text = "Inh clear";
+                    else
+                    {
+                        float rem = Mathf.Max(0f, nextInh - Time.time);
+                        inhibitorTimer.text = $"Inh {Mathf.FloorToInt(rem / 60):0}:{Mathf.FloorToInt(rem) % 60:00}";
+                    }
                 }
 
                 if (announceBanner != null)
@@ -118,12 +373,32 @@ namespace Bainovia.UI
                 if (kda != null) kda.text = $"{localHero.Kills}/{localHero.Deaths}/{localHero.Assists}";
                 if (cs != null) cs.text = $"CS {localHero.CS}";
                 if (gold != null) gold.text = $"{localHero.Gold} g";
+                UpdateKitFeed();
             }
 
             // team frames
             UpdateTeamFrames(TeamId.NorthStormborn, blueHealth, blueLevel, blueRespawn, blueFrame, true);
             UpdateTeamFrames(TeamId.SouthSpikslia, redHealth, redLevel, redRespawn, redFrame, false);
             UpdateMinimapDots();
+            // Minimap ping on G key.
+            if (Input.GetKeyDown(KeyCode.G))
+            {
+                if (pingMarker != null)
+                {
+                    pingMarker.gameObject.SetActive(true);
+                    pingTimer = 3f;
+                    if (localHero != null && minimapRt != null)
+                    {
+                        Vector2 mp = WorldToMinimap(localHero.transform.position);
+                        pingMarker.rectTransform.anchoredPosition = mp;
+                    }
+                }
+            }
+            if (pingTimer > 0f)
+            {
+                pingTimer -= Time.deltaTime;
+                if (pingTimer <= 0f && pingMarker != null) pingMarker.gameObject.SetActive(false);
+            }
 
             // maptest logging every 15s for 60s
             if (state != null && !state.MatchOver)
@@ -138,6 +413,30 @@ namespace Bainovia.UI
                     int goldVal = localHero != null ? localHero.Gold : 0;
                     Debug.Log("HUD LIVE: t=" + state.MatchTime.ToString("F1") + "s blueKills=" + state.BlueKills + " redKills=" + state.RedKills + " K/D/A=" + kdaStr + " CS=" + csVal + " gold=" + goldVal + " shop=" + shopState);
                 }
+            }
+        }
+
+        // Phase 8: rune energy text/bar + Q/W/E/R and D/F cooldown overlays.
+        private void UpdateKitFeed()
+        {
+            float maxMana = Mathf.Max(1f, localHero.MaxMana);
+            float mana = Mathf.Clamp(localHero.Mana, 0f, maxMana);
+            if (manaBar != null) manaBar.value = mana / maxMana;
+            if (manaText != null) manaText.text = $"MP {Mathf.FloorToInt(mana)} / {Mathf.FloorToInt(maxMana)}";
+
+            if (abilityCooldown == null || spellCooldown == null) return;
+            if (localCaster == null || localCaster.gameObject != localHero.gameObject)
+                localCaster = localHero.GetComponent<AbilityCaster>();
+            if (localCaster == null) return;
+            for (int i = 0; i < 4; i++)
+            {
+                if (abilityCooldown[i] != null)
+                    abilityCooldown[i].fillAmount = localCaster.GetCooldownFraction((int)AbilityCaster.HudAbilitySlots[i]);
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                if (spellCooldown[i] != null)
+                    spellCooldown[i].fillAmount = localCaster.GetCooldownFraction((int)AbilityCaster.HudSpellSlots[i]);
             }
         }
 
@@ -159,7 +458,7 @@ namespace Bainovia.UI
                         healths[i].value = h.MaxHealth > 0f ? Mathf.Clamp01(h.CurrentHealth / h.MaxHealth) : 0f;
                         healths[i].gameObject.SetActive(true);
                     }
-                    if (levels[i] != null) levels[i].text = "1";
+                    if (levels[i] != null) levels[i].text = "Lv" + h.Level;
                     if (respawns[i] != null)
                     {
                         if (!h.IsAlive)
@@ -187,6 +486,15 @@ namespace Bainovia.UI
             }
         }
 
+
+        private Vector2 WorldToMinimap(Vector3 world)
+        {
+            // Map coords [-100,100] -> pixels around 200x200 minimap centre.
+            float x = (world.x / 100f) * (minimapRt != null ? minimapRt.sizeDelta.x * 0.5f : 100f);
+            float y = (world.z / 100f) * (minimapRt != null ? minimapRt.sizeDelta.y * 0.5f : 100f);
+            return new Vector2(x, y);
+        }
+
         private void SetupMinimapDots()
         {
             var mm = GameObject.Find("MinimapPanel");
@@ -194,9 +502,35 @@ namespace Bainovia.UI
             minimapRt = mm.GetComponent<RectTransform>();
             if (minimapRt == null) return;
             heroDot = MakeMinimapDot("MinimapHeroDot", new Color(1f, 0.92f, 0.55f, 1f), 8f);
+            pingMarker = MakeMinimapDot("MinimapPing", new Color(1f, 0.3f, 0.3f, 1f), 10f);
+            if (pingMarker != null) pingMarker.gameObject.SetActive(false);
             minionDots = new Image[MinionDotPool];
             for (int i = 0; i < minionDots.Length; i++)
                 minionDots[i] = MakeMinimapDot("MinimapMinionDot" + i, BlueDotColor, 4.5f);
+            // Ward spots: fixed gray dots on the minimap.
+            wardDots = new Image[WardSpotCount];
+            Vector2[] wardSpots = { new Vector2(-40f, 20f), new Vector2(40f, -20f), new Vector2(0f, 0f), new Vector2(-20f, -40f), new Vector2(20f, 40f) };
+            for (int i = 0; i < wardDots.Length; i++)
+            {
+                wardDots[i] = MakeMinimapDot("MinimapWardSpot" + i, new Color(0.6f, 0.6f, 0.6f, 0.6f), 5f);
+                if (wardDots[i] != null && i < wardSpots.Length)
+                {
+                    wardDots[i].rectTransform.anchoredPosition = wardSpots[i];
+                    wardDots[i].gameObject.SetActive(true);
+                }
+            }
+            // Lane markers on minimap.
+            laneMarkers = new Image[3];
+            Vector2[] laneMid = { new Vector2(-40f, 42f), new Vector2(0f, 0f), new Vector2(42f, -40f) };
+            for (int i = 0; i < 3; i++)
+            {
+                laneMarkers[i] = MakeMinimapDot("MinimapLane" + i, new Color(1f, 1f, 0.4f, 0.7f), 6f);
+                if (laneMarkers[i] != null)
+                {
+                    laneMarkers[i].rectTransform.anchoredPosition = laneMid[i];
+                    laneMarkers[i].gameObject.SetActive(true);
+                }
+            }
         }
 
         private Image MakeMinimapDot(string dotName, Color col, float size)

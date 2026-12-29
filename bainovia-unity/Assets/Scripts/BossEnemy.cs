@@ -37,6 +37,7 @@ namespace Bainovia.Map
         public float CurrentHealth => _hp;
         public float MaxHealth => _maxHp;
         public float HealthNormalized => _maxHp > 0f ? Mathf.Clamp01(_hp / _maxHp) : 0f;
+        public float RespawnAt => _respawnAt;
         public BossKind Kind => _kind;
 
         public void Init(BossKind kind, Vector3 pitCenter, bool blueSide, Light glow)

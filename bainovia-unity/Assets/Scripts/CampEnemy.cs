@@ -41,6 +41,8 @@ namespace Bainovia.Map
         public float MaxHealth => _maxHp;
         public float HealthNormalized => _maxHp > 0f ? Mathf.Clamp01(_hp / _maxHp) : 0f;
         public CampEnemyKind Kind => _kind;
+        public float RespawnAt => _respawnAt;
+        public void KillForProbe() { _hp = 0f; _dead = true; _respawnAt = Time.time + MobaMap.CampRespawnSeconds; }
 
         public void Init(CampEnemyKind kind, Vector3 campPoint, Bainovia.Data.MobaMap.CampEnemyData data)
         {
@@ -195,6 +197,7 @@ namespace Bainovia.Map
             if (killer != null)
             {
                 killer.AddGold(_data.GoldReward);
+                killer.AddXP(50);
                 if (_data.BuffWolf) killer.SetWolfBuff(60f);
                 if (_data.BuffRune) killer.SetRuneBuff(60f);
             }
@@ -226,7 +229,7 @@ namespace Bainovia.Map
             foreach (var r in _renderers) if (r != null) r.enabled = false;
             var hb = GetComponent<CampEnemyHealthBar>();
             if (hb != null) hb.gameObject.SetActive(false);
-            _respawnAt = Time.time + 90f;
+            _respawnAt = Time.time + MobaMap.CampRespawnSeconds;
         }
 
         private void Respawn()

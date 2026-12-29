@@ -19,6 +19,7 @@ namespace Bainovia.Netcode
     /// </summary>
     public sealed class MatchBootstrap : MonoBehaviour
     {
+        public static bool PracticeMode { get; set; }
         [Serializable]
         public struct ServerSpawn
         {
@@ -45,11 +46,19 @@ namespace Bainovia.Netcode
             }
 
             bool laneDemo = HasArg("-lanedemo");
+            PracticeMode = HasArg("-practice");
             bool mapTest = HasArg("-maptest") || string.Equals(Environment.GetEnvironmentVariable("BAINOVIA_MAPTEST"), "1", StringComparison.OrdinalIgnoreCase) || System.IO.File.Exists("maptest.flag");
             ApplyLaneDemoCamera();
 
+            // FishNet defaults to 30 ticks/s; the combat/ability code assumes 60.
+            // Raise it so cooldowns, lockouts and slow durations match real seconds.
+            if (_networkManager.TimeManager != null)
+                _networkManager.TimeManager.SetTickRate(60);
+
             if (!_networkManager.IsServerStarted)
                 _networkManager.ServerManager.StartConnection();
+            if (_networkManager.TimeManager != null && _networkManager.TimeManager.TickRate != 60)
+                _networkManager.TimeManager.SetTickRate(60);
 
             StartCoroutine(SpawnWhenReady());
             if (laneDemo) StartCoroutine(EnterLaneDemoWhenReady());
@@ -304,6 +313,7 @@ namespace Bainovia.Netcode
             {
                 ServerSpawn spawn = _serverSpawns[i];
                 if (spawn.Prefab == null) continue;
+                if (PracticeMode && spawn.Prefab.name.Contains("BotHero")) continue;
 
                 NetworkObject nob = Instantiate(spawn.Prefab, spawn.Position, Quaternion.Euler(spawn.Euler));
                 nob.gameObject.SetActive(true);

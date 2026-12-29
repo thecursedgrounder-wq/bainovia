@@ -115,6 +115,21 @@ namespace Bainovia.Map
 
             // Keep the current target until it dies, disappears or leaves the leash.
             // Without this, the minion would flip targets on every scan.
+            // If a tower is within aggro range, drop the current target so the
+            // minion re-scans and picks the tower (highest priority).
+            if (_target != null && _target is not TowerController)
+            {
+                foreach (var tw in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+                {
+                    if (tw == null || !tw.IsAlive || tw.Team == _team) continue;
+                    if (PlanarDistanceSqr(tw.transform.position) <= _aggroRadius * _aggroRadius)
+                    {
+                        _target = null;
+                        _targetTransform = null;
+                        break;
+                    }
+                }
+            }
             if (_target != null && (!_target.IsAlive || _targetTransform == null || PlanarDistanceSqr(_targetTransform.position) > _leashRadius * _leashRadius))
             {
                 _target = null;
@@ -178,15 +193,48 @@ namespace Bainovia.Map
             int bestScore = int.MaxValue;
             float bestDistSqr = float.MaxValue;
 
+            // Check if allied wave is nearby (minions stay behind their wave).
+            bool alliedWaveNearby = false;
+            foreach (var ally in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+            {
+                if (ally == this || !ally.IsAlive || ally.Team != _team) continue;
+                if ((ally.transform.position - transform.position).sqrMagnitude <= _aggroRadius * _aggroRadius)
+                {
+                    alliedWaveNearby = true;
+                    break;
+                }
+            }
+
             for (int i = 0; i < count; i++)
             {
                 Collider col = _scanBuffer[i];
                 if (col == null) continue;
                 if (!col.TryGetComponent<IDamageable>(out var candidate)) continue;
                 if (!candidate.IsAlive || candidate.Team == _team || candidate.Team == TeamId.Neutral) continue;
+                // Skip dead towers (still in scene as rubble).
+                if (candidate is TowerController t && !t.IsAlive) continue;
+                // When the allied wave is pushing, skip enemy minions so minions
+                // walk past them to towers/inhibitors/crystal.
+                if (alliedWaveNearby && candidate is LaneMinionUnit) continue;
 
-                // Prefer lane minions, then heroes, then structures.
-                int score = candidate is LaneMinionUnit ? 0 : (candidate is Heroes.NetworkHeroMotor ? 1 : 2);
+                float d2 = (col.transform.position - transform.position).sqrMagnitude;
+                int score;
+                if (candidate is CrystalController cc)
+                {
+                    int total = 0; int dark = 0;
+                    foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+                    {
+                        if (inh.Team != cc.Team) continue;
+                        total++;
+                        if (inh.IsDark) dark++;
+                    }
+                    if (total >= 3 && dark >= 3) score = 0;
+                    else score = 3;
+                }
+                else if (candidate is TowerController || candidate is InhibitorController) score = alliedWaveNearby ? 0 : 3;
+                else if (candidate is LaneMinionUnit && d2 <= _attackRange * _attackRange) score = 1;
+                else if (candidate is LaneMinionUnit) score = 2;
+                else score = 3;
                 float distSqr = (col.transform.position - transform.position).sqrMagnitude;
                 if (score < bestScore || (score == bestScore && distSqr < bestDistSqr))
                 {
@@ -199,6 +247,9 @@ namespace Bainovia.Map
 
             _target = best;
             _targetTransform = bestTransform;
+            if (Time.frameCount % 300 == 0) {
+            }
+
         }
 
         private void FaceTowards(Vector3 worldPoint)
@@ -211,7 +262,7 @@ namespace Bainovia.Map
 
         private void WalkWaypoints()
         {
-            if (_agent != null) _agent.updatePosition = false;
+            if (_agent != null) { _agent.updatePosition = false; if (_agent.hasPath) _agent.ResetPath(); _agent.isStopped = true; }
 
             if (_waypoints == null || _waypoints.Length == 0) { MoveAgent(_laneGoal); FaceTowards(_laneGoal); return; }
             if (_wpIndex >= _waypoints.Length) _wpIndex = _waypoints.Length - 1;
@@ -248,7 +299,7 @@ namespace Bainovia.Map
             if (dist > 0.01f)
             {
                 Vector3 dir = flat / dist;
-                float step = _walkSpeed * (float)base.TimeManager.TickDelta;
+                float step = _walkSpeed * (float)base.TimeManager.TickDelta * Time.timeScale;
                 if (step > dist) step = dist;
                 Vector3 np = transform.position + dir * step;
                 np.y = transform.position.y;
@@ -281,12 +332,13 @@ namespace Bainovia.Map
             if (_loggedLanes.Contains(key)) return;
             _loggedLanes.Add(key);
             string cornerTime = _cornerReachedAt >= 0f ? _cornerReachedAt.ToString("F1") : "n/a";
-            Debug.Log($"MINION LANE: {_team} lane {_laneIndex} reached waypoint 1 (corner) at {cornerTime}s, waypoint 2 (goal) at {_goalReachedAt:F1}s, max off-lane distance {_maxLaneDeviation:F2}m");
         }
 
         private void MoveAgent(Vector3? destination)
         {
-            if (_agent == null || !_agent.enabled || !_agent.isOnNavMesh) return;
+            if (_agent == null) return;
+            if (!_agent.enabled) _agent.enabled = true;
+            if (!_agent.isOnNavMesh) return;
             if (destination.HasValue)
             {
                 _agent.updatePosition = true;
@@ -329,14 +381,25 @@ namespace Bainovia.Map
                         if (h.NetworkObjectId == packet.AttackerObjectId)
                         {
                             h.AddCS();
+                            h.AddXP(20);
                             int gold = _kind == MinionKind.Melee ? MobaMap.MinionGoldMelee
                                      : _kind == MinionKind.Ranged ? MobaMap.MinionGoldRanged
                                      : MobaMap.MinionGoldSiege;
                             h.AddGold(gold);
+                            // CS feedback popup.
+                            var popup = new GameObject("CSFeedback");
+                            popup.transform.position = h.transform.position + Vector3.up * 2.5f;
+                            var tm = popup.AddComponent<TextMesh>();
+                            tm.text = $"+{gold}g";
+                            tm.fontSize = 36;
+                            tm.color = new Color(1f, 0.85f, 0.3f, 1f);
+                            tm.anchor = TextAnchor.MiddleCenter;
+                            Destroy(popup, 1.2f);
                             break;
                         }
                     }
                 }
+                AudioManager.Play("enemy_death");
                 if (base.IsSpawned) base.Despawn();
                 else Destroy(gameObject);
             }

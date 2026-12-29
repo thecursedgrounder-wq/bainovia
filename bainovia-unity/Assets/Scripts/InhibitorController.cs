@@ -24,7 +24,6 @@ namespace Bainovia.Map
         private bool _dead;
         private float _respawnAt;
         private TowerController _guardTurret;
-        private bool _guardLogged;
         private Collider _collider;
         private Renderer[] _renderers;
         private MinionWaveSpawner[] _laneSpawners;
@@ -37,6 +36,7 @@ namespace Bainovia.Map
         public float HealthNormalized => _maxHp > 0f ? Mathf.Clamp01(_hp / _maxHp) : 0f;
         public int LaneIndex => _laneIndex;
         public bool IsDark => _dead;
+        public float RespawnAt => _respawnAt;
 
         public void Init(TeamId team, int laneIndex)
         {
@@ -50,17 +50,22 @@ namespace Bainovia.Map
         {
             if (_hp <= 0f) { _hp = _maxHp; }
             _collider = GetComponent<Collider>();
+            if (_collider != null) { _collider.enabled = true; _collider.isTrigger = true; } // always passable, scannable
             _renderers = GetComponentsInChildren<Renderer>(true);
         }
 
         private void Start()
         {
-            // Find guard turret: nearest TowerController on same team.
+            // Find guard turret: nearest LANE tower on same team.
+            // Nexus towers (very close to the base, ~12 units from inhibitor)
+            // are excluded so the inhibitor becomes damageable when its lane
+            // tower falls, not when the nexus (last tower) falls.
             TowerController best = null; float bestD = float.MaxValue;
             foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
             {
                 if (t == null || t.Team != _team) continue;
                 float d = Vector3.Distance(t.transform.position, transform.position);
+                if (d < 15f) continue; // skip nexus towers (too close to base)
                 if (d < bestD) { best = t; bestD = d; }
             }
             _guardTurret = best;
@@ -77,6 +82,7 @@ namespace Bainovia.Map
                 {
                     if (t == null || t.Team != _team) continue;
                     float d = Vector3.Distance(t.transform.position, transform.position);
+                    if (d < 15f) continue; // skip nexus towers (too close to base)
                     if (d < bestD) { best = t; bestD = d; }
                 }
                 _guardTurret = best;
@@ -84,11 +90,6 @@ namespace Bainovia.Map
             // Keep guard: inhibitor can only be damaged if the guard turret is dead.
             if (_guardTurret != null && _guardTurret.IsAlive)
             {
-                if (!_guardLogged)
-                {
-                    _guardLogged = true;
-                    Debug.Log($"INHIBITOR GUARD: {_team} inhibitor (lane {_laneIndex}) cannot be damaged, guard turret still alive.");
-                }
                 return;
             }
 
@@ -109,6 +110,7 @@ namespace Bainovia.Map
             // Stop lane minion spawn for this lane.
             StopLaneSpawn(true);
             Debug.Log($"INHIBITOR DARK: {_team} inhibitor (lane {_laneIndex}) destroyed; lane spawn stopped.");
+            AudioManager.Play("inhibitor_break");
             if (MobaMatchState.Instance != null) MobaMatchState.Instance.OnInhibitorDown(_team, _laneIndex);
             _respawnAt = Time.time + 180f;
         }

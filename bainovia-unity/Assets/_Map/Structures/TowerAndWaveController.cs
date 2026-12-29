@@ -28,6 +28,8 @@ namespace Bainovia.Map
         public uint NetworkObjectId => (uint)base.ObjectId;
         public TeamId Team => _team;
         public bool IsAlive => _currentHealth > 0f;
+        public float CurrentHealth => _currentHealth;
+        public float MaxHealth => 2500f;
 
         public override void OnStartServer()
         {
@@ -131,6 +133,7 @@ namespace Bainovia.Map
             Vector3 from = transform.position + Vector3.up * 4f;
             Vector3 to = _currentTarget is Component c ? c.transform.position + Vector3.up * 1f : transform.position;
             StartCoroutine(ShotVisual(from, to));
+            AudioManager.Play("tower_shot");
         }
 
         [Server]

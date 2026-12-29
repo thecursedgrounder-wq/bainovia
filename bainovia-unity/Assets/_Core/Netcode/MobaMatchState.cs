@@ -44,10 +44,31 @@ namespace Bainovia.Core
             }
         }
 
+        private bool _firstBloodShown;
+        private string _lastKiller;
+        private float _lastKillerTime;
+
         public void OnHeroKilled(TeamId deadTeam, string deadName, string killerName, TeamId killerTeam)
         {
             if (killerTeam == TeamId.NorthStormborn) BlueKills++;
             else RedKills++;
+
+            string announce;
+            if (!_firstBloodShown)
+            {
+                _firstBloodShown = true;
+                announce = "FIRST BLOOD!";
+            }
+            else if (_lastKiller == killerName && (MatchTime - _lastKillerTime) <= 10f)
+            {
+                announce = "DOUBLE KILL!";
+            }
+            else
+            {
+                announce = $"{killerName} killed {deadName}";
+            }
+            _lastKiller = killerName;
+            _lastKillerTime = MatchTime;
 
             string line = $"{killerName} killed {deadName}";
             KillFeed.Insert(0, line);
@@ -58,8 +79,8 @@ namespace Bainovia.Core
                 KillFeedTimers.RemoveAt(KillFeedTimers.Count - 1);
             }
 
-            CurrentAnnounce = line;
-            AnnounceTimer = 4f;
+            CurrentAnnounce = announce;
+            AnnounceTimer = 3f;
         }
 
         public void OnBossKilled(string bossName)

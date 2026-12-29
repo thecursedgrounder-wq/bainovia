@@ -5,6 +5,7 @@ using Bainovia.Combat;
 using Bainovia.Data;
 using Bainovia.UI;
 using Bainovia.Core;
+using Bainovia.Netcode;
 
 namespace Bainovia.Map
 {
@@ -42,6 +43,11 @@ namespace Bainovia.Map
             if (_hp <= 0f) _hp = _maxHp;
             _collider = GetComponent<Collider>();
             _renderers = GetComponentsInChildren<Renderer>(true);
+            if (_collider != null && !_collider.enabled)
+            {
+                Debug.Log($"CRYSTAL COLLIDER OFF AT START: {_team} crystal collider was disabled, re-enabling");
+                _collider.enabled = true;
+            }
         }
 
         public void ApplyServerDamage(in DamagePacket packet, StatContainer attackerStats)
@@ -51,10 +57,19 @@ namespace Bainovia.Map
             // Guard: crystal can only be damaged once all 3 inhibitors on this team are dark.
             if (!AllInhibitorsDark())
             {
+                int total = 0; int dark = 0;
+                foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+                {
+                    if (inh.Team != _team) continue;
+                    total++;
+                    if (inh.IsDark) dark++;
+                }
+                Debug.Log($"CRYSTAL HIT BLOCKED: {_team} crystal damage refused, inhibitors still alive ({total - dark} of {total} alive)");
                 return;
             }
 
             _hp = Mathf.Max(0f, _hp - packet.RawAmount);
+            Debug.Log($"CRYSTAL HIT: {_team} crystal took {packet.RawAmount} damage, hp now {_hp:F0}/{_maxHp:F0}");
             if (_hp <= 0f) Die();
         }
 
@@ -82,6 +97,11 @@ namespace Bainovia.Map
             if (hb != null) hb.gameObject.SetActive(false);
             string winner = (_team == TeamId.NorthStormborn) ? "Red" : "Blue";
             Debug.Log($"MATCH OVER: {_team} crystal destroyed");
+            AudioManager.Play("crystal_break");
+            AudioManager.StopAmbience();
+            var cam = FindAnyObjectByType<MobaCameraRig>();
+            if (cam != null) cam.TriggerCombatShake();
+            HitStop.Pause(0.08f);
             if (MobaMatchState.Instance != null) MobaMatchState.Instance.OnCrystalDestroyed(_team);
             // Freeze match.
             foreach (var sp in FindObjectsByType<MinionWaveSpawner>(FindObjectsSortMode.None))

@@ -13,6 +13,8 @@ using FishNet.Managing;
 using FishNet.Managing.Object;
 using FishNet.Object;
 using FishNet.Transporting.Tugboat;
+using Bainovia.Abilities;
+using Bainovia.AI;
 using Bainovia.Combat;
 using Bainovia.Core;
 using Bainovia.Data;
@@ -333,6 +335,9 @@ public static class BainoviaSceneBuilder
         {
             Debug.LogWarning("BainoviaGrade shader missing - post FX skipped.");
         }
+        // Phase 8: follow camera for normal play. MobaCameraRig disables itself
+        // under -lanedemo / -maptest so the gate cameras are untouched.
+        camObj.AddComponent<MobaCameraRig>();
     }
 
     /// <summary>MOBA systems kept in the scene: the slot save shell only (no ARPG managers).</summary>
@@ -340,6 +345,9 @@ public static class BainoviaSceneBuilder
     {
         var saveGO = new GameObject("SaveSystem");
         saveGO.AddComponent<GameSaveSystem>();
+        // Phase 8 self test: inert unless the player is started with -kitprobe.
+        var probeGO = new GameObject("MobaSelfTestProbe");
+        probeGO.AddComponent<MobaSelfTestProbe>();
     }
 
     // ---------------------------------------------------------------- navigation
@@ -372,8 +380,31 @@ public static class BainoviaSceneBuilder
                 parkedBossColliders.Add(c);
             }
         }
+        // Park tower and crystal colliders so they don't carve holes in the NavMesh.
+        var parkedStructColliders = new List<Collider>();
+        foreach (var t in Object.FindObjectsByType<TowerController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (t == null) continue;
+            foreach (var c in t.GetComponentsInChildren<Collider>(true))
+            {
+                if (c == null || !c.enabled) continue;
+                c.enabled = false;
+                parkedStructColliders.Add(c);
+            }
+        }
+        foreach (var cr in Object.FindObjectsByType<CrystalController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (cr == null) continue;
+            foreach (var c in cr.GetComponentsInChildren<Collider>(true))
+            {
+                if (c == null || !c.enabled) continue;
+                c.enabled = false;
+                parkedStructColliders.Add(c);
+            }
+        }
         NavMeshBuilder.CollectSources(bounds, envMask, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
         foreach (var c in parkedBossColliders) if (c != null) c.enabled = true;
+        foreach (var c in parkedStructColliders) if (c != null) c.enabled = true;
 
         var data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
         if (data == null)
@@ -575,11 +606,11 @@ public static class BainoviaSceneBuilder
         }
         WaveTeamData north = cfg.WaveTeams[0];
         WaveTeamData south = cfg.WaveTeams[1];
-        WaveTeamData waveDefaults = new WaveTeamData { MeleePerWave = 3, RangedPerWave = 2, SiegeEveryWaves = 3, SiegeCount = 1, FirstWaveDelaySeconds = 10f, WaveIntervalSeconds = 30f, SpawnSpacing = 1.6f };
+        WaveTeamData waveDefaults = new WaveTeamData { MeleePerWave = 6, RangedPerWave = 4, SiegeEveryWaves = 3, SiegeCount = 1, FirstWaveDelaySeconds = 10f, WaveIntervalSeconds = 30f, SpawnSpacing = 1.6f };
         if (north.MeleePerWave <= 0) north = waveDefaults;
         if (south.MeleePerWave <= 0) south = waveDefaults;
-        north.Team = TeamId.NorthStormborn; north.SpawnPosition = MobaMap.Ground(blueGate); north.LaneGoal = MobaMap.Ground(redGate);
-        south.Team = TeamId.SouthSpikslia; south.SpawnPosition = MobaMap.Ground(redGate); south.LaneGoal = MobaMap.Ground(blueGate);
+        north.Team = TeamId.NorthStormborn; north.SpawnPosition = MobaMap.Ground(blueGate); north.LaneGoal = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueCrystal));
+        south.Team = TeamId.SouthSpikslia; south.SpawnPosition = MobaMap.Ground(redGate); south.LaneGoal = MobaMap.Ground(MobaMap.BlueCrystal);
         cfg.WaveTeams[0] = north;
         cfg.WaveTeams[1] = south;
 
@@ -596,6 +627,19 @@ public static class BainoviaSceneBuilder
         }
         cfg.Towers = towers.ToArray();
 
+        // Phase 8 hero kit defaults (megaplan section 10.6). Existing valid
+        // values (e.g. a switched F summoner spell) are kept.
+        if (cfg.HeroMaxMana <= 0f) cfg.HeroMaxMana = 300f;
+        if (cfg.HeroManaRegen <= 0f) cfg.HeroManaRegen = 6f;
+        if (cfg.HeroArcanePower <= 0f) cfg.HeroArcanePower = 50f;
+        if (cfg.SummonerSpells == null || cfg.SummonerSpells.Length != 2 ||
+            cfg.SummonerSpells[0] == SummonerSpellId.None || cfg.SummonerSpells[1] == SummonerSpellId.None ||
+            cfg.SummonerSpells[0] == cfg.SummonerSpells[1] ||
+            (cfg.SummonerSpells[0] != SummonerSpellId.Flash && cfg.SummonerSpells[1] != SummonerSpellId.Flash))
+        {
+            cfg.SummonerSpells = new[] { SummonerSpellId.Flash, SummonerSpellId.CinderBrand };
+        }
+
         EditorUtility.SetDirty(cfg);
         AssetDatabase.SaveAssets();
         return cfg;
@@ -605,8 +649,11 @@ public static class BainoviaSceneBuilder
     {
         MatchConfig cfg = EnsureMatchConfig();
         CreateMobaMap();
+        EnsureAbilityAssets();
+        EnsureRuneAssets();
 
         NetworkObject heroNob = BuildHeroPrefab(cfg);
+        NetworkObject spiksNob = BuildHeroPrefab(cfg, "enemies/spiks_lion.fbx", "SpiksHero");
         var prefabs = new List<NetworkObject>();
         var spawnNobs = new List<NetworkObject>();
         var spawnPos = new List<Vector3>();
@@ -617,6 +664,41 @@ public static class BainoviaSceneBuilder
             spawnPos.Add(cfg.HeroSpawnPosition);
             spawnEuler.Add(new Vector3(0f, cfg.HeroSpawnYaw, 0f));
         }
+        // Spiks hero variant (second playable hero). Spawned at the same point
+        // but slightly offset so both coexist; the hero-select UI (Phase 18)
+        // chooses which one the player controls.
+        if (spiksNob != null)
+        {
+            prefabs.Add(spiksNob); spawnNobs.Add(spiksNob);
+            spawnPos.Add(cfg.HeroSpawnPosition + new Vector3(2f, 0f, 0f));
+            spawnEuler.Add(new Vector3(0f, cfg.HeroSpawnYaw, 0f));
+        }
+
+        // Phase 9: bot heroes (4 ally + 5 enemy) for 5v5.
+        Vector3 blueSpawn = MobaMap.Ground(MobaMap.BlueSpawn);
+        Vector3 redSpawn = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn));
+        string[] allyLabels = { "A1", "A2", "A3", "A4" };
+        string[] enemyLabels = { "E1", "E2", "E3", "E4", "E5" };
+        for (int i = 0; i < allyLabels.Length; i++)
+        {
+            int lane = (i < 3) ? i : -1;
+            NetworkObject b = BuildBotHeroPrefab(cfg, TeamId.NorthStormborn, allyLabels[i], $"Assets/_Heroes/Prefabs/BotHero_{allyLabels[i]}.prefab", lane);
+            if (b == null) continue;
+            prefabs.Add(b); spawnNobs.Add(b);
+            Vector3 off = new Vector3((i % 2) * 2f, 0f, (i / 2) * 2f);
+            spawnPos.Add(blueSpawn + off);
+            spawnEuler.Add(Vector3.zero);
+        }
+        for (int i = 0; i < enemyLabels.Length; i++)
+        {
+            int lane = (i < 3) ? i : -1;
+            NetworkObject b = BuildBotHeroPrefab(cfg, TeamId.SouthSpikslia, enemyLabels[i], $"Assets/_Heroes/Prefabs/BotHero_{enemyLabels[i]}.prefab", lane);
+            if (b == null) continue;
+            prefabs.Add(b); spawnNobs.Add(b);
+            Vector3 off = new Vector3((i % 2) * 2f, 0f, (i / 2) * 2f);
+            spawnPos.Add(redSpawn + off);
+            spawnEuler.Add(new Vector3(0f, 180f, 0f));
+        }
 
         NetworkObject northNob = BuildMinionPrefab("MinionNorth", new Color(0.45f, 0.72f, 1.20f, 1f), "Assets/_Heroes/Prefabs/MinionNorth.prefab");
         NetworkObject southNob = BuildMinionPrefab("MinionSouth", new Color(1.20f, 0.48f, 0.38f, 1f), "Assets/_Heroes/Prefabs/MinionSouth.prefab");
@@ -626,13 +708,17 @@ public static class BainoviaSceneBuilder
         // Wave spawners: one per lane gate, blue + red mirror (6 total).
         // Blue gates and their far ends, from MobaMap lanes.
         var blueGates = new[] { new Vector2(-90f, -55f), new Vector2(-55f, -55f), new Vector2(-55f, -90f) };
-        var blueGoals = new[] { new Vector2(60f, 90f), new Vector2(55f, 55f), new Vector2(90f, 60f) };
+        var blueGoals = new[] { new Vector2(78f, 78f), new Vector2(78f, 78f), new Vector2(78f, 78f) };
         for (int i = 0; i < blueGates.Length; i++)
         {
             Vector2 bg = blueGates[i], bg2 = blueGoals[i];
             Vector2 rg = MobaMap.Mirror(bg), rg2 = MobaMap.Mirror(bg2);
             // Waypoints come from MobaMap.BlueLanes (blue), mirrored for red.
             Vector2[] bPts = MobaMap.BlueLanes[i].BluePoints;
+            // Append enemy crystal so minions reach the base (nexus towers + inhibitors).
+            var bPtsList = new System.Collections.Generic.List<Vector2>(bPts);
+            bPtsList.Add(MobaMap.Mirror(MobaMap.BlueCrystal));
+            bPts = bPtsList.ToArray();
             Vector3[] bWp = new Vector3[bPts.Length];
             for (int k = 0; k < bPts.Length; k++) bWp[k] = MobaMap.Ground(bPts[k]);
             Vector3[] rWp = new Vector3[bPts.Length];
@@ -1334,8 +1420,12 @@ public static class BainoviaSceneBuilder
                 AddBox(iroot.transform, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(2f, 2.6f, 2f), blue);
                 AddBox(iroot.transform, "Base", new Vector3(0f, 0.25f, 0f), new Vector3(2.7f, 0.5f, 2.7f), wall);
                 AddRotatedBox(iroot.transform, "Gem", new Vector3(0f, 3.35f, 0f), new Vector3(0.95f, 1.4f, 0.95f), new Vector3(0f, 45f, 45f), inhibBlue);
+                // Trigger collider on Enemy layer: passable (no NavMesh block), but
+                // found by minion scans so minions can target it.
                 var col = iroot.AddComponent<BoxCollider>();
                 col.center = new Vector3(0f, 1.3f, 0f); col.size = new Vector3(2f, 2.6f, 2f);
+                col.isTrigger = true;
+                iroot.layer = LayerMask.NameToLayer("Enemy");
                 var ic = iroot.AddComponent<InhibitorController>();
                 ic.Init(TeamId.NorthStormborn, i);
                 iroot.AddComponent<InhibitorHealthBar>();
@@ -1348,8 +1438,12 @@ public static class BainoviaSceneBuilder
                 AddBox(iroot.transform, "Body", new Vector3(0f, 1.3f, 0f), new Vector3(2f, 2.6f, 2f), red);
                 AddBox(iroot.transform, "Base", new Vector3(0f, 0.25f, 0f), new Vector3(2.7f, 0.5f, 2.7f), wall);
                 AddRotatedBox(iroot.transform, "Gem", new Vector3(0f, 3.35f, 0f), new Vector3(0.95f, 1.4f, 0.95f), new Vector3(0f, 45f, 45f), inhibRed);
+                // Trigger collider on Enemy layer: passable (no NavMesh block), but
+                // found by minion scans so minions can target it.
                 var col = iroot.AddComponent<BoxCollider>();
                 col.center = new Vector3(0f, 1.3f, 0f); col.size = new Vector3(2f, 2.6f, 2f);
+                col.isTrigger = true;
+                iroot.layer = LayerMask.NameToLayer("Enemy");
                 var ic = iroot.AddComponent<InhibitorController>();
                 ic.Init(TeamId.SouthSpikslia, i);
                 iroot.AddComponent<InhibitorHealthBar>();
@@ -1915,31 +2009,324 @@ public static class BainoviaSceneBuilder
         return prefab != null ? prefab.GetComponent<NetworkObject>() : null;
     }
 
-    static NetworkObject BuildHeroPrefab(MatchConfig cfg)
+    // ---------------------------------------------------------------- Phase 8 ability kit
+    const string AbilityAssetDir = "Assets/Resources/Abilities";
+    static AbilityDefinitionSO abilityQ, abilityW, abilityE, abilityR;
+    static Material fxStorm, fxFrost, fxWind, fxSpirit, fxFlash, fxCinder, fxRimebind, fxWardspark, fxMenders;
+
+    /// <summary>Alpha-blended emissive material saved under Assets/Generated/Moba (asset file, safe in builds).</summary>
+    static Material MakeFxMaterial(string name, Color color, Color emission, float alpha)
     {
-        var root = new GameObject("Hero");
+        Color c = new Color(color.r, color.g, color.b, alpha);
+        var mat = MakeStdMaterial(name, c, 0.2f, emission);
+        mat.SetFloat("_Mode", 2f); // Standard shader Fade
+        mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        mat.SetInt("_ZWrite", 0);
+        mat.DisableKeyword("_ALPHATEST_ON");
+        mat.EnableKeyword("_ALPHABLEND_ON");
+        mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    static void EnsureAbilityFxMaterials()
+    {
+        fxStorm = MakeFxMaterial("AbilityFX_Storm", new Color(0.55f, 0.85f, 1f), new Color(0.25f, 0.75f, 1.4f) * 1.4f, 0.58f);
+        fxFrost = MakeFxMaterial("AbilityFX_Frost", new Color(0.65f, 0.9f, 1f), new Color(0.2f, 0.6f, 1.3f) * 1.3f, 0.5f);
+        fxWind = MakeFxMaterial("AbilityFX_Wind", new Color(0.6f, 1f, 0.85f), new Color(0.2f, 0.9f, 0.6f) * 1.1f, 0.45f);
+        fxSpirit = MakeFxMaterial("AbilityFX_Spirit", new Color(0.85f, 0.7f, 1f), new Color(0.6f, 0.35f, 1.2f) * 1.4f, 0.5f);
+        fxFlash = MakeFxMaterial("AbilityFX_Flash", new Color(1f, 0.92f, 0.6f), new Color(1.2f, 0.9f, 0.35f) * 1.6f, 0.55f);
+        fxCinder = MakeFxMaterial("AbilityFX_Cinder", new Color(1f, 0.5f, 0.2f), new Color(1.5f, 0.45f, 0.1f) * 1.6f, 0.6f);
+        fxRimebind = MakeFxMaterial("AbilityFX_Rimebind", new Color(0.6f, 0.85f, 0.95f), new Color(0.3f, 0.6f, 0.9f) * 1.2f, 0.5f);
+        fxWardspark = MakeFxMaterial("AbilityFX_Wardspark", new Color(1f, 0.95f, 0.6f), new Color(1.1f, 0.95f, 0.35f) * 1.5f, 0.55f);
+        fxMenders = MakeFxMaterial("AbilityFX_Menders", new Color(0.55f, 1f, 0.65f), new Color(0.25f, 1f, 0.45f) * 1.3f, 0.5f);
+    }
+
+    static AbilityDefinitionSO EnsureAbilityAsset(string fileName, System.Action<AbilityDefinitionSO> fill)
+    {
+        Directory.CreateDirectory(AbilityAssetDir);
+        string path = AbilityAssetDir + "/" + fileName + ".asset";
+        var so = AssetDatabase.LoadAssetAtPath<AbilityDefinitionSO>(path);
+        bool isNew = so == null;
+        if (isNew) so = ScriptableObject.CreateInstance<AbilityDefinitionSO>();
+        fill(so);
+        if (isNew) AssetDatabase.CreateAsset(so, path);
+        else EditorUtility.SetDirty(so);
+        return so;
+    }
+
+    /// <summary>
+    /// Creates/updates the four rune-ability assets (megaplan section 10.2) and
+    /// the shared ability FX materials. Code is the source of truth for the
+    /// tuning numbers; assets are only the runtime carriers.
+    /// </summary>
+    static void EnsureAbilityAssets()
+    {
+        EnsureAbilityFxMaterials();
+
+        abilityQ = EnsureAbilityAsset("Q_StormLance", a =>
+        {
+            a.AbilityId = "StormLance";
+            a.Geometry = AbilityGeometry.LinePierce;
+            a.DamageType = DamageType.Arcane;
+            a.BaseCooldownSeconds = 5.5f;
+            a.EnergyCost = 35f;
+            a.CastWindupSeconds = 0f;
+            a.BaseDamage = 70f;
+            a.MightRatio = 0f;
+            a.ArcaneRatio = 0.6f;
+            a.RangeMeters = 8f;
+            a.RadiusMeters = 0.6f; // 1.2 m wide line
+            a.CrowdControl = CCType.None;
+            a.CCDurationSeconds = 0f;
+            a.SlowPercent = 0f; a.DamageAmpPercent = 0f; a.DamageAmpSeconds = 0f;
+            a.SelfHastePercent = 0f; a.SelfHasteSeconds = 0f;
+            a.NextAttackBonusFlat = 0f; a.NextAttackBonusSeconds = 0f; a.NextAttackSlowPercent = 0f; a.NextAttackSlowSeconds = 0f;
+        });
+
+        abilityW = EnsureAbilityAsset("W_FrostBloom", a =>
+        {
+            a.AbilityId = "FrostBloom";
+            a.Geometry = AbilityGeometry.GroundCircleAoE;
+            a.DamageType = DamageType.Arcane;
+            a.BaseCooldownSeconds = 10f;
+            a.EnergyCost = 45f;
+            a.CastWindupSeconds = 0f;
+            a.BaseDamage = 60f;
+            a.MightRatio = 0f;
+            a.ArcaneRatio = 0.4f;
+            a.RangeMeters = 7f;
+            a.RadiusMeters = 2.5f;
+            a.CrowdControl = CCType.Slow;
+            a.CCDurationSeconds = 1.5f; // slow duration
+            a.SlowPercent = 0.35f; a.DamageAmpPercent = 0f; a.DamageAmpSeconds = 0f;
+            a.SelfHastePercent = 0f; a.SelfHasteSeconds = 0f;
+            a.NextAttackBonusFlat = 0f; a.NextAttackBonusSeconds = 0f; a.NextAttackSlowPercent = 0f; a.NextAttackSlowSeconds = 0f;
+        });
+
+        abilityE = EnsureAbilityAsset("E_WindSurge", a =>
+        {
+            a.AbilityId = "WindSurge";
+            a.Geometry = AbilityGeometry.SelfBuff;
+            a.DamageType = DamageType.Arcane;
+            a.BaseCooldownSeconds = 14f;
+            a.EnergyCost = 30f;
+            a.CastWindupSeconds = 0f;
+            a.BaseDamage = 0f;
+            a.MightRatio = 0f;
+            a.ArcaneRatio = 0f;
+            a.RangeMeters = 0f;
+            a.RadiusMeters = 0f;
+            a.CrowdControl = CCType.None;
+            a.CCDurationSeconds = 0f;
+            a.SlowPercent = 0f; a.DamageAmpPercent = 0f; a.DamageAmpSeconds = 0f;
+            a.SelfHastePercent = 0.35f; a.SelfHasteSeconds = 2.5f;
+            a.NextAttackBonusFlat = 40f; a.NextAttackBonusSeconds = 4f; a.NextAttackSlowPercent = 0.15f; a.NextAttackSlowSeconds = 1f;
+        });
+
+        abilityR = EnsureAbilityAsset("R_SpiritVerdict", a =>
+        {
+            a.AbilityId = "SpiritVerdict";
+            a.Geometry = AbilityGeometry.GroundCircleAoE;
+            a.DamageType = DamageType.Arcane;
+            a.BaseCooldownSeconds = 60f;
+            a.EnergyCost = 100f;
+            a.CastWindupSeconds = 0.6f; // telegraphed ring, then eruption
+            a.BaseDamage = 160f;
+            a.MightRatio = 0f;
+            a.ArcaneRatio = 0.9f;
+            a.RangeMeters = 8f;
+            a.RadiusMeters = 4f;
+            a.CrowdControl = CCType.Slow;
+            a.CCDurationSeconds = 1.2f; // slow duration
+            a.SlowPercent = 0.30f;
+            a.DamageAmpPercent = 0.12f;  // target takes +12% damage for 3 s
+            a.DamageAmpSeconds = 3f;
+            a.SelfHastePercent = 0f; a.SelfHasteSeconds = 0f;
+            a.NextAttackBonusFlat = 0f; a.NextAttackBonusSeconds = 0f; a.NextAttackSlowPercent = 0f; a.NextAttackSlowSeconds = 0f;
+        });
+
+        AssetDatabase.SaveAssets();
+    }
+
+    static void EnsureRuneAssets()
+    {
+        Directory.CreateDirectory("Assets/Resources/Runes");
+        EnsureRuneAsset("Rune_Storm", r =>
+        {
+            r.RuneId = 101; r.RuneName = "Storm Rune"; r.ShardCost = 0; r.IsCapstone = false;
+            r.PassiveStats.Clear();
+            r.MutatesSlot = true; r.TargetSlot = AbilitySlot.SkillQ;
+            r.CooldownMultiplier = 0.8f; r.RadiusBonusMeters = 0f; r.BonusFlatDamage = 20f;
+        });
+        EnsureRuneAsset("Rune_Frost", r =>
+        {
+            r.RuneId = 102; r.RuneName = "Frost Rune"; r.ShardCost = 0; r.IsCapstone = false;
+            r.PassiveStats.Clear();
+            r.MutatesSlot = true; r.TargetSlot = AbilitySlot.SkillQ;
+            r.CooldownMultiplier = 1f; r.RadiusBonusMeters = 1f; r.BonusFlatDamage = 10f;
+        });
+    }
+
+    static RuneItemSO EnsureRuneAsset(string fileName, System.Action<RuneItemSO> fill)
+    {
+        string path = "Assets/Resources/Runes/" + fileName + ".asset";
+        var so = AssetDatabase.LoadAssetAtPath<RuneItemSO>(path);
+        bool isNew = so == null;
+        if (isNew) so = ScriptableObject.CreateInstance<RuneItemSO>();
+        fill(so);
+        if (isNew) AssetDatabase.CreateAsset(so, path);
+        else EditorUtility.SetDirty(so);
+        return so;
+    }
+
+    static NetworkObject BuildHeroPrefab(MatchConfig cfg, string modelPath = "ursian/UNITY CHAR.fbx", string heroName = "Hero")
+    {
+        var root = new GameObject(heroName);
         root.transform.position = new Vector3(0f, -300f, 0f);
 
         var cc = root.AddComponent<CharacterController>();
-        cc.height = 2.3f;
+        float heroHeight = modelPath.Contains("spiks") ? 2.6f : 2.3f;
+        cc.height = heroHeight;
         cc.radius = 0.55f;
-        cc.center = new Vector3(0f, 1.15f, 0f);
+        cc.center = new Vector3(0f, heroHeight * 0.5f, 0f);
 
         root.AddComponent<NetworkObject>();
         var motor = root.AddComponent<NetworkHeroMotor>();
         var motorSo = new SerializedObject(motor);
         motorSo.FindProperty("_team").intValue = (int)cfg.HeroTeam;
         motorSo.FindProperty("_maxHealth").floatValue = cfg.HeroMaxHealth;
+        motorSo.FindProperty("_maxMana").floatValue = cfg.HeroMaxMana;
+        motorSo.FindProperty("_manaRegenPerSecond").floatValue = cfg.HeroManaRegen;
+        motorSo.FindProperty("_baseArcanePower").floatValue = cfg.HeroArcanePower;
         motorSo.ApplyModifiedPropertiesWithoutUndo();
-        AttachModel(root, "Model", "ursian/UNITY CHAR.fbx", 2.3f, false);
+        float heroScale = modelPath.Contains("spiks") ? 2.6f : 2.3f;
+        AttachModel(root, "Model", modelPath, heroScale, false);
         // Phase 4: cyan rune ring under the werebear's feet + small blue fill
         // light so the hero separates from snow, minions and the lane stone.
-        CreateHeroAura(root);
+        CreateHeroAura(root, heroName.Contains("Spiks"));
 
-        const string path = "Assets/_Heroes/Prefabs/Hero.prefab";
+        // Phase 8: server-authoritative kit caster (Q/W/E/R assets + D/F
+        // summoner spells from MatchConfig) and the owner-only input script.
+        if (abilityQ == null) EnsureAbilityAssets();
+        var caster = root.AddComponent<AbilityCaster>();
+        var cso = new SerializedObject(caster);
+        cso.FindProperty("_targetMask").intValue = ~0;
+        var eq = cso.FindProperty("_equippedAbilities");
+        eq.arraySize = AbilityCaster.SlotCount;
+        for (int i = 0; i < eq.arraySize; i++) eq.GetArrayElementAtIndex(i).objectReferenceValue = null;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.SkillQ).objectReferenceValue = abilityQ;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.SkillW).objectReferenceValue = abilityW;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.SkillE).objectReferenceValue = abilityE;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.UltimateR).objectReferenceValue = abilityR;
+        SummonerSpellId spellD = cfg.SummonerSpells != null && cfg.SummonerSpells.Length == 2 ? cfg.SummonerSpells[0] : SummonerSpellId.Flash;
+        SummonerSpellId spellF = cfg.SummonerSpells != null && cfg.SummonerSpells.Length == 2 ? cfg.SummonerSpells[1] : SummonerSpellId.CinderBrand;
+        if (spellD == SummonerSpellId.None) spellD = SummonerSpellId.Flash;
+        if (spellF == SummonerSpellId.None) spellF = SummonerSpellId.CinderBrand;
+        cso.FindProperty("_spellD").intValue = (int)spellD;
+        cso.FindProperty("_spellF").intValue = (int)spellF;
+        cso.FindProperty("_fxStorm").objectReferenceValue = fxStorm;
+        cso.FindProperty("_fxFrost").objectReferenceValue = fxFrost;
+        cso.FindProperty("_fxWind").objectReferenceValue = fxWind;
+        cso.FindProperty("_fxSpirit").objectReferenceValue = fxSpirit;
+        cso.FindProperty("_fxFlash").objectReferenceValue = fxFlash;
+        cso.FindProperty("_fxCinder").objectReferenceValue = fxCinder;
+        cso.FindProperty("_fxRimebind").objectReferenceValue = fxRimebind;
+        cso.FindProperty("_fxWardspark").objectReferenceValue = fxWardspark;
+        cso.FindProperty("_fxMenders").objectReferenceValue = fxMenders;
+        cso.ApplyModifiedPropertiesWithoutUndo();
+        root.AddComponent<HeroAbilityInput>();
+
+        string path = "Assets/_Heroes/Prefabs/" + heroName + ".prefab";
         SetPrefabAssetHash(root, path);
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+        Object.DestroyImmediate(root);
+        // Unity sometimes fails to resolve the AbilityCaster script GUID when
+        // saving this prefab during a batch build (the component lands with a
+        // null script reference). Patch the saved asset so the GUID is correct.
+        try
+        {
+            string txt = File.ReadAllText(path);
+            string bad = "  m_Script: {fileID: 0}\n  m_Name: \n  m_EditorClassIdentifier: Assembly-CSharp::Bainovia.Abilities.AbilityCaster";
+            string good = "  m_Script: {fileID: 11500000, guid: 9b21ef47913d4f0a97bb47e34a074dda, type: 3}\n  m_Name: \n  m_EditorClassIdentifier: Assembly-CSharp::Bainovia.Abilities.AbilityCaster";
+            if (txt.Contains(bad)) { File.WriteAllText(path, txt.Replace(bad, good)); }
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            AssetDatabase.ForceReserializeAssets(new[] { path });
+        }
+        catch (System.Exception e) { Debug.LogWarning("Hero prefab AbilityCaster GUID patch failed: " + e.Message); }
+        return prefab != null ? prefab.GetComponent<NetworkObject>() : null;
+    }
+
+    static NetworkObject BuildBotHeroPrefab(MatchConfig cfg, TeamId team, string label, string path, int laneIndex = -1)
+    {
+        var root = new GameObject("BotHero_" + label);
+        root.transform.position = new Vector3(0f, -310f, 0f);
+
+        var cc = root.AddComponent<CharacterController>();
+        cc.height = 2.3f;
+        cc.radius = 0.55f;
+        cc.center = new Vector3(0f, 1.15f, 0f);
+
+        var agent = root.AddComponent<NavMeshAgent>();
+        agent.radius = 0.55f;
+        agent.height = 2.3f;
+        agent.speed = 4.4f;
+        agent.acceleration = 40f;
+        agent.angularSpeed = 720f;
+        agent.stoppingDistance = 1.5f;
+
+        root.AddComponent<NetworkObject>();
+        var motor = root.AddComponent<NetworkHeroMotor>();
+        var motorSo = new SerializedObject(motor);
+        motorSo.FindProperty("_team").intValue = (int)team;
+        motorSo.FindProperty("_maxHealth").floatValue = cfg.HeroMaxHealth;
+        motorSo.FindProperty("_maxMana").floatValue = cfg.HeroMaxMana;
+        motorSo.FindProperty("_manaRegenPerSecond").floatValue = cfg.HeroManaRegen;
+        motorSo.FindProperty("_baseArcanePower").floatValue = cfg.HeroArcanePower;
+        motorSo.ApplyModifiedPropertiesWithoutUndo();
+        AttachModel(root, "Model", "ursian/UNITY CHAR.fbx", 2.3f, false);
+        CreateHeroAura(root, false);
+
+        if (abilityQ == null) EnsureAbilityAssets();
+        var caster = root.AddComponent<AbilityCaster>();
+        var cso = new SerializedObject(caster);
+        cso.FindProperty("_targetMask").intValue = ~0;
+        var eq = cso.FindProperty("_equippedAbilities");
+        eq.arraySize = AbilityCaster.SlotCount;
+        for (int i = 0; i < eq.arraySize; i++) eq.GetArrayElementAtIndex(i).objectReferenceValue = null;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.SkillQ).objectReferenceValue = abilityQ;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.SkillW).objectReferenceValue = abilityW;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.SkillE).objectReferenceValue = abilityE;
+        eq.GetArrayElementAtIndex((int)AbilitySlot.UltimateR).objectReferenceValue = abilityR;
+        SummonerSpellId spellD = SummonerSpellId.Flash;
+        SummonerSpellId spellF = SummonerSpellId.CinderBrand;
+        cso.FindProperty("_spellD").intValue = (int)spellD;
+        cso.FindProperty("_spellF").intValue = (int)spellF;
+        cso.FindProperty("_fxStorm").objectReferenceValue = fxStorm;
+        cso.FindProperty("_fxFrost").objectReferenceValue = fxFrost;
+        cso.FindProperty("_fxWind").objectReferenceValue = fxWind;
+        cso.FindProperty("_fxSpirit").objectReferenceValue = fxSpirit;
+        cso.FindProperty("_fxFlash").objectReferenceValue = fxFlash;
+        cso.FindProperty("_fxCinder").objectReferenceValue = fxCinder;
+        cso.FindProperty("_fxRimebind").objectReferenceValue = fxRimebind;
+        cso.FindProperty("_fxWardspark").objectReferenceValue = fxWardspark;
+        cso.FindProperty("_fxMenders").objectReferenceValue = fxMenders;
+        cso.ApplyModifiedPropertiesWithoutUndo();
+
+        var brain = root.AddComponent<UtilityBotBrain>();
+        var bso = new SerializedObject(brain);
+        bso.FindProperty("_team").intValue = (int)team;
+        bso.FindProperty("_laneIndex").intValue = laneIndex;
+        bso.ApplyModifiedPropertiesWithoutUndo();
+
+        string safe = label.Replace(" ", "_");
+        string prefabPath = $"Assets/_Heroes/Prefabs/BotHero_{safe}.prefab";
+        SetPrefabAssetHash(root, prefabPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(prefabPath));
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
         Object.DestroyImmediate(root);
         return prefab != null ? prefab.GetComponent<NetworkObject>() : null;
     }
@@ -2117,6 +2504,13 @@ public static class BainoviaSceneBuilder
         var nm = nmGo.AddComponent<NetworkManager>();
         var so = new SerializedObject(nm);
         so.FindProperty("_spawnablePrefabs").objectReferenceValue = defaultPrefabObjects;
+        // Scene-owned NetworkManager: FishNet defaults to DontDestroyOnLoad +
+        // PersistenceType.DestroyNewest, which kept the old server alive across a
+        // scene reload (Continue / Load / Restart) and silently destroyed the new
+        // scene's NetworkManager + MatchBootstrap, so no hero or minion waves ever
+        // spawned in normal play after Continue. With it scene-owned, the reload
+        // shuts the old server down and the new MatchBootstrap spawns the match.
+        so.FindProperty("_dontDestroyOnLoad").boolValue = false;
         so.ApplyModifiedPropertiesWithoutUndo();
 
         var boot = nmGo.AddComponent<MatchBootstrap>();
@@ -2726,7 +3120,7 @@ public static class BainoviaSceneBuilder
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogDensity = 0.0045f;
-        RenderSettings.fogColor = new Color(0.110f, 0.160f, 0.255f);
+        RenderSettings.fogColor = new Color(0.110f, 0.160f, 0.270f);
 
         // Kill the default bright skybox so a stale clearFlags/Camera can never
         // flood the frame with pale blue in the built player.
@@ -3269,7 +3663,7 @@ public static class BainoviaSceneBuilder
         return tex;
     }
 
-    static void CreateHeroAura(GameObject player)
+    static void CreateHeroAura(GameObject player, bool spiks = false)
     {
         var aura = new GameObject("StormAuraRing");
         aura.transform.SetParent(player.transform, false);
@@ -3286,7 +3680,7 @@ public static class BainoviaSceneBuilder
         EnsurePngTexture(ringPath, 128, (x, y) => RuneRingPixel(x, y, 128), true, Vector4.zero, TextureWrapMode.Clamp, false);
         sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ringPath);
         var auraMat = new Material(PickSpriteShader());
-        auraMat.color = new Color(0.55f, 0.85f, 1f, 0.88f);
+        auraMat.color = spiks ? new Color(1f, 0.55f, 0.25f, 0.88f) : new Color(0.55f, 0.85f, 1f, 0.88f);
         auraMat = SaveMobaMaterial(auraMat, "HeroAuraRing");
         sr.sharedMaterial = auraMat;
         sr.sortingOrder = 1;
@@ -3298,7 +3692,7 @@ public static class BainoviaSceneBuilder
         heroLight.transform.localPosition = new Vector3(0f, 1.6f, 0f);
         var hl = heroLight.AddComponent<Light>();
         hl.type = LightType.Point;
-        hl.color = new Color(0.34f, 0.66f, 1f);
+        hl.color = spiks ? new Color(1f, 0.45f, 0.15f) : new Color(0.34f, 0.66f, 1f);
         hl.range = 5.8f;
         hl.intensity = 1.3f;
         hl.shadows = LightShadows.None;
@@ -6436,7 +6830,7 @@ public static class BainoviaSceneBuilder
         // NOTE: MakeImage/MakeText set pivot (0.5, 0.5) and anchoredPosition = pos,
         // so pos is the element CENTER relative to its anchor corner. Offsets below
         // are center positions chosen so each panel sits fully on screen.
-        var scorePanel = MakeImage(rt, "ScorePanel", panelBg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -34), new Vector2(520, 52));
+        var scorePanel = MakeImage(rt, "ScorePanel", panelBg, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -52), new Vector2(520, 96));
         StylePanel(scorePanel, gold);
         var blueScore = MakeText((RectTransform)scorePanel.transform, "BlueScore", "0", 26, blueTeam, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(48, 0), new Vector2(80, 40), TextAnchor.MiddleCenter);
         AddTextOutline(blueScore, 1f);
@@ -6444,6 +6838,12 @@ public static class BainoviaSceneBuilder
         AddTextOutline(redScore, 1f);
         var bossCd = MakeText((RectTransform)scorePanel.transform, "BossCountdown", "Boss 0:00", 14, new Color(1f, 0.9f, 0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(200, 24), TextAnchor.MiddleCenter);
         AddTextOutline(bossCd, 0.8f);
+        var campTimer = MakeText((RectTransform)scorePanel.transform, "CampTimer", "Camps 0:00", 12, new Color(0.7f, 0.9f, 0.7f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -22), new Vector2(200, 18), TextAnchor.MiddleCenter);
+        AddTextOutline(campTimer, 0.6f);
+        var waveTimer = MakeText((RectTransform)scorePanel.transform, "WaveTimer", "Wave 0:00", 12, new Color(0.9f, 0.9f, 0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(200, 18), TextAnchor.MiddleCenter);
+        AddTextOutline(waveTimer, 0.6f);
+        var inhTimer = MakeText((RectTransform)scorePanel.transform, "InhibitorTimer", "Inh 0:00", 12, new Color(0.9f, 0.6f, 0.9f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -58), new Vector2(200, 18), TextAnchor.MiddleCenter);
+        AddTextOutline(inhTimer, 0.6f);
 
         // ---------------- kill feed under score ----------------
         var killFeed = MakeImage(rt, "KillFeed", new Color(0,0,0,0f), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -122), new Vector2(420, 90));
@@ -6673,6 +7073,9 @@ public static class BainoviaSceneBuilder
         shopPanel.gameObject.SetActive(false);
         var shopUI = canvas.gameObject.AddComponent<ShopPanelUI>();
         shopUI.panel = shopPanel.gameObject;
+        canvas.gameObject.AddComponent<ScoreboardUI>();
+        canvas.gameObject.AddComponent<ControlsHintUI>();
+        canvas.gameObject.AddComponent<HeroSelectUI>();
 
         // Dialogue refs captured by caller via uiDialogue* fields set below
         uiDialogueSpeaker = dlgTitle.gameObject;
@@ -6880,6 +7283,12 @@ public static class BainoviaSceneBuilder
             AudioDef("frost_brute_voice", "SFX/Enemies/frost_brute_voice.wav", 0.75f, 0.93f, 1.05f, 2.0f),
             AudioDef("boss_roar", "SFX/Enemies/boss_roar.wav", 0.95f, 0.97f, 1.03f, 1.5f),
             AudioDef("enemy_death", "SFX/Enemies/enemy_death.wav", 0.75f, 0.92f, 1.06f, 0.1f),
+            AudioDef("tower_shot", "SFX/Combat/melee_swing.wav", 0.5f, 0.9f, 1.1f, 0.15f),
+            AudioDef("inhibitor_break", "SFX/Enemies/enemy_death.wav", 0.8f, 0.9f, 1.1f, 0.5f),
+            AudioDef("crystal_break", "SFX/Enemies/boss_roar.wav", 0.95f, 0.97f, 1.03f, 1.5f),
+            AudioDef("level_up", "SFX/Combat/combo_stormfrost.wav", 0.8f, 1f, 1f, 0.5f),
+            AudioDef("purchase", "SFX/UI/ui_click.wav", 0.6f, 1f, 1f, 0.1f),
+            AudioDef("rune_socket", "SFX/Combat/rune_cast.wav", 0.6f, 0.95f, 1.06f, 0.08f),
             AudioDef("wind_loop", "Ambience/wind_loop.wav", 1f, 1f, 1f, 0f),
         };
         mgr.clips = defs.ToArray();

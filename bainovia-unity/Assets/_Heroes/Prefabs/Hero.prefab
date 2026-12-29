@@ -3483,6 +3483,8 @@ GameObject:
   - component: {fileID: 6589130766778420680}
   - component: {fileID: 3912460285412482657}
   - component: {fileID: 6100618539520054765}
+  - component: {fileID: 6382129726589205816}
+  - component: {fileID: 2046067169114824295}
   m_Layer: 0
   m_Name: Hero
   m_TagString: Untagged
@@ -3612,3 +3614,61 @@ MonoBehaviour:
   _team: 1
   _maxHealth: 600
   _respawnDelaySeconds: 5
+  _maxMana: 300
+  _manaRegenPerSecond: 6
+  _baseArcanePower: 50
+  AutoplayEnabled: 0
+  _autoplayMove: {x: 0, y: 0}
+  _autoplayYaw: 0
+  _autoplayJump: 0
+  _autoplayDash: 0
+--- !u!114 &6382129726589205816
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9190319712250460148}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b21ef47913d4f0a97bb47e34a074dda, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Bainovia.Abilities.AbilityCaster
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 3912460285412482657}
+  _networkObjectCache: {fileID: 0}
+  _targetMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  _equippedAbilities:
+  - {fileID: 0}
+  - {fileID: 11400000, guid: 880c06f213717d24dab81ddf2700d59c, type: 2}
+  - {fileID: 11400000, guid: c0619512fad2e744b893282629e53c9a, type: 2}
+  - {fileID: 11400000, guid: f3f962461fdb71947abdd1a96a031f8c, type: 2}
+  - {fileID: 0}
+  - {fileID: 11400000, guid: d0497035f340a3d408c176681b0e8679, type: 2}
+  - {fileID: 0}
+  - {fileID: 0}
+  _spellD: 1
+  _spellF: 2
+  _fxStorm: {fileID: 2100000, guid: 3fee146821ac0f04295741bc99bd77f2, type: 2}
+  _fxFrost: {fileID: 2100000, guid: 82538260485a80b48b6ca016a0d547fa, type: 2}
+  _fxWind: {fileID: 2100000, guid: 010cf28167cfedf479f1e8319da96fbb, type: 2}
+  _fxSpirit: {fileID: 2100000, guid: 5f7bcd5244fca0049854283f0c63a446, type: 2}
+  _fxFlash: {fileID: 2100000, guid: b24848532d67c0c46b7771521fae2421, type: 2}
+  _fxCinder: {fileID: 2100000, guid: ceee780969e14934d9f38b60b7c94690, type: 2}
+  _fxRimebind: {fileID: 2100000, guid: edac5ea6558ab5b43843bb386fc51e37, type: 2}
+  _fxWardspark: {fileID: 2100000, guid: c88a6d795420dbc47bbf0e09fa111f06, type: 2}
+  _fxMenders: {fileID: 2100000, guid: 67ae619d40113584d9cec5394e4c54d6, type: 2}
+--- !u!114 &2046067169114824295
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9190319712250460148}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 25cc7cc425828fd48aac3f5c208cc62e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Bainovia.Heroes.HeroAbilityInput

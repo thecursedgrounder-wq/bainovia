@@ -83,20 +83,21 @@ namespace Bainovia.Data
         // respawn this many seconds after a boss dies.
         public const float BossFirstSpawnSeconds = 240f;
         public const float BossRespawnSeconds = 180f;
+        public const float CampRespawnSeconds = 90f;
         public const float CampDiskRadius = 2.5f;
         public const float MountainSize = 14f;
 
         // Gold rewards.
         public const int HeroKillGold = 300;
-        public const int MinionGoldMelee = 20;
-        public const int MinionGoldRanged = 15;
-        public const int MinionGoldSiege = 40;
+        public const int MinionGoldMelee = 22;
+        public const int MinionGoldRanged = 17;
+        public const int MinionGoldSiege = 45;
 
         // Shop range (blue base shop and traders).
         public const float ShopRadius = 8f;
 
         // Hero basic attack (one data place for combat numbers).
-        public const float HeroBaseDamage = 50f;
+        public const float HeroBaseDamage = 55f;
         public const float HeroBaseAttackSpeed = 1f;
         public const float HeroAttackRange = 3f;
         public const float HeroAttackFrontDot = 0.3f;
@@ -131,10 +132,10 @@ namespace Bainovia.Data
         {
             new PlaceDef { Name = "ThunderWolf", Point = new Vector2(-60f, -30f) },
             new PlaceDef { Name = "RuneStalker", Point = new Vector2(-40f, 0f) },
-            new PlaceDef { Name = "Spiks", Point = new Vector2(-66f, 40f) },
+            new PlaceDef { Name = "Spikling", Point = new Vector2(-66f, 40f) },
             new PlaceDef { Name = "FrostBrute", Point = new Vector2(-32f, -64f) },
             new PlaceDef { Name = "FrostBrute", Point = new Vector2(12f, -40f) },
-            new PlaceDef { Name = "Spiks", Point = new Vector2(36f, -64f) },
+            new PlaceDef { Name = "Spikling", Point = new Vector2(36f, -64f) },
             new PlaceDef { Name = "Abandoned", Point = new Vector2(4f, -68f) }
         };
 

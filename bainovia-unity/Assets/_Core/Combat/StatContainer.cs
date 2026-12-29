@@ -38,6 +38,28 @@ namespace Bainovia.Combat
             return removed;
         }
 
+        /// <summary>True when at least one live modifier from this source is present.</summary>
+        public bool HasModifierFromSource(int sourceId)
+        {
+            for (int i = 0; i < _modifiers.Count; i++)
+            {
+                if (_modifiers[i].SourceId == sourceId) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Sum of the modifier values a single source currently adds to a stat (0 when absent).</summary>
+        public float GetModifierTotal(int sourceId, StatType stat)
+        {
+            float sum = 0f;
+            for (int i = 0; i < _modifiers.Count; i++)
+            {
+                if (_modifiers[i].SourceId == sourceId && _modifiers[i].Stat == stat)
+                    sum += _modifiers[i].Value;
+            }
+            return sum;
+        }
+
         public void TickExpirations(uint currentServerTick)
         {
             for (int i = _modifiers.Count - 1; i >= 0; i--)
@@ -106,6 +128,14 @@ namespace Bainovia.Combat
                     return Mathf.Clamp(value, 0f, 0.45f);
                 case StatType.DamageReduction:
                     return Mathf.Clamp(value, -0.5f, 0.75f);
+                case StatType.DamageAmp:
+                    // Phase 8: Rimebind applies DamageAmp -0.30 to the victim
+                    // (their outgoing damage drops 30% in CombatMath). CombatMath
+                    // already floors the net modifier at 0.1, so a bounded
+                    // negative amp is safe.
+                    return Mathf.Clamp(value, -0.5f, 1.5f);
+                case StatType.HealingReduction:
+                    return Mathf.Clamp(value, 0f, 0.9f);
                 default:
                     return Mathf.Max(0f, value);
             }

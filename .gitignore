@@ -35,6 +35,29 @@ npm-debug.log*
 # ===== Large local build/prototype files (keep on disk, not in git) =====
 08_Builds/proto.glb
 
+# ===== Unity generated folders (never commit) =====
+bainovia-unity/Builds/
+bainovia-unity/Library/
+bainovia-unity/Temp/
+bainovia-unity/Logs/
+
+# ===== Local scratch and captures (never commit) =====
+verify_shots/
+.opencode/
+*.bmp
+*.zip
+analyze_frame.py
+capture_frame.ps1
+gameplay_screenshot.png
+gate_analysis.txt
+gatesum.py
+handoff_p*.txt
+handoff_update.txt
+p7_*.ps1
+p7_metrics.py
+p7_run.ps1
+capture.bmp
+
 # ===== Root scratch screenshots and temporary inspection output (root only) =====
 /shot_*.png
 /shot_*.jpg

@@ -66,6 +66,59 @@ public class GameSaveSystem : MonoBehaviour
         return Path.Combine(GetSaveDirectory(), "slot" + slot + ".json");
     }
 
+    public static void SaveMatchHistory(string result, float duration, int kills, int deaths, int assists)
+    {
+        string prev = PlayerPrefs.GetString("bn.matchhistory", "");
+        string entry = $"{result}|{duration:F0}|{kills}/{deaths}/{assists}";
+        string next = string.IsNullOrEmpty(prev) ? entry : (entry + "\n" + prev);
+        string[] lines = next.Split('\n');
+        if (lines.Length > 10)
+        {
+            System.Array.Resize(ref lines, 10);
+            next = string.Join("\n", lines);
+        }
+        PlayerPrefs.SetString("bn.matchhistory", next);
+        PlayerPrefs.Save();
+    }
+
+    public static int GetMMR() { return PlayerPrefs.GetInt("bn.mmr", 1000); }
+    public static void AddMMR(int delta) { PlayerPrefs.SetInt("bn.mmr", GetMMR() + delta); PlayerPrefs.Save(); }
+    public static string GetRankTier()
+    {
+        int m = GetMMR();
+        if (m < 900) return "Bronze";
+        if (m < 1100) return "Silver";
+        if (m < 1300) return "Gold";
+        return "Diamond";
+    }
+
+    private static float replaySpeed = 1f;
+    public static float ReplaySpeed { get { return replaySpeed; } }
+    public static void SetReplaySpeed(float s) { replaySpeed = Mathf.Clamp(s, 1f, 4f); Time.timeScale = replaySpeed; }
+    public static void SaveReplay(string data)
+    {
+        var dir = System.IO.Path.Combine(Application.persistentDataPath, "replays");
+        System.IO.Directory.CreateDirectory(dir);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "last.replay"), data);
+    }
+    public static string LoadReplay()
+    {
+        var path = System.IO.Path.Combine(Application.persistentDataPath, "replays", "last.replay");
+        if (!System.IO.File.Exists(path)) return "";
+        return System.IO.File.ReadAllText(path);
+    }
+
+    public static bool IsFirstRun()
+    {
+        return PlayerPrefs.GetInt("bn.firstrun", 1) == 1;
+    }
+
+    public static void MarkFirstRunDone()
+    {
+        PlayerPrefs.SetInt("bn.firstrun", 0);
+        PlayerPrefs.Save();
+    }
+
     public string GetSavePath()
     {
         return SlotPath(activeSlot > 0 ? activeSlot : 1);

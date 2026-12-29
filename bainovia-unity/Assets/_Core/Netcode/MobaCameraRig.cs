@@ -1,0 +1,155 @@
+using System;
+using UnityEngine;
+using Bainovia.Heroes;
+
+namespace Bainovia.Netcode
+{
+    /// <summary>
+    /// League-style follow camera for normal play (Phase 8). Sits on MainCamera
+    /// next to BainoviaPostFX and never touches the grade.
+    ///   - Disabled entirely when launched with -lanedemo / -maptest so the
+    ///     frozen section-6 gate cameras and captures stay byte-for-byte on
+    ///     their old path.
+    ///   - While any menu / pause / defeat screen is blocking (GameScreensUI)
+    ///     it leaves the camera at the scene's overview framing, so the main
+    ///     menu background still shows the whole map.
+    ///   - During play it follows the local hero at a fixed ~52 degree pitch
+    ///     and fixed yaw (0), mouse wheel zooms 26..56 m.
+    /// </summary>
+    public sealed class MobaCameraRig : MonoBehaviour
+    {
+        [SerializeField] private float _pitchDegrees = 52f;
+        [SerializeField] private float _distance = 36f;
+        [SerializeField] private float _minDistance = 26f;
+        [SerializeField] private float _maxDistance = 56f;
+        [SerializeField] private float _zoomStep = 3f;
+        [SerializeField] private float _minHeight = 10f;
+        [SerializeField] private float _followSharpness = 11f;
+        [SerializeField] private float _yawDegrees = 0f;
+
+        private NetworkHeroMotor _target;
+        private bool _following;
+        private bool _spectator;
+        private Vector3 _focus;
+        private float _shakeTimer;
+        public void TriggerCombatShake() { _shakeTimer = 0.25f; }
+        private float _cullTimer;
+
+        private void Awake()
+        {
+            if (HasArg("-lanedemo") || HasArg("-maptest"))
+            {
+                enabled = false;
+                return;
+            }
+            // The legacy ARPG orbit controller must never fight this rig.
+            var legacy = GetComponent<CameraController>();
+            if (legacy != null) legacy.enabled = false;
+        }
+
+        private NetworkHeroMotor FindTarget()
+        {
+            NetworkHeroMotor first = null;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                if (h == null) continue;
+                if (h.IsOwner) return h;
+                if (first == null) first = h;
+            }
+            return first;
+        }
+
+        private void LateUpdate()
+        {
+            if (GameScreensUI.IsBlocking)
+            {
+                _following = false;
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.F1))
+            {
+                _spectator = !_spectator;
+                if (!_spectator) { _following = false; }
+            }
+            if (_target == null)
+            {
+                _target = FindTarget();
+                if (_target == null) return;
+            }
+
+            if (_spectator)
+            {
+                float h = 0f, v = 0f;
+                if (Input.GetKey(KeyCode.W)) v += 1f;
+                if (Input.GetKey(KeyCode.S)) v -= 1f;
+                if (Input.GetKey(KeyCode.A)) h -= 1f;
+                if (Input.GetKey(KeyCode.D)) h += 1f;
+                Vector3 move = new Vector3(h, 0f, v) * 20f * Time.unscaledDeltaTime;
+                _focus += move;
+                ApplyPose(_focus, false);
+                return;
+            }
+
+            if (!_following)
+            {
+                // First frame of play: snap so the camera does not sweep in
+                // from the menu overview across the map.
+                _following = true;
+                _focus = _target.transform.position;
+                ApplyPose(_focus, true);
+                return;
+            }
+
+            if (ShopPanelUI.Instance == null || !ShopPanelUI.Instance.IsOpen)
+            {
+                float wheel = Input.mouseScrollDelta.y;
+                if (Mathf.Abs(wheel) > 0.001f)
+                    _distance = Mathf.Clamp(_distance - wheel * _zoomStep, _minDistance, _maxDistance);
+            }
+
+            Vector3 desired = _target.transform.position;
+            float k = 1f - Mathf.Exp(-_followSharpness * Time.unscaledDeltaTime);
+            _focus = Vector3.Lerp(_focus, desired, k);
+            ApplyPose(_focus, false);
+
+            // Camera culling: disable renderers far from the camera.
+            _cullTimer -= Time.unscaledDeltaTime;
+            if (_cullTimer <= 0f)
+            {
+                _cullTimer = 0.5f;
+                Vector3 camPos = transform.position;
+                foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                {
+                    if (r == null) continue;
+                    bool far = (r.transform.position - camPos).sqrMagnitude > 80f * 80f;
+                    if (r.enabled == far) r.enabled = !far;
+                }
+            }
+        }
+
+        private void ApplyPose(Vector3 focus, bool snap)
+        {
+            Quaternion rot = Quaternion.Euler(_pitchDegrees, _yawDegrees, 0f);
+            Vector3 pos = focus - (rot * Vector3.forward) * _distance;
+            if (pos.y < _minHeight) pos.y = _minHeight;
+            if (_shakeTimer > 0f)
+            {
+                _shakeTimer -= Time.unscaledDeltaTime;
+                Vector3 off = UnityEngine.Random.insideUnitSphere * 0.4f;
+                off.y *= 0.5f;
+                pos += off;
+            }
+            transform.SetPositionAndRotation(pos, rot);
+        }
+
+        private static bool HasArg(string arg)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], arg, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+    }
+}

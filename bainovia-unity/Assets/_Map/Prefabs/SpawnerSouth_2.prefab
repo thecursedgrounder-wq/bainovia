@@ -107,11 +107,12 @@ MonoBehaviour:
   _networkObjectCache: {fileID: 0}
   _team: 2
   _minionPrefab: {fileID: 7966085616070095195, guid: 1011e48b62339a245a07e854cfd572ae, type: 3}
-  _laneGoal: {x: -90, y: 0, z: -60}
+  _laneGoal: {x: -78, y: 0, z: -78}
   _laneWaypoints:
   - {x: 55, y: 0, z: 90}
   - {x: -90, y: 0, z: 90}
   - {x: -90, y: 0, z: -60}
+  - {x: -78, y: 0, z: -78}
   _laneIndex: 2
   _firstWaveDelaySeconds: 10
   _waveIntervalSeconds: 30

@@ -5,6 +5,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using Bainovia.Core;
+using Bainovia.Heroes;
 
 /// <summary>
 /// Game screens built at runtime with the same legacy uGUI style as GameMenuUI
@@ -24,6 +26,7 @@ public class GameScreensUI : MonoBehaviour
 
     /// <summary>True while Main menu, Pause, Defeat or Ending is on screen.</summary>
     public static bool IsBlocking => instance != null && instance.current != Screen.None;
+    public static GameObject GetScreenRoot(Screen s) => instance != null && instance.roots.TryGetValue(s, out var r) ? r : null;
 
     public Screen CurrentScreen => current;
 
@@ -388,9 +391,9 @@ public class GameScreensUI : MonoBehaviour
 
     public void Retry()
     {
-        if (player == null) player = FindObjectOfType<BainoviaCharacterController>();
-        HideAndUnfreeze("retry");
-        if (player != null) player.Respawn();
+        // Rematch: reload scene with timeScale reset.
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     // ---------------------------------------------------------------- static hooks
@@ -410,12 +413,20 @@ public class GameScreensUI : MonoBehaviour
         if (instance == null) return;
         if (instance.roots.TryGetValue(Screen.Defeat, out var root) && root != null)
         {
-            var title = root.transform.Find("Title");
-            if (title != null) { var t = title.GetComponent<Text>(); if (t != null) t.text = winner.ToUpper() + " TEAM WINS"; }
-            var sub = root.transform.Find("Subtitle");
-            if (sub != null) { var t = sub.GetComponent<Text>(); if (t != null) t.text = "The crystal has been destroyed."; }
+            // Find the title text (first text in the window).
+            var allTexts = root.GetComponentsInChildren<Text>();
+            Text titleText = null, subText = null;
+            if (allTexts.Length > 0) titleText = allTexts[0];
+            if (allTexts.Length > 1) subText = allTexts[1];
+            if (titleText != null) titleText.text = (winner == "Blue") ? "VICTORY" : "DEFEAT";
+            if (subText != null) subText.text = winner.ToUpper() + " TEAM WINS - The crystal has been destroyed.";
         }
         instance.Show(Screen.Defeat);
+        // Update MMR.
+        if (winner == "Blue") GameSaveSystem.AddMMR(25);
+        else GameSaveSystem.AddMMR(-15);
+        // Save replay.
+        GameSaveSystem.SaveReplay(winner + "|" + System.DateTime.UtcNow.ToString("o"));
     }
 
     public static void NotifyJournalClosed()
@@ -448,6 +459,26 @@ public class GameScreensUI : MonoBehaviour
         foreach (var kv in roots) kv.Value.SetActive(kv.Key == s);
         if (s == Screen.MainMenu) RefreshMainMenuState();
         if (s == Screen.Pause && pauseStatus != null) pauseStatus.text = PauseSubtitle;
+        if (s == Screen.Defeat || s == Screen.Ending)
+        {
+            var st = roots.TryGetValue(s, out var r) && r != null ? r.transform.Find("StatsText") : null;
+            if (st != null)
+            {
+                var txt = st.GetComponent<Text>();
+                var ms = MobaMatchState.Instance;
+                var hero = FindObjectOfType<NetworkHeroMotor>();
+                if (txt != null)
+                {
+                    string dur = ms != null ? $"{ms.MatchTime / 60:0}:{ms.MatchTime % 60:00}" : "0:00";
+                    int k = hero != null ? hero.Kills : 0;
+                    int d = hero != null ? hero.Deaths : 0;
+                    int a = hero != null ? hero.Assists : 0;
+                    int cs = hero != null ? hero.CS : 0;
+                    int gold = hero != null ? hero.Gold : 0;
+                    txt.text = $"Duration {dur}\nK/D/A {k}/{d}/{a}\nCS {cs}  Gold {gold}";
+                }
+            }
+        }
         SetHudVisible(false);
         Time.timeScale = 0f;
         Cursor.lockState = CursorLockMode.None;
@@ -465,7 +496,11 @@ public class GameScreensUI : MonoBehaviour
         if (confirmRoot != null) confirmRoot.SetActive(false);
         SetRootsActive(false);
         SetHudVisible(!GameMenuUI.IsOpen);
+        if (HeroSelectUI.Instance != null) HeroSelectUI.Instance.ApplySelection();
         Time.timeScale = 1f;
+        // Cursor locked/hidden during play (Phase 16).
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         AudioManager.Play("ui_menu_close");
         Debug.Log("GameScreens: " + reason + " (timeScale=1)");
@@ -514,6 +549,7 @@ public class GameScreensUI : MonoBehaviour
                 foreach (Transform child in hud.transform)
                 {
                     if (child.name == "ScreensCanvas" || child.name == "TabMenuRoot") continue;
+                    if (child.name.StartsWith("SfxVoice") || child.name.StartsWith("AmbienceVoice")) continue;
                     if (child.gameObject.activeSelf)
                     {
                         hiddenHudWidgets.Add(child.gameObject);
@@ -556,14 +592,164 @@ public class GameScreensUI : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        Build(Screen.MainMenu, "BAINOVIA", "North of the storm. Home of the werebear.", 46, new (string, UnityAction)[]
+        Build(Screen.MainMenu, "BAINOVIA", "Bainovia - 5v5 action MOBA", 46, new (string, UnityAction)[]
         {
             ("Continue", ContinueGame),
-            ("New Game", OpenNewGameSlots),
-            ("Load", OpenLoadSlots),
+            ("Play", OpenNewGameSlots),
             ("Settings", OpenSettings),
             ("Quit", QuitGame),
         });
+
+        // Host/Join placeholders (disabled) for future LAN.
+        if (roots.TryGetValue(Screen.MainMenu, out var lanRoot) && lanRoot != null)
+        {
+            var hostGo = new GameObject("HostBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+            hostGo.transform.SetParent(lanRoot.transform, false);
+            var hRt = (RectTransform)hostGo.transform;
+            hRt.anchorMin = new Vector2(0.5f, 0f);
+            hRt.anchorMax = new Vector2(0.5f, 0f);
+            hRt.pivot = new Vector2(0.5f, 0f);
+            hRt.anchoredPosition = new Vector2(-120f, 170f);
+            hRt.sizeDelta = new Vector2(120f, 32f);
+            var hImg = hostGo.GetComponent<Image>();
+            hImg.color = new Color(0.12f, 0.16f, 0.24f, 0.6f);
+            var hBtn = hostGo.GetComponent<Button>();
+            hBtn.interactable = false;
+            var hLbl = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            hLbl.transform.SetParent(hostGo.transform, false);
+            var hLrt = (RectTransform)hLbl.transform;
+            hLrt.anchorMin = Vector2.zero; hLrt.anchorMax = Vector2.one;
+            hLrt.offsetMin = Vector2.zero; hLrt.offsetMax = Vector2.zero;
+            var hTxt = hLbl.GetComponent<Text>();
+            hTxt.font = font; hTxt.fontSize = 12;
+            hTxt.color = new Color(0.6f, 0.6f, 0.6f, 1f);
+            hTxt.alignment = TextAnchor.MiddleCenter;
+            hTxt.text = "Host (soon)";
+
+            var joinGo = new GameObject("JoinBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+            joinGo.transform.SetParent(lanRoot.transform, false);
+            var jRt = (RectTransform)joinGo.transform;
+            jRt.anchorMin = new Vector2(0.5f, 0f);
+            jRt.anchorMax = new Vector2(0.5f, 0f);
+            jRt.pivot = new Vector2(0.5f, 0f);
+            jRt.anchoredPosition = new Vector2(120f, 170f);
+            jRt.sizeDelta = new Vector2(120f, 32f);
+            var jImg = joinGo.GetComponent<Image>();
+            jImg.color = new Color(0.12f, 0.16f, 0.24f, 0.6f);
+            var jBtn = joinGo.GetComponent<Button>();
+            jBtn.interactable = false;
+            var jLbl = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            jLbl.transform.SetParent(joinGo.transform, false);
+            var jLrt = (RectTransform)jLbl.transform;
+            jLrt.anchorMin = Vector2.zero; jLrt.anchorMax = Vector2.one;
+            jLrt.offsetMin = Vector2.zero; jLrt.offsetMax = Vector2.zero;
+            var jTxt = jLbl.GetComponent<Text>();
+            jTxt.font = font; jTxt.fontSize = 12;
+            jTxt.color = new Color(0.6f, 0.6f, 0.6f, 1f);
+            jTxt.alignment = TextAnchor.MiddleCenter;
+            jTxt.text = "Join (soon)";
+        }
+
+        // Match history text on main menu.
+        if (roots.TryGetValue(Screen.MainMenu, out var mmRoot) && mmRoot != null)
+        {
+            var mhGo = new GameObject("MatchHistoryText", typeof(RectTransform), typeof(Text));
+            mhGo.transform.SetParent(mmRoot.transform, false);
+            var mhRt = (RectTransform)mhGo.transform;
+            mhRt.anchorMin = new Vector2(0.5f, 0f);
+            mhRt.anchorMax = new Vector2(0.5f, 0f);
+            mhRt.pivot = new Vector2(0.5f, 0f);
+            mhRt.anchoredPosition = new Vector2(0f, 16f);
+            mhRt.sizeDelta = new Vector2(480f, 120f);
+            var mht = mhGo.GetComponent<Text>();
+            mht.font = font;
+            mht.fontSize = 11;
+            mht.color = new Color(0.7f, 0.85f, 1f, 1f);
+            mht.alignment = TextAnchor.UpperCenter;
+            mht.text = "Match history:\n" + PlayerPrefs.GetString("bn.matchhistory", "(none)");
+        }
+
+        // Version and credits.
+        if (roots.TryGetValue(Screen.MainMenu, out var verRoot) && verRoot != null)
+        {
+            var vGo = new GameObject("VersionText", typeof(RectTransform), typeof(Text));
+            vGo.transform.SetParent(verRoot.transform, false);
+            var vRt = (RectTransform)vGo.transform;
+            vRt.anchorMin = new Vector2(1f, 0f);
+            vRt.anchorMax = new Vector2(1f, 0f);
+            vRt.pivot = new Vector2(1f, 0f);
+            vRt.anchoredPosition = new Vector2(-8f, 8f);
+            vRt.sizeDelta = new Vector2(120f, 18f);
+            var vt = vGo.GetComponent<Text>();
+            vt.font = font;
+            vt.fontSize = 10;
+            vt.color = new Color(0.5f, 0.6f, 0.7f, 1f);
+            vt.alignment = TextAnchor.MiddleRight;
+            vt.text = "v0.1.0";
+
+            // Rank display.
+            var rGo = new GameObject("RankText", typeof(RectTransform), typeof(Text));
+            rGo.transform.SetParent(verRoot.transform, false);
+            var rRt = (RectTransform)rGo.transform;
+            rRt.anchorMin = new Vector2(0f, 0f);
+            rRt.anchorMax = new Vector2(0f, 0f);
+            rRt.pivot = new Vector2(0f, 0f);
+            rRt.anchoredPosition = new Vector2(8f, 8f);
+            rRt.sizeDelta = new Vector2(160f, 18f);
+            var rt2 = rGo.GetComponent<Text>();
+            rt2.font = font;
+            rt2.fontSize = 10;
+            rt2.color = new Color(0.9f, 0.85f, 0.4f, 1f);
+            rt2.alignment = TextAnchor.MiddleLeft;
+            rt2.text = "Rank: " + GameSaveSystem.GetRankTier() + " (" + GameSaveSystem.GetMMR() + ")";
+
+            var cGo = new GameObject("CreditsText", typeof(RectTransform), typeof(Text));
+            cGo.transform.SetParent(verRoot.transform, false);
+            var cRt = (RectTransform)cGo.transform;
+            cRt.anchorMin = new Vector2(0.5f, 0f);
+            cRt.anchorMax = new Vector2(0.5f, 0f);
+            cRt.pivot = new Vector2(0.5f, 0f);
+            cRt.anchoredPosition = new Vector2(0f, 140f);
+            cRt.sizeDelta = new Vector2(480f, 18f);
+            var ct = cGo.GetComponent<Text>();
+            ct.font = font;
+            ct.fontSize = 10;
+            ct.color = new Color(0.5f, 0.6f, 0.7f, 1f);
+            ct.alignment = TextAnchor.MiddleCenter;
+            ct.text = "Bainovia - a 5v5 action MOBA";
+        }
+
+        // First-run overlay.
+        if (GameSaveSystem.IsFirstRun())
+        {
+            if (roots.TryGetValue(Screen.MainMenu, out var frRoot) && frRoot != null)
+            {
+                var frGo = new GameObject("FirstRunOverlay", typeof(RectTransform), typeof(Image));
+                frGo.transform.SetParent(frRoot.transform, false);
+                var frRt = (RectTransform)frGo.transform;
+                frRt.anchorMin = new Vector2(0.5f, 0.5f);
+                frRt.anchorMax = new Vector2(0.5f, 0.5f);
+                frRt.pivot = new Vector2(0.5f, 0.5f);
+                frRt.anchoredPosition = Vector2.zero;
+                frRt.sizeDelta = new Vector2(420f, 120f);
+                var frImg = frGo.GetComponent<Image>();
+                frImg.color = new Color(0.04f, 0.06f, 0.11f, 0.95f);
+                var frTxtGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
+                frTxtGo.transform.SetParent(frGo.transform, false);
+                var frTxtRt = (RectTransform)frTxtGo.transform;
+                frTxtRt.anchorMin = Vector2.zero;
+                frTxtRt.anchorMax = Vector2.one;
+                frTxtRt.offsetMin = new Vector2(8f, 8f);
+                frTxtRt.offsetMax = new Vector2(-8f, -8f);
+                var frt = frTxtGo.GetComponent<Text>();
+                frt.font = font;
+                frt.fontSize = 13;
+                frt.color = new Color(1f, 0.95f, 0.6f, 1f);
+                frt.alignment = TextAnchor.MiddleCenter;
+                frt.text = "Welcome to Bainovia! Move WASD, attack auto, Q/W/E/R abilities, B shop, Esc pause.";
+            }
+            GameSaveSystem.MarkFirstRunDone();
+        }
 
         Build(Screen.Pause, "PAUSED", PauseSubtitle, 34, new (string, UnityAction)[]
         {
@@ -575,17 +761,37 @@ public class GameScreensUI : MonoBehaviour
             ("Quit to Main Menu", QuitToMainMenu),
         });
 
-        Build(Screen.Defeat, "KAELAR HAS FALLEN", "The storm grows darker without him.", 34, new (string, UnityAction)[]
+        Build(Screen.Defeat, "DEFEAT", "Your crystal has fallen.", 34, new (string, UnityAction)[]
         {
             ("Retry", Retry),
             ("Main Menu", QuitToMainMenu),
         });
 
-        Build(Screen.Ending, "BAINOVIA IS SAFE", "The Alpha Loup-Tonnerre is slain. The storm honors you.", 34, new (string, UnityAction)[]
+        Build(Screen.Ending, "BAINOVIA IS SAFE", "The enemy crystal has fallen. The storm honors you.", 34, new (string, UnityAction)[]
         {
             ("Play Again", Restart),
             ("Main Menu", QuitToMainMenu),
         });
+
+        // Stats text for Defeat/Ending screens.
+        foreach (var s in new[] { Screen.Defeat, Screen.Ending })
+        {
+            if (!roots.TryGetValue(s, out var root) || root == null) continue;
+            var statsGo = new GameObject("StatsText", typeof(RectTransform), typeof(Text));
+            statsGo.transform.SetParent(root.transform, false);
+            var srt = (RectTransform)statsGo.transform;
+            srt.anchorMin = new Vector2(0.5f, 0.5f);
+            srt.anchorMax = new Vector2(0.5f, 0.5f);
+            srt.pivot = new Vector2(0.5f, 0.5f);
+            srt.anchoredPosition = new Vector2(0f, -40f);
+            srt.sizeDelta = new Vector2(520f, 120f);
+            var st = statsGo.GetComponent<Text>();
+            st.font = font;
+            st.fontSize = 14;
+            st.color = new Color(0.85f, 0.9f, 1f, 1f);
+            st.alignment = TextAnchor.MiddleCenter;
+            st.text = "";
+        }
 
         // Pause subtitle line doubles as the save feedback line.
         var pauseSub = roots[Screen.Pause].transform.Find("Subtitle");
