@@ -92,6 +92,8 @@ namespace Bainovia.UI
         void Start()
         {
             _instance = this;
+            KeyBindingRegistry.Register("Chat", KeyCode.Return);
+            KeyBindingRegistry.Register("Ping", KeyCode.G);
             SetupMinimapDots();
             killFeedLines = new Text[4];
             blueHealth = new Slider[5]; redHealth = new Slider[5];
@@ -358,7 +360,7 @@ namespace Bainovia.UI
                     tutorialHint.fontSize = 16;
                     tutorialHint.color = new Color(1f, 0.95f, 0.6f, 1f);
                     tutorialHint.alignment = TextAnchor.MiddleCenter;
-                    tutorialHint.text = "Move WASD - attack auto - Q/W/E/R abilities - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
+                    tutorialHint.text = "Follow the minions down a lane. Move WASD - attack auto - Q/W/E/R abilities - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
                     if (PlayerPrefs.GetInt("bn.tutorialshown", 0) == 1)
                     {
                         tutorialHint.gameObject.SetActive(false);
@@ -366,7 +368,7 @@ namespace Bainovia.UI
                     }
                     else
                     {
-                        tutorialTimer = 15f;
+                        tutorialTimer = 30f;
                         PlayerPrefs.SetInt("bn.tutorialshown", 1);
                         PlayerPrefs.Save();
                     }

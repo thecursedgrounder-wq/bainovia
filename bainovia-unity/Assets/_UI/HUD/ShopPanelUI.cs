@@ -23,6 +23,7 @@ public class ShopPanelUI : MonoBehaviour
 
     void Awake()
     {
+        KeyBindingRegistry.Register("Shop (toggle)", KeyCode.B);
         Instance = this;
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         Build();

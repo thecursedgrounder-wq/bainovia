@@ -28,6 +28,12 @@ namespace Bainovia.Heroes
         {
             _motor = GetComponent<NetworkHeroMotor>();
             _caster = GetComponent<AbilityCaster>();
+            KeyBindingRegistry.Register("Q - Storm Lance", KeyCode.Q);
+            KeyBindingRegistry.Register("W - Frost Bloom", KeyCode.W);
+            KeyBindingRegistry.Register("E - Wind Surge", KeyCode.E);
+            KeyBindingRegistry.Register("R - Spirit Verdict", KeyCode.R);
+            KeyBindingRegistry.Register("D - Flash", KeyCode.D);
+            KeyBindingRegistry.Register("F - Cinder Brand", KeyCode.F);
         }
 
         private void Update()

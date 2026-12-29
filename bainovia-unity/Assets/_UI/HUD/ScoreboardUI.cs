@@ -23,8 +23,8 @@ public class ScoreboardUI : MonoBehaviour
 
 
     void Awake()
-
     {
+        KeyBindingRegistry.Register("Scoreboard", KeyCode.Tab);
 
         Instance = this;
 

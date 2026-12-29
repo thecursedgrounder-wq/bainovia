@@ -43,6 +43,14 @@ namespace Bainovia.Netcode
 
         private void Awake()
         {
+            KeyBindingRegistry.Register("Move Forward", KeyCode.W);
+            KeyBindingRegistry.Register("Move Back", KeyCode.S);
+            KeyBindingRegistry.Register("Move Left", KeyCode.A);
+            KeyBindingRegistry.Register("Move Right", KeyCode.D);
+            KeyBindingRegistry.Register("Attack (left click)", KeyCode.Mouse0);
+            KeyBindingRegistry.Register("Camera orbit (right click)", KeyCode.Mouse1);
+            KeyBindingRegistry.Register("Pause", KeyCode.Escape);
+            KeyBindingRegistry.Register("Dash (hold)", KeyCode.LeftShift);
             if (HasArg("-lanedemo") || HasArg("-maptest"))
             {
                 enabled = false;

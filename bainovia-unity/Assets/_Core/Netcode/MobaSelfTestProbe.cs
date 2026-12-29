@@ -482,6 +482,12 @@ namespace Bainovia.Netcode
             // Restart bed for normal play.
             AudioManager.StartMatchBed();
 
+            // Controls panel check.
+            ControlsPanelUI.Show();
+            yield return new WaitForSeconds(0.2f);
+            Check("controls_panel_opened", ControlsPanelUI.IsOpen, $"open={ControlsPanelUI.IsOpen}");
+            ControlsPanelUI.Hide();
+
             yield return Finish();
         }
 

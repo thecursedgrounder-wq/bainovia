@@ -366,6 +366,11 @@ public class GameScreensUI : MonoBehaviour
         journal.OpenAtSettings();
     }
 
+    public void OpenControls()
+    {
+        ControlsPanelUI.Show();
+    }
+
     public void Restart()
     {
         skipMainMenuOnce = true;
@@ -628,6 +633,7 @@ public class GameScreensUI : MonoBehaviour
         {
             ("Continue", ContinueGame),
             ("Play", OpenNewGameSlots),
+            ("Controls", OpenControls),
             ("Settings", OpenSettings),
             ("Quit", QuitGame),
         });
@@ -788,6 +794,7 @@ public class GameScreensUI : MonoBehaviour
             ("Resume", Resume),
             ("Save Game", SaveFromPause),
             ("Load Game", OpenLoadSlotsFromPause),
+            ("Controls", OpenControls),
             ("Settings", OpenSettings),
             ("Restart", Restart),
             ("Surrender", Surrender),
