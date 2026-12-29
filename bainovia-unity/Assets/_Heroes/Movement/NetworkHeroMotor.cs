@@ -63,6 +63,7 @@ namespace Bainovia.Heroes
 
         private CharacterController _controller;
         private Animator _animator;
+        [SerializeField] private RuntimeAnimatorController _animatorController;
 
         // Autoplay support for soak tests.
         public bool AutoplayEnabled;
@@ -148,7 +149,14 @@ namespace Bainovia.Heroes
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
-            if (_animator == null) _animator = GetComponentInChildren<Animator>();
+            if (_animator == null) _animator = GetComponentInChildren<Animator>();
+            if (_animator != null && _animator.runtimeAnimatorController == null && _animatorController != null)
+                _animator.runtimeAnimatorController = _animatorController;
+            if (_animator != null && _animator.runtimeAnimatorController == null)
+            {
+                var resCtrl = Resources.Load<RuntimeAnimatorController>("WerebearAnimator");
+                if (resCtrl != null) _animator.runtimeAnimatorController = resCtrl;
+            }
             _stats.SetBaseStat(StatType.MoveSpeed, 440f); // 4.4 m/s in Unity meters
             _stats.SetBaseStat(StatType.MaxHealth, _maxHealth);
             _stats.SetBaseStat(StatType.PhysicalMight, MobaMap.HeroBaseDamage);
@@ -472,7 +480,14 @@ namespace Bainovia.Heroes
         private void ObserversRpcBlink(Vector3 destination)
         {
             if (_controller == null) _controller = GetComponent<CharacterController>();
-            if (_animator == null) _animator = GetComponentInChildren<Animator>();
+            if (_animator == null) _animator = GetComponentInChildren<Animator>();
+            if (_animator != null && _animator.runtimeAnimatorController == null && _animatorController != null)
+                _animator.runtimeAnimatorController = _animatorController;
+            if (_animator != null && _animator.runtimeAnimatorController == null)
+            {
+                var resCtrl = Resources.Load<RuntimeAnimatorController>("WerebearAnimator");
+                if (resCtrl != null) _animator.runtimeAnimatorController = resCtrl;
+            }
             _verticalVelocity = 0f;
             _dashRemainingTicks = 0;
             if (_controller != null) _controller.enabled = false;

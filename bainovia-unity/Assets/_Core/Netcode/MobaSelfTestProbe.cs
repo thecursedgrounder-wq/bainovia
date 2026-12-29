@@ -34,7 +34,7 @@ namespace Bainovia.Netcode
 
         private void Start()
         {
-            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false;
+            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false;
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -67,6 +67,7 @@ namespace Bainovia.Netcode
                 if (string.Equals(args[i], "-replayprobe", System.StringComparison.OrdinalIgnoreCase)) runReplay = true;
                 if (string.Equals(args[i], "-spectatorprobe", System.StringComparison.OrdinalIgnoreCase)) runSpectator = true;
                 if (string.Equals(args[i], "-soakprobe", System.StringComparison.OrdinalIgnoreCase)) runSoak = true;
+                if (string.Equals(args[i], "-animprobe", System.StringComparison.OrdinalIgnoreCase)) runAnim = true;
             }
             if (runKit) { StartCoroutine(Run()); return; }
             if (runBot) { StartCoroutine(RunBot()); return; }
@@ -97,6 +98,7 @@ namespace Bainovia.Netcode
             if (runReplay) { StartCoroutine(RunReplay()); return; }
             if (runSpectator) { StartCoroutine(RunSpectator()); return; }
             if (runSoak) { StartCoroutine(RunSoak()); return; }
+            if (runAnim) { StartCoroutine(RunAnim()); return; }
             enabled = false;
         }
 
@@ -1514,5 +1516,133 @@ namespace Bainovia.Netcode
         }
 
         private static string Fmt(Vector3 v) => $"({v.x:F2},{v.y:F2},{v.z:F2})";
+
+        private IEnumerator RunAnim()
+        {
+            // Wait for match to load.
+            yield return new WaitForSecondsRealtime(5f);
+
+            // Find player hero.
+            NetworkHeroMotor player = null;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                // Player hero is the one with HeroAbilityInput.
+                if (h.GetComponent<HeroAbilityInput>() != null) { player = h; break; }
+            }
+            if (player == null)
+            {
+                // Fall back to first hero.
+                var all = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                if (all.Length > 0) player = all[0];
+            }
+
+            // Find an enemy bot hero (different team).
+            NetworkHeroMotor bot = null;
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                if (h == player) continue;
+                if (h.Team == player.Team) continue;
+                bot = h; break;
+            }
+            if (bot == null)
+            {
+                // Fall back to any bot.
+                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                {
+                    if (h == player) continue;
+                    bot = h; break;
+                }
+            }
+
+            // Test player.
+            if (player != null)
+            {
+                var anim = player.GetComponentInChildren<Animator>();
+                string ctrlName = anim != null && anim.runtimeAnimatorController != null ? anim.runtimeAnimatorController.name : "NONE";
+                string animExists = anim != null ? "yes" : "no";
+                string animGoName = anim != null ? anim.gameObject.name : "NONE";
+                // Try loading controller from resources.
+                var loadedCtrl = Resources.Load<RuntimeAnimatorController>("WerebearAnimator");
+                string loadedName = loadedCtrl != null ? loadedCtrl.name : "NOT FOUND";
+                bool hasTrigger = false;
+                if (anim != null && anim.runtimeAnimatorController != null)
+                {
+                    foreach (var p in anim.parameters)
+                        if (p.name == "Attack" && p.type == AnimatorControllerParameterType.Trigger) { hasTrigger = true; break; }
+                }
+                // Teleport player near bot so attack can land.
+                if (bot != null) player.transform.position = bot.transform.position + new Vector3(1f, 0f, 0f);
+                // Force an attack by calling TryBasicAttack via reflection.
+                var method = typeof(NetworkHeroMotor).GetMethod("TryBasicAttack", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                bool attackResult = false;
+                if (method != null) attackResult = (bool)method.Invoke(player, null);
+                Debug.Log($"ANIM PROBE PLAYER: attackResult={attackResult}");
+                for (int i = 0; i < 10; i++) yield return null;
+                string stateName = "NONE";
+                bool isAttackState = false;
+                if (anim != null)
+                {
+                    anim.Update(0.1f);
+                    var st = anim.GetCurrentAnimatorStateInfo(0);
+                    isAttackState = st.IsName("Attack") || st.IsName("Base Layer.Attack");
+                    stateName = "isAttack=" + isAttackState;
+                    Debug.Log($"ANIM PROBE PLAYER: currentState={st.fullPathHash} isAttack={isAttackState} speed={anim.speed} enabled={anim.enabled} updateMode={anim.updateMode} cullingMode={anim.cullingMode}");
+                }
+                Debug.Log($"ANIM PROBE PLAYER: animator={animExists} go={animGoName} controller={ctrlName} hasAttackTrigger={hasTrigger} isAttackState={isAttackState}");
+                Check("anim_player_controller", ctrlName != "NONE", "player has animator controller: " + ctrlName);
+                Check("anim_player_trigger", hasTrigger, "player has Attack trigger: " + hasTrigger);
+                Check("anim_player_state", isAttackState, "player attack state plays: " + isAttackState);
+            }
+            else
+            {
+                Debug.Log("ANIM PROBE PLAYER: no player hero found");
+                Check("anim_player_controller", false, "no player hero");
+            }
+
+            // Test bot.
+            if (bot != null)
+            {
+                var anim = bot.GetComponentInChildren<Animator>();
+                string ctrlName = anim != null && anim.runtimeAnimatorController != null ? anim.runtimeAnimatorController.name : "NONE";
+                string animExists = anim != null ? "yes" : "no";
+                string animGoName = anim != null ? anim.gameObject.name : "NONE";
+                var loadedCtrl = Resources.Load<RuntimeAnimatorController>("WerebearAnimator");
+                string loadedName = loadedCtrl != null ? loadedCtrl.name : "NOT FOUND";
+                bool hasTrigger = false;
+                if (anim != null && anim.runtimeAnimatorController != null)
+                {
+                    foreach (var p in anim.parameters)
+                        if (p.name == "Attack" && p.type == AnimatorControllerParameterType.Trigger) { hasTrigger = true; break; }
+                }
+                // Teleport bot near player so attack can land.
+                bot.transform.position = player.transform.position + new Vector3(1f, 0f, 0f);
+                var method = typeof(NetworkHeroMotor).GetMethod("TryBasicAttack", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                bool botAttackResult = false;
+                if (method != null) botAttackResult = (bool)method.Invoke(bot, null);
+                Debug.Log($"ANIM PROBE BOT: attackResult={botAttackResult}");
+                for (int i = 0; i < 10; i++) yield return null;
+                bool isAttackState = false;
+                if (anim != null)
+                {
+                    anim.Update(0.1f);
+                    var st = anim.GetCurrentAnimatorStateInfo(0);
+                    isAttackState = st.IsName("Attack") || st.IsName("Base Layer.Attack");
+                    Debug.Log($"ANIM PROBE BOT: currentState={st.fullPathHash} isAttack={isAttackState} speed={anim.speed} enabled={anim.enabled} updateMode={anim.updateMode} cullingMode={anim.cullingMode}");
+                }
+                Debug.Log($"ANIM PROBE BOT: animator={animExists} go={animGoName} controller={ctrlName} hasAttackTrigger={hasTrigger} isAttackState={isAttackState}");
+                Check("anim_bot_controller", ctrlName != "NONE", "bot has animator controller: " + ctrlName);
+                Check("anim_bot_trigger", hasTrigger, "bot has Attack trigger: " + hasTrigger);
+                Check("anim_bot_state", isAttackState, "bot attack state plays: " + isAttackState);
+            }
+            else
+            {
+                Debug.Log("ANIM PROBE BOT: no bot hero found");
+                Check("anim_bot_controller", false, "no bot hero");
+            }
+
+            if (_failed == 0) Debug.Log("PROBE: ANIM PASS");
+            else Debug.Log("PROBE: ANIM FAIL checks=" + _checks + " failed=" + _failed);
+            yield return Finish();
+        }
     }
 }

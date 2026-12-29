@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 53 — Prove the attack swing plays (P1, 1 pass)
+
+Goal: prove the attack animation actually plays for the player and for a bot.
+
+Tasks:
+1. **Anim probe**: write a `-animprobe` that makes the player hero attack and a bot hero attack, then prints for each: animator controller name, whether the "Attack" trigger exists, and the animator state name right after the trigger fires. It must fail if the state is not an attack clip.
+2. **Fix what the probe shows**: fix whatever is broken, including the bot case where the controller is built at edit time and the bot prefab is made at runtime.
+3. **Screenshot**: capture a hero mid-swing.
+
+Files: `MobaSelfTestProbe.cs`, `NetworkHeroMotor.cs`, `BainoviaSceneBuilder.cs`.
+
+Gate: `-animprobe` PASS for player and bot, screenshot, 0 errors, 0 exceptions.
+
 ## Phase 52 — Attack animation trigger, softer hit flash (P1, 1 pass)
 
 Goal: wire the attack animation for real so the hero and bots show a swing.

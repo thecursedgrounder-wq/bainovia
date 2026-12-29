@@ -490,6 +490,7 @@ MonoBehaviour:
   _maxMana: 300
   _manaRegenPerSecond: 6
   _baseArcanePower: 50
+  _animatorController: {fileID: 0}
   AutoplayEnabled: 0
   _autoplayMove: {x: 0, y: 0}
   _autoplayYaw: 0
