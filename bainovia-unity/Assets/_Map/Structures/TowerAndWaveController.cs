@@ -5,6 +5,7 @@ using UnityEngine.AI;
 using Bainovia.Combat;
 using Bainovia.Abilities;
 using Bainovia.Data;
+using Bainovia.UI;
 
 namespace Bainovia.Map
 {
@@ -145,6 +146,14 @@ namespace Bainovia.Map
             {
                 _isDead = true;
                 _currentTarget = null;
+                // Bot chat on tower fall.
+                try
+                {
+                    string team = _team == TeamId.NorthStormborn ? "Blue" : "Red";
+                    Bainovia.UI.MobaHUDController.SendBotChat(team + " team", team + " tower fell!",
+                        _team == TeamId.NorthStormborn ? new Color(0.4f, 0.8f, 1f, 1f) : new Color(1f, 0.4f, 0.3f, 1f));
+                }
+                catch { }
                 // Turn dark grey and stay as rubble.
                 Material grey = new Material(Shader.Find("Standard"));
                 grey.color = new Color(0.18f, 0.18f, 0.20f, 1f);

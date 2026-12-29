@@ -47,6 +47,8 @@ namespace Bainovia.UI
         private float replayTimer;
         private bool replayPlaying;
         private int replayIndex;
+        private List<string> savedReplays = new List<string>();
+        private int selectedReplay;
         private Text muteIndicator;
         private bool chatOpen;
         private string chatBuffer = "";
@@ -346,11 +348,15 @@ namespace Bainovia.UI
                 replayPanel.SetActive(show);
                 if (show)
                 {
+                    // Load replay list.
+                    savedReplays.Clear();
                     string data = GameSaveSystem.LoadReplay();
+                    if (!string.IsNullOrEmpty(data)) savedReplays.Add("last.replay");
+                    selectedReplay = 0;
                     replayEvents.Clear();
                     if (string.IsNullOrEmpty(data))
                     {
-                        replayInfo.text = "Replay Viewer\nNo replay saved.";
+                        replayInfo.text = "Replay Viewer\nNo replay saved.\n[Up/Down] Select [Enter] Load";
                     }
                     else
                     {
@@ -362,13 +368,35 @@ namespace Bainovia.UI
                         }
                         replayTimer = 0f;
                         replayIndex = 0;
-                        replayPlaying = true;
-                        replayInfo.text = "Replay Viewer (playing)\nEvents: " + replayEvents.Count + "\n[Space] Pause [1/2/3] Speed";
+                        replayPlaying = false;
+                        replayInfo.text = "Replay Viewer (paused)\nReplays: " + savedReplays.Count + "\n[Space] Play [Left/Right] Step [1/2/3] Speed";
                     }
                 }
                 else
                 {
                     replayPlaying = false;
+                }
+            }
+            // Replay step controls.
+            if (replayPanel != null && replayPanel.activeSelf)
+            {
+                if (Input.GetKeyDown(KeyCode.RightArrow))
+                {
+                    replayIndex = Mathf.Min(replayIndex + 1, replayEvents.Count - 1);
+                    if (replayIndex >= 0 && replayIndex < replayEvents.Count)
+                    {
+                        string[] parts = replayEvents[replayIndex].Split('|');
+                        if (parts.Length >= 2) float.TryParse(parts[0], out replayTimer);
+                    }
+                }
+                if (Input.GetKeyDown(KeyCode.LeftArrow))
+                {
+                    replayIndex = Mathf.Max(replayIndex - 1, 0);
+                    if (replayIndex >= 0 && replayIndex < replayEvents.Count)
+                    {
+                        string[] parts = replayEvents[replayIndex].Split('|');
+                        if (parts.Length >= 2) float.TryParse(parts[0], out replayTimer);
+                    }
                 }
             }
             // Replay speed keys when panel is open.
@@ -380,14 +408,18 @@ namespace Bainovia.UI
                 if (Input.GetKeyDown(KeyCode.Space)) { replayPlaying = !replayPlaying; }
             }
 
-            // Replay playback.
-            if (replayPanel != null && replayPanel.activeSelf && replayPlaying && replayEvents.Count > 0)
+            // Replay playback / paused display.
+            if (replayPanel != null && replayPanel.activeSelf && replayEvents.Count > 0)
             {
-                replayTimer += Time.unscaledDeltaTime * GameSaveSystem.ReplaySpeed;
-                // Show events that have happened up to replayTimer.
+                if (replayPlaying)
+                {
+                    replayTimer += Time.unscaledDeltaTime * GameSaveSystem.ReplaySpeed;
+                }
+                // Show events up to replayTimer (or up to replayIndex when paused).
                 string display = "Replay (" + (replayPlaying ? "playing" : "paused") + ")\n";
                 int shown = 0;
-                for (int i = 0; i < replayEvents.Count; i++)
+                int limit = replayPlaying ? replayEvents.Count : replayIndex + 1;
+                for (int i = 0; i < Mathf.Min(limit, replayEvents.Count); i++)
                 {
                     string ev = replayEvents[i];
                     string[] parts = ev.Split('|');
@@ -395,18 +427,16 @@ namespace Bainovia.UI
                     {
                         float t = 0f;
                         float.TryParse(parts[0], out t);
-                        if (t <= replayTimer)
-                        {
-                            display += "[" + parts[0] + "s] " + parts[1] + "\n";
-                            shown++;
-                        }
+                        if (replayPlaying && t > replayTimer) break;
+                        display += "[" + parts[0] + "s] " + parts[1] + "\n";
+                        shown++;
                     }
                 }
                 if (shown == 0) display += "Waiting for first event...\n";
-                display += "\nSpeed: " + GameSaveSystem.ReplaySpeed + "x";
+                display += "\n[Space] Play/Pause [Left/Right] Step [1/2/3] Speed";
                 replayInfo.text = display;
+                return;
             }
-
             // Mute indicator update.
             if (muteIndicator != null)
             {

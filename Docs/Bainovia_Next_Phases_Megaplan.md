@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 50 — Replay like a video, real ring, bot chat on events (P1, 1 pass)
+
+Goal: make replay behave like a video, make the spectator marker a real ring, and make bot chat fire on more events.
+
+Tasks:
+1. **Replay like a video**: pause freezes the shown state and the display updates while paused (show current position). Add step forward (Right arrow) and step back (Left arrow) through events. Add a replay list: show saved replays and let the user pick one (R key toggles viewer, Up/Down picks replay, Enter loads).
+2. **Real ring marker**: replace the cylinder with a flat torus (or a ring made of small segments). Use a LineRenderer or a circle of small cubes. Make it visible and clearly a ring.
+3. **Bot chat on more events**: bots send chat on tower falls, inhibitor falls, and first blood. Messages match what happened ("Tower down in top lane!", "First blood!").
+
+Files: `MobaHUDController.cs`, `MobaCameraRig.cs`, `MobaMatchState.cs`, `GameSaveSystem.cs`.
+
+Gate: `-replayprobe` (pause freezes, step works, replay list shows), `-spectatorprobe` (ring is a ring, not a cylinder), `-chatprobe` (bot messages on tower/inhibitor/first blood), 0 exceptions; 14/14 visual gates PASS.
+
 ## Phase 49 — Replay playback, spectator ring, bot chat (P1, 1 pass)
 
 Goal: make replay, spectator, and chat real features with true behaviour, not labels.

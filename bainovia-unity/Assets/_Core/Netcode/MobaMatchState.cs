@@ -68,6 +68,12 @@ namespace Bainovia.Core
             {
                 _firstBloodShown = true;
                 announce = "FIRST BLOOD!";
+                try
+                {
+                    Bainovia.UI.MobaHUDController.SendBotChat(killerName, "First blood!",
+                        killerTeam == TeamId.NorthStormborn ? new Color(0.4f, 0.8f, 1f, 1f) : new Color(1f, 0.4f, 0.3f, 1f));
+                }
+                catch { }
             }
             else if (_lastKiller == killerName && (MatchTime - _lastKillerTime) <= 10f)
             {
@@ -113,6 +119,12 @@ namespace Bainovia.Core
         {
             string t = team == TeamId.NorthStormborn ? "Blue" : "Red";
             RecordEvent(t + " inhibitor down (lane " + lane + ")");
+            try
+            {
+                Bainovia.UI.MobaHUDController.SendBotChat(t + " team", t + " inhibitor down in lane " + lane + "!",
+                    team == TeamId.NorthStormborn ? new Color(0.4f, 0.8f, 1f, 1f) : new Color(1f, 0.4f, 0.3f, 1f));
+            }
+            catch { }
             CurrentAnnounce = $"{t} inhibitor down!";
             AnnounceTimer = 4f;
         }
