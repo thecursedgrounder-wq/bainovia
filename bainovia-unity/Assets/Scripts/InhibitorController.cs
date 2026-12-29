@@ -108,7 +108,7 @@ namespace Bainovia.Map
             Debug.Log($"INHIBITOR DARK: {_team} inhibitor (lane {_laneIndex}) destroyed; lane spawn stopped.");
             AudioManager.Play("inhibitor_break");
             if (MobaMatchState.Instance != null) MobaMatchState.Instance.OnInhibitorDown(_team, _laneIndex);
-            _respawnAt = Time.time + 180f;
+            _respawnAt = Time.time + 600f;
         }
 
         private void Update()

@@ -150,8 +150,8 @@ namespace Bainovia.Map
                 // Track tower falls in match state.
                 if (MobaMatchState.Instance != null)
                 {
-                    if (_team == TeamId.NorthStormborn) MobaMatchState.Instance.RedTowersFallen++;
-                    else MobaMatchState.Instance.BlueTowersFallen++;
+                    if (_team == TeamId.NorthStormborn) MobaMatchState.Instance.BlueTowersFallen++;
+                    else MobaMatchState.Instance.RedTowersFallen++;
                 }
                 // Bot chat on tower fall.
                 try

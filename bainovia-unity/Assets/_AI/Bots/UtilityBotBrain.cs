@@ -105,7 +105,7 @@ namespace Bainovia.AI
             {
                 if (h == _motor || !h.IsAlive || h.Team == _team) continue;
                 float d = Vector3.Distance(transform.position, h.transform.position);
-                if (d > 20f) continue;
+                if (d > 18f) continue;
                 // Engage any enemy hero within range (retreat handles low HP).
                 if (d < bestDist) { bestDist = d; best = h; }
             }
@@ -255,6 +255,22 @@ namespace Bainovia.AI
         {
             ResetPushLaneIfNeeded();
             int pushLane = GetTeamPushLane();
+
+            // If all enemy inhibitors are dark, go straight to crystal.
+            bool allInhDark = true;
+            foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+            {
+                if (inh == null || inh.Team == _team) continue;
+                if (inh.IsAlive) { allInhDark = false; break; }
+            }
+            if (allInhDark)
+            {
+                foreach (var c in FindObjectsByType<CrystalController>(FindObjectsSortMode.None))
+                {
+                    if (c == null || !c.IsAlive || c.Team == _team) continue;
+                    return c.transform.position;
+                }
+            }
 
             // Find the nearest enemy TOWER in the push lane (prioritize towers).
             Vector3 best = Vector3.zero;

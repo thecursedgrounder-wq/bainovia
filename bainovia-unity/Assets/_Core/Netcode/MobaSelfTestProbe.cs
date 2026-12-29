@@ -1382,7 +1382,7 @@ namespace Bainovia.Netcode
                         {
                             if (h == hero || !h.IsAlive || h.Team == hero.Team) continue;
                             float d = Vector3.Distance(hero.transform.position, h.transform.position);
-                            if (d < bestD2 && d <= 20f) { bestD2 = d; target2 = h; }
+                            if (d < bestD2 && d <= 18f) { bestD2 = d; target2 = h; }
                         }
                         Vector3 aimTarget;
                         if (target2 != null) aimTarget = target2.transform.position;
@@ -1645,19 +1645,14 @@ namespace Bainovia.Netcode
                 yield return null;
             }
 
-            // Collect results.
-            int blueKills = 0, redKills = 0;
-            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
-            {
-                if (h.Team == TeamId.NorthStormborn) blueKills += h.Kills;
-                else redKills += h.Kills;
-            }
-            int blueTowersFallen = initTowersBlue - prevTowersBlue;
-            int redTowersFallen = initTowersRed - prevTowersRed;
+            // Collect results from single source of truth (MobaMatchState).
+            var finalMs = MobaMatchState.Instance;
+            int blueKills = finalMs != null ? finalMs.BlueKills : 0;
+            int redKills = finalMs != null ? finalMs.RedKills : 0;
+            int blueTowersFallen = finalMs != null ? finalMs.BlueTowersFallen : 0;
+            int redTowersFallen = finalMs != null ? finalMs.RedTowersFallen : 0;
             int blueInhFallen = initInhBlue - prevInhBlue;
             int redInhFallen = initInhRed - prevInhRed;
-
-            var finalMs = MobaMatchState.Instance;
             string winner = "none";
             if (finalMs != null && finalMs.MatchOver)
             {
