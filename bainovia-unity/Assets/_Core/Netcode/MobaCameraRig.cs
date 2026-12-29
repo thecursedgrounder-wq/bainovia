@@ -33,6 +33,7 @@ namespace Bainovia.Netcode
         private NetworkHeroMotor _followTarget;
         private string _followName = "";
         public string FollowName => _followName;
+        private GameObject _highlightRing;
         private Vector3 _focus;
         private float _shakeTimer;
         public void TriggerCombatShake() { _shakeTimer = 0.25f; }
@@ -72,7 +73,7 @@ namespace Bainovia.Netcode
             if (Input.GetKeyDown(KeyCode.F1))
             {
                 _spectator = !_spectator;
-                if (!_spectator) { _following = false; }
+                if (!_spectator) { _following = false; _followTarget = null; _followName = ""; if (_highlightRing != null) _highlightRing.SetActive(false); }
             }
             if (_target == null)
             {
@@ -114,12 +115,30 @@ namespace Bainovia.Netcode
                 }
                 if (_followTarget != null && _followTarget.gameObject.activeInHierarchy)
                 {
+                    // Create or update highlight ring.
+                    if (_highlightRing == null)
+                    {
+                        _highlightRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        _highlightRing.name = "SpectatorHighlightRing";
+                        Destroy(_highlightRing.GetComponent<Collider>());
+                        var mr = _highlightRing.GetComponent<MeshRenderer>();
+                        var mat = new Material(Shader.Find("Standard"));
+                        mat.color = new Color(1f, 0.85f, 0.2f, 0.6f);
+                        mat.SetFloat("_Mode", 3); // Transparent
+                        mr.material = mat;
+                        _highlightRing.transform.localScale = new Vector3(3f, 0.05f, 3f);
+                    }
+                    _highlightRing.SetActive(true);
+                    _highlightRing.transform.position = _followTarget.transform.position + Vector3.up * 0.05f;
+
                     Vector3 followDesired = _followTarget.transform.position;
                     float followK = 1f - Mathf.Exp(-_followSharpness * Time.unscaledDeltaTime);
                     _focus = Vector3.Lerp(_focus, followDesired, followK);
                     ApplyPose(_focus, false);
                     return;
                 }
+                // Hide ring when not following.
+                if (_highlightRing != null) _highlightRing.SetActive(false);
                 float hh = 0f, vv = 0f;
                 if (Input.GetKey(KeyCode.W)) vv += 1f;
                 if (Input.GetKey(KeyCode.S)) vv -= 1f;

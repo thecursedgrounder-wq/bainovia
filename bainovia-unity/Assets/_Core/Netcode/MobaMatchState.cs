@@ -3,6 +3,7 @@ using UnityEngine;
 using Bainovia.Combat;
 using Bainovia.Data;
 using Bainovia.Heroes;
+using Bainovia.UI;
 
 namespace Bainovia.Core
 {
@@ -19,6 +20,14 @@ namespace Bainovia.Core
         public float AnnounceTimer;
         public readonly List<string> KillFeed = new List<string>();
         public readonly List<float> KillFeedTimers = new List<float>();
+
+        // Replay events: each entry is "time|event text".
+        public readonly List<string> ReplayEvents = new List<string>();
+
+        private void RecordEvent(string text)
+        {
+            ReplayEvents.Add(MatchTime.ToString("F1") + "|" + text);
+        }
 
         void Awake() { Instance = this; }
 
@@ -50,6 +59,7 @@ namespace Bainovia.Core
 
         public void OnHeroKilled(TeamId deadTeam, string deadName, string killerName, TeamId killerTeam)
         {
+            RecordEvent(killerName + " killed " + deadName);
             if (killerTeam == TeamId.NorthStormborn) BlueKills++;
             else RedKills++;
 
@@ -72,6 +82,14 @@ namespace Bainovia.Core
 
             string line = $"{killerName} killed {deadName}";
             KillFeed.Insert(0, line);
+
+            // Bot chat: send a kill message.
+            try
+            {
+                Bainovia.UI.MobaHUDController.SendBotChat(killerName, "got a kill on " + deadName + "!",
+                    killerTeam == TeamId.NorthStormborn ? new Color(0.4f, 0.8f, 1f, 1f) : new Color(1f, 0.4f, 0.3f, 1f));
+            }
+            catch { }
             KillFeedTimers.Insert(0, 4f);
             if (KillFeed.Count > 4)
             {
@@ -85,6 +103,7 @@ namespace Bainovia.Core
 
         public void OnBossKilled(string bossName)
         {
+            RecordEvent(bossName + " slain");
             CurrentAnnounce = $"{bossName} slain!";
             AnnounceTimer = 4f;
             NextBossSpawnTime = MatchTime + MobaMap.BossRespawnSeconds;
@@ -93,6 +112,7 @@ namespace Bainovia.Core
         public void OnInhibitorDown(TeamId team, int lane)
         {
             string t = team == TeamId.NorthStormborn ? "Blue" : "Red";
+            RecordEvent(t + " inhibitor down (lane " + lane + ")");
             CurrentAnnounce = $"{t} inhibitor down!";
             AnnounceTimer = 4f;
         }
@@ -101,8 +121,26 @@ namespace Bainovia.Core
         {
             MatchOver = true;
             string t = team == TeamId.NorthStormborn ? "Blue" : "Red";
+            RecordEvent(t + " crystal destroyed - match over");
+            // Save replay.
+            SaveReplayToFile();
             CurrentAnnounce = $"{t} crystal destroyed!";
             AnnounceTimer = 999f;
+        }
+
+        private void SaveReplayToFile()
+        {
+            try
+            {
+                string data = string.Join("\n", ReplayEvents);
+                data = "MATCH_REPLAY\n" + data;
+                GameSaveSystem.SaveReplay(data);
+                Debug.Log("REPLAY: saved " + ReplayEvents.Count + " events");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("REPLAY: save failed: " + e.Message);
+            }
         }
     }
 }

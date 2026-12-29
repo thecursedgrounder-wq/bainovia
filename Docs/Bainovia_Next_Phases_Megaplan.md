@@ -706,6 +706,20 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 49 — Replay playback, spectator ring, bot chat (P1, 1 pass)
+
+Goal: make replay, spectator, and chat real features with true behaviour, not labels.
+
+Tasks:
+1. **Replay recording**: when a match ends (crystal break), save a replay file with match events (kills, tower falls, inhibitor falls, crystal break, winner, duration) as a JSON list of timestamped events. Store in Application.persistentDataPath/replays/.
+2. **Replay playback**: a replay viewer that loads a saved replay and plays events back in time order. Show a play/pause button, a seek slider, and speed control (1x/2x/4x). Display each event as it happens ("[120s] Tower fell", "[300s] First blood").
+3. **Spectator highlight ring**: when following a hero in spectator mode, show a visible ring (coloured circle on the ground) under the followed hero. Click-to-follow works for both blue and red team heroes.
+4. **Bot chat**: bots send chat messages at key moments (first blood, tower fall, kill, level up). Messages show sender name and team colour. Mute toggle silences all chat.
+
+Files: `GameSaveSystem.cs`, `MobaHUDController.cs`, `MobaCameraRig.cs`, `MobaMatchState.cs`, `UtilityBotBrain.cs` (or a new `BotChat.cs`).
+
+Gate: `-replayprobe` (replay records events, playback shows them in order, speed changes), `-spectatorprobe` (highlight ring visible, click-to-follow both teams), `-chatprobe` (bot messages appear, mute silences them), 0 exceptions; 14/14 visual gates PASS.
+
 ## Phase 48 — Chat sender names, replay viewer, spectator click-to-follow (P1, 1 pass)
 
 Goal: make chat, replay, and spectator real features with actual behaviour, not placeholder probes.
