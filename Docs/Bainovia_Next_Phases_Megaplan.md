@@ -705,3 +705,17 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make chat, replay and spectator either fully work or remove them. No half-wired placeholders.
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
+
+## Phase 48 — Chat sender names, replay viewer, spectator click-to-follow (P1, 1 pass)
+
+Goal: make chat, replay, and spectator real features with actual behaviour, not placeholder probes.
+
+Tasks:
+1. **Chat sender names**: each chat message shows the sender name and team colour. The player's messages show in blue, bot messages show in red or grey. Store sender name with each message. Show a mute toggle that mutes individual senders (or all chat).
+2. **Replay viewer**: a working replay viewer that loads a saved replay file and plays it back. Show play/pause, seek bar, and speed control (1x/2x/4x). Display match summary (winner, duration, kills) from the replay data.
+3. **Spectator click-to-follow**: in spectator mode (F1), clicking a player in the player list follows that player's camera. Show a "Following: X" label. Press Escape to return to free camera.
+4. **New-player onboarding**: extend the tutorial hint card to show clear objectives (push towers, destroy crystal). Show a gentle pacing hint for the first 5 minutes.
+
+Files: `MobaHUDController.cs`, `MobaCameraRig.cs`, `GameSaveSystem.cs`, `MobaSelfTestProbe.cs`.
+
+Gate: `-chatprobe` (sender names show, mute works), `-replayprobe` (viewer plays back, speed changes), `-spectatorprobe` (click-to-follow works, escape returns to free cam), 0 exceptions; 14/14 visual gates PASS.

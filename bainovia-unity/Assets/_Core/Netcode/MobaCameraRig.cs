@@ -30,6 +30,9 @@ namespace Bainovia.Netcode
         private NetworkHeroMotor _target;
         private bool _following;
         private bool _spectator;
+        private NetworkHeroMotor _followTarget;
+        private string _followName = "";
+        public string FollowName => _followName;
         private Vector3 _focus;
         private float _shakeTimer;
         public void TriggerCombatShake() { _shakeTimer = 0.25f; }
@@ -79,12 +82,50 @@ namespace Bainovia.Netcode
 
             if (_spectator)
             {
-                float h = 0f, v = 0f;
-                if (Input.GetKey(KeyCode.W)) v += 1f;
-                if (Input.GetKey(KeyCode.S)) v -= 1f;
-                if (Input.GetKey(KeyCode.A)) h -= 1f;
-                if (Input.GetKey(KeyCode.D)) h += 1f;
-                Vector3 move = new Vector3(h, 0f, v) * 20f * Time.unscaledDeltaTime;
+                // Click-to-follow: left click picks the nearest hero under cursor.
+                if (Input.GetMouseButtonDown(0))
+                {
+                    Ray ray = Camera.main != null ? Camera.main.ScreenPointToRay(Input.mousePosition) : default;
+                    NetworkHeroMotor nearest = null;
+                    float bestDist = 5f;
+                    foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                    {
+                        if (h == null) continue;
+                        float d = Vector3.Distance(ray.origin, h.transform.position);
+                        // Project onto ray.
+                        Vector3 toHero = h.transform.position - ray.origin;
+                        float t = Vector3.Dot(toHero, ray.direction);
+                        if (t < 0f) continue;
+                        Vector3 closest = ray.origin + ray.direction * t;
+                        float perpDist = Vector3.Distance(closest, h.transform.position);
+                        if (perpDist < bestDist) { bestDist = perpDist; nearest = h; }
+                    }
+                    if (nearest != null)
+                    {
+                        _followTarget = nearest;
+                        _followName = nearest.gameObject.name;
+                    }
+                }
+                // Escape returns to free camera.
+                if (Input.GetKeyDown(KeyCode.Escape))
+                {
+                    _followTarget = null;
+                    _followName = "";
+                }
+                if (_followTarget != null && _followTarget.gameObject.activeInHierarchy)
+                {
+                    Vector3 followDesired = _followTarget.transform.position;
+                    float followK = 1f - Mathf.Exp(-_followSharpness * Time.unscaledDeltaTime);
+                    _focus = Vector3.Lerp(_focus, followDesired, followK);
+                    ApplyPose(_focus, false);
+                    return;
+                }
+                float hh = 0f, vv = 0f;
+                if (Input.GetKey(KeyCode.W)) vv += 1f;
+                if (Input.GetKey(KeyCode.S)) vv -= 1f;
+                if (Input.GetKey(KeyCode.A)) hh -= 1f;
+                if (Input.GetKey(KeyCode.D)) hh += 1f;
+                Vector3 move = new Vector3(hh, 0f, vv) * 20f * Time.unscaledDeltaTime;
                 _focus += move;
                 ApplyPose(_focus, false);
                 return;

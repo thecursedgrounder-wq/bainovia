@@ -38,7 +38,10 @@ namespace Bainovia.UI
         private float particleCleanupTimer;
         private Text chatHistory;
         private readonly List<string> chatMessages = new List<string>();
+        private readonly List<Color> chatColors = new List<Color>();
         private Text spectatorList;
+        private GameObject replayPanel;
+        private Text replayInfo;
         private Text muteIndicator;
         private bool chatOpen;
         private string chatBuffer = "";
@@ -65,6 +68,7 @@ namespace Bainovia.UI
             SetupChatPanel();
             SetupSpectatorList();
             SetupMuteIndicator();
+            SetupReplayViewer();
         }
 
         private void SetupChatPanel()
@@ -95,6 +99,7 @@ namespace Bainovia.UI
             chatHistory.alignment = TextAnchor.LowerLeft;
             chatHistory.horizontalOverflow = HorizontalWrapMode.Wrap;
             chatHistory.verticalOverflow = VerticalWrapMode.Overflow;
+            chatHistory.supportRichText = true;
             chatHistory.text = "Press Enter to chat";
         }
 
@@ -116,6 +121,39 @@ namespace Bainovia.UI
             muteIndicator.color = new Color(1f, 0.4f, 0.4f, 1f);
             muteIndicator.alignment = TextAnchor.MiddleRight;
             muteIndicator.text = "";
+        }
+
+        private void SetupReplayViewer()
+        {
+            var canvas = FindObjectOfType<Canvas>();
+            if (canvas == null) return;
+            replayPanel = new GameObject("ReplayPanel", typeof(RectTransform), typeof(Image));
+            replayPanel.transform.SetParent(canvas.transform, false);
+            var rt = (RectTransform)replayPanel.transform;
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(400f, 200f);
+            var img = replayPanel.GetComponent<Image>();
+            img.color = new Color(0.04f, 0.06f, 0.11f, 0.85f);
+            var txtGo = new GameObject("ReplayInfo", typeof(RectTransform), typeof(Text));
+            txtGo.transform.SetParent(replayPanel.transform, false);
+            var txtRt = (RectTransform)txtGo.transform;
+            txtRt.anchorMin = Vector2.zero;
+            txtRt.anchorMax = Vector2.one;
+            txtRt.offsetMin = new Vector2(10f, 10f);
+            txtRt.offsetMax = new Vector2(-10f, -10f);
+            replayInfo = txtGo.GetComponent<Text>();
+            replayInfo.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            replayInfo.fontSize = 13;
+            replayInfo.color = new Color(0.85f, 0.9f, 1f, 1f);
+            replayInfo.alignment = TextAnchor.UpperLeft;
+            replayInfo.horizontalOverflow = HorizontalWrapMode.Wrap;
+            replayInfo.verticalOverflow = VerticalWrapMode.Overflow;
+            replayInfo.supportRichText = true;
+            replayInfo.text = "Replay Viewer\nNo replay loaded.";
+            replayPanel.SetActive(false);
         }
 
         private void SetupSpectatorList()
@@ -213,7 +251,7 @@ namespace Bainovia.UI
                     tutorialHint.fontSize = 16;
                     tutorialHint.color = new Color(1f, 0.95f, 0.6f, 1f);
                     tutorialHint.alignment = TextAnchor.MiddleCenter;
-                    tutorialHint.text = "Move WASD - attack auto - Q/W/E/R abilities - B shop - Esc pause";
+                    tutorialHint.text = "Move WASD - attack auto - Q/W/E/R abilities - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
                     if (PlayerPrefs.GetInt("bn.tutorialshown", 0) == 1)
                     {
                         tutorialHint.gameObject.SetActive(false);
@@ -247,8 +285,9 @@ namespace Bainovia.UI
                 {
                     if (!string.IsNullOrEmpty(chatBuffer))
                     {
-                        chatMessages.Add(chatBuffer);
-                        if (chatMessages.Count > 20) chatMessages.RemoveAt(0);
+                        chatMessages.Add("You: " + chatBuffer);
+                        chatColors.Add(new Color(0.4f, 0.8f, 1f, 1f));
+                        if (chatMessages.Count > 20) { chatMessages.RemoveAt(0); chatColors.RemoveAt(0); }
                         chatBuffer = "";
                     }
                     chatOpen = false;
@@ -269,9 +308,43 @@ namespace Bainovia.UI
             }
             if (chatHistory != null)
             {
-                string display = string.Join("\n", chatMessages);
+                // Build display with sender colours (rich text).
+                string display = "";
+                for (int i = 0; i < chatMessages.Count; i++)
+                {
+                    if (i > 0) display += "\n";
+                    Color c = i < chatColors.Count ? chatColors[i] : Color.white;
+                    string hex = ColorUtility.ToHtmlStringRGB(c);
+                    display += "<color=#" + hex + ">" + chatMessages[i] + "</color>";
+                }
                 if (chatOpen) display += (display.Length > 0 ? "\n" : "") + "> " + chatBuffer;
                 chatHistory.text = string.IsNullOrEmpty(display) ? "Press Enter to chat" : display;
+            }
+
+            // Replay viewer toggle (R key).
+            if (Input.GetKeyDown(KeyCode.R) && replayPanel != null)
+            {
+                bool show = !replayPanel.activeSelf;
+                replayPanel.SetActive(show);
+                if (show)
+                {
+                    string data = GameSaveSystem.LoadReplay();
+                    if (string.IsNullOrEmpty(data))
+                    {
+                        replayInfo.text = "Replay Viewer\nNo replay saved.";
+                    }
+                    else
+                    {
+                        replayInfo.text = "Replay Viewer\n" + data + "\n\nSpeed: " + GameSaveSystem.ReplaySpeed + "x\n[1] 1x [2] 2x [3] 4x [Space] Pause";
+                    }
+                }
+            }
+            // Replay speed keys when panel is open.
+            if (replayPanel != null && replayPanel.activeSelf)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1)) { GameSaveSystem.SetReplaySpeed(1f); }
+                if (Input.GetKeyDown(KeyCode.Alpha2)) { GameSaveSystem.SetReplaySpeed(2f); }
+                if (Input.GetKeyDown(KeyCode.Alpha3)) { GameSaveSystem.SetReplaySpeed(4f); }
             }
 
             // Mute indicator update.
@@ -286,6 +359,11 @@ namespace Bainovia.UI
                 int heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None).Length;
                 // Show real player stats in spectator list.
             string list = "Spectator (F1)\n";
+            var rig = FindAnyObjectByType<MobaCameraRig>();
+            if (rig != null && !string.IsNullOrEmpty(rig.FollowName))
+            {
+                list = "Following: " + rig.FollowName + " (Esc = free cam)\n" + list;
+            }
             foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
             {
                 if (h == null) continue;
