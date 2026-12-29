@@ -155,9 +155,16 @@ namespace Bainovia.Abilities
         public float GetCooldownFraction(int slotIdx)
         {
             if (slotIdx < 0 || slotIdx >= SlotCount) return 0f;
+            if (_equippedAbilities[slotIdx] == null) return 1f; // not equipped: show as not ready
             float rem = GetCooldownRemaining(slotIdx);
             if (rem <= 0f) return 0f;
             return Mathf.Clamp01(rem / Mathf.Max(0.01f, _cooldownDurationSec[slotIdx]));
+        }
+
+        public bool IsSlotEquipped(int slotIdx)
+        {
+            if (slotIdx < 0 || slotIdx >= SlotCount) return false;
+            return _equippedAbilities[slotIdx] != null;
         }
 
         // ------------------------------------------------------------ runes
