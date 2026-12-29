@@ -537,6 +537,40 @@ namespace Bainovia.Netcode
             }
             Check("scoreboard_row_matches_hero", rowMatch, $"hero={_hero?.gameObject.name} kills={_hero?.Kills} gold={_hero?.Gold}");
 
+            // Minimap position check: print map size and verify 3 markers.
+            var hud2 = FindAnyObjectByType<MobaHUDController>();
+            float mapSize = MobaMap.HalfSize * 2f;
+            Debug.Log($"MINIMAP CHECK: mapSize={mapSize} halfSize={MobaMap.HalfSize}");
+            // Marker 1: a tower.
+            var towers = FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None);
+            bool mmOk = true;
+            if (towers.Length > 0)
+            {
+                var t = towers[0];
+                Vector2 mm = hud2 != null ? hud2.WorldToMinimap(t.transform.position) : Vector2.zero;
+                bool match = Mathf.Abs(mm.x - t.transform.position.x) < 0.01f && Mathf.Abs(mm.y - t.transform.position.z) < 0.01f;
+                Debug.Log($"MINIMAP MARKER: tower world=({t.transform.position.x:F1},{t.transform.position.z:F1}) minimap=({mm.x:F1},{mm.y:F1}) match={match}");
+                if (!match) mmOk = false;
+            }
+            // Marker 2: the player hero.
+            if (_hero != null)
+            {
+                Vector2 mm = hud2 != null ? hud2.WorldToMinimap(_hero.transform.position) : Vector2.zero;
+                bool match = Mathf.Abs(mm.x - _hero.transform.position.x) < 0.01f && Mathf.Abs(mm.y - _hero.transform.position.z) < 0.01f;
+                Debug.Log($"MINIMAP MARKER: hero world=({_hero.transform.position.x:F1},{_hero.transform.position.z:F1}) minimap=({mm.x:F1},{mm.y:F1}) match={match}");
+                if (!match) mmOk = false;
+            }
+            // Marker 3: a second tower (or inhibitor).
+            if (towers.Length > 1)
+            {
+                var t = towers[1];
+                Vector2 mm = hud2 != null ? hud2.WorldToMinimap(t.transform.position) : Vector2.zero;
+                bool match = Mathf.Abs(mm.x - t.transform.position.x) < 0.01f && Mathf.Abs(mm.y - t.transform.position.z) < 0.01f;
+                Debug.Log($"MINIMAP MARKER: tower2 world=({t.transform.position.x:F1},{t.transform.position.z:F1}) minimap=({mm.x:F1},{mm.y:F1}) match={match}");
+                if (!match) mmOk = false;
+            }
+            Check("minimap_positions_match", mmOk, $"mapSize={mapSize}");
+
             // Shop check: buy one item and sell it, print gold and stat before/after.
             bool inRange = MobaMap.IsInShopRange(_hero.transform.position);
             Debug.Log($"SHOP CHECK: inRange={inRange} gold={_hero.Gold} items={_hero.ItemCount}");
@@ -751,7 +785,7 @@ namespace Bainovia.Netcode
             yield return new WaitForSecondsRealtime(3f);
 
             // Kill all red towers first (so inhibitor guards die).
-            var towers = FindObjectsByType<TowerController>(FindObjectsSortMode.None);
+            var towers = FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None);
             foreach (var t in towers)
             {
                 if (t == null || t.Team != TeamId.SouthSpikslia) continue;
@@ -861,7 +895,7 @@ namespace Bainovia.Netcode
             AudioManager.Play("boss_roar");
             yield return new WaitForSecondsRealtime(0.5f);
             // Kill red tower, inhibitor, crystal.
-            var towers = FindObjectsByType<TowerController>(FindObjectsSortMode.None);
+            var towers = FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None);
             foreach (var t in towers)
             {
                 if (t == null || t.Team != TeamId.SouthSpikslia) continue;
@@ -1530,7 +1564,7 @@ namespace Bainovia.Netcode
             bool matchOver = false;
 
             // Count initial towers/inhibitors.
-            foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+            foreach (var t in FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None))
             {
                 if (!t.IsAlive) continue;
                 if (t.Team == TeamId.NorthStormborn) { prevTowersBlue++; initTowersBlue++; }
@@ -1612,7 +1646,7 @@ namespace Bainovia.Netcode
 
                 // Detect tower falls.
                 int tB = 0, tR = 0;
-                foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+                foreach (var t in FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None))
                 {
                     if (!t.IsAlive) continue;
                     if (t.Team == TeamId.NorthStormborn) tB++;
@@ -1636,7 +1670,7 @@ namespace Bainovia.Netcode
                 if (Time.time - matchStart >= nextTowerLog)
                 {
                     nextTowerLog += 10f;
-                    foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+                    foreach (var t in FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None))
                     {
                         if (t.Team == TeamId.SouthSpikslia) { L($"TOWER HP red: {t.CurrentHealth:F0}/{t.MaxHealth:F0} pos={t.transform.position}"); break; }
                     }
@@ -1762,7 +1796,7 @@ namespace Bainovia.Netcode
 
             // Count initial structures.
             int initTowersBlue = 0, initTowersRed = 0;
-            foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+            foreach (var t in FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None))
             {
                 if (t.Team == TeamId.NorthStormborn) initTowersBlue++;
                 else initTowersRed++;
@@ -1810,7 +1844,7 @@ namespace Bainovia.Netcode
 
                 // Track tower/inhibitor falls.
                 int tB = 0, tR = 0;
-                foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+                foreach (var t in FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None))
                 {
                     if (!t.IsAlive) continue;
                     if (t.Team == TeamId.NorthStormborn) tB++;

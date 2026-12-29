@@ -42,6 +42,8 @@ namespace Bainovia.UI
         // Minimap live markers: hero dot + pooled minion dots (map coords
         // [-100,100] map 1:1 to pixels around the 200x200 MinimapPanel centre).
         private RectTransform minimapRt;
+        private Image[] heroDots;
+        private Image cameraBox;
         private Image[] wardDots;
         private Image[] laneMarkers;
         private Text tutorialHint;
@@ -840,19 +842,32 @@ namespace Bainovia.UI
             UpdateTeamFrames(TeamId.NorthStormborn, blueHealth, blueLevel, blueRespawn, blueFrame, true);
             UpdateTeamFrames(TeamId.SouthSpikslia, redHealth, redLevel, redRespawn, redFrame, false);
             UpdateMinimapDots();
-            // Minimap ping on G key.
+            // Minimap ping on G key: pick a spot via cursor raycast to ground.
             if (Input.GetKeyDown(KeyCode.G))
             {
-                if (pingMarker != null)
+                Vector3 pingWorld = localHero != null ? localHero.transform.position : Vector3.zero;
+                if (Camera.main != null)
+                {
+                    Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
+                    Plane ground = new Plane(Vector3.up, Vector3.zero);
+                    if (ground.Raycast(ray, out float dist))
+                        pingWorld = ray.GetPoint(dist);
+                }
+                if (pingMarker != null && minimapRt != null)
                 {
                     pingMarker.gameObject.SetActive(true);
                     pingTimer = 3f;
-                    if (localHero != null && minimapRt != null)
-                    {
-                        Vector2 mp = WorldToMinimap(localHero.transform.position);
-                        pingMarker.rectTransform.anchoredPosition = mp;
-                    }
+                    pingMarker.rectTransform.anchoredPosition = WorldToMinimap(pingWorld);
                 }
+                // World marker.
+                var wm = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                wm.name = "PingWorld";
+                wm.transform.position = pingWorld + Vector3.up * 0.5f;
+                wm.transform.localScale = Vector3.one * 1.5f;
+                var mr = wm.GetComponent<MeshRenderer>();
+                if (mr != null) mr.material.color = new Color(1f, 0.3f, 0.3f, 0.8f);
+                Destroy(wm.GetComponent<Collider>());
+                Destroy(wm, 3f);
             }
             if (pingTimer > 0f)
             {
@@ -1033,7 +1048,7 @@ namespace Bainovia.UI
         }
 
 
-        private Vector2 WorldToMinimap(Vector3 world)
+        public Vector2 WorldToMinimap(Vector3 world)
         {
             // Map coords [-100,100] -> pixels around 200x200 minimap centre.
             float x = (world.x / 100f) * (minimapRt != null ? minimapRt.sizeDelta.x * 0.5f : 100f);
@@ -1077,6 +1092,17 @@ namespace Bainovia.UI
                     laneMarkers[i].gameObject.SetActive(true);
                 }
             }
+            // Hero dots for all 10 heroes.
+            heroDots = new Image[10];
+            for (int i = 0; i < heroDots.Length; i++)
+                heroDots[i] = MakeMinimapDot("MinimapHeroDotAll" + i, BlueDotColor, 6f);
+            // Camera view box.
+            var cbGo = new GameObject("MinimapCameraBox", typeof(RectTransform), typeof(Image));
+            cbGo.transform.SetParent(minimapRt, false);
+            cameraBox = cbGo.GetComponent<Image>();
+            cameraBox.color = new Color(1f, 1f, 1f, 0.25f);
+            var cbRt = cbGo.GetComponent<RectTransform>();
+            cbRt.sizeDelta = new Vector2(20f, 20f);
         }
 
         private Image MakeMinimapDot(string dotName, Color col, float size)
@@ -1110,6 +1136,33 @@ namespace Bainovia.UI
             {
                 Vector3 hp = localHero.transform.position;
                 heroDot.rectTransform.anchoredPosition = new Vector2(hp.x, hp.z);
+            }
+            // All hero dots.
+            if (heroDots != null)
+            {
+                var heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                int hi = 0;
+                foreach (var h in heroes)
+                {
+                    if (hi >= heroDots.Length) break;
+                    var dot = heroDots[hi++];
+                    if (dot == null) continue;
+                    if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
+                    dot.rectTransform.anchoredPosition = new Vector2(h.transform.position.x, h.transform.position.z);
+                    Color c = (h.Team == TeamId.NorthStormborn) ? BlueDotColor : RedDotColor;
+                    if (localHero != null && h == localHero) c = new Color(1f, 1f, 1f, 1f);
+                    if (!h.IsAlive) { c.a = 0.35f; }
+                    dot.color = c;
+                }
+                for (int i = hi; i < heroDots.Length; i++)
+                    if (heroDots[i] != null && heroDots[i].gameObject.activeSelf) heroDots[i].gameObject.SetActive(false);
+            }
+            // Camera view box.
+            if (cameraBox != null && Camera.main != null)
+            {
+                Vector3 camFocus = Camera.main.transform.position;
+                // Approximate: center of view.
+                if (cameraBox != null) cameraBox.rectTransform.anchoredPosition = new Vector2(camFocus.x, camFocus.z);
             }
 
             int n = 0;
