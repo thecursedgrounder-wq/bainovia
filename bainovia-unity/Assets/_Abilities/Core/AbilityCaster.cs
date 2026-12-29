@@ -102,6 +102,8 @@ namespace Bainovia.Abilities
         private NetworkHeroMotor _motor;
         private uint _globalLockoutTick;
         private bool _tickHooked;
+        public int LastRejectedSlot = -1;
+        public float LastRejectedTime = -1f;
 
         private string CasterName => gameObject != null ? gameObject.name : "Hero";
 
@@ -167,6 +169,13 @@ namespace Bainovia.Abilities
             return _equippedAbilities[slotIdx] != null;
         }
 
+        public float GetManaCost(int slotIdx)
+        {
+            if (slotIdx < 0 || slotIdx >= SlotCount) return 0f;
+            var def = _equippedAbilities[slotIdx];
+            return def != null ? def.EnergyCost : 0f;
+        }
+
         // ------------------------------------------------------------ runes
 
         [Server]
@@ -221,12 +230,14 @@ namespace Bainovia.Abilities
             string key = SlotKey(slot);
             if (!CanCast(now, out string blockReason))
             {
+                LastRejectedSlot = idx; LastRejectedTime = Time.unscaledTime;
                 Debug.Log($"ABILITY REJECTED: {CasterName} {key} {def.AbilityId} reason={blockReason}");
                 return false;
             }
             if (now < _cooldownReadyTick[idx])
             {
                 float remaining = (_cooldownReadyTick[idx] - now) / 60f;
+                LastRejectedSlot = idx; LastRejectedTime = Time.unscaledTime;
                 Debug.Log($"ABILITY REJECTED: {CasterName} {key} {def.AbilityId} reason=Cooldown remaining={remaining:F1}s");
                 return false;
             }
@@ -240,6 +251,7 @@ namespace Bainovia.Abilities
             }
             if (!_motor.TrySpendMana(def.EnergyCost))
             {
+                LastRejectedSlot = idx; LastRejectedTime = Time.unscaledTime;
                 Debug.Log($"ABILITY REJECTED: {CasterName} {key} {def.AbilityId} reason=NotEnoughMana need={def.EnergyCost:F0} have={_motor.Mana:F0}");
                 return false;
             }

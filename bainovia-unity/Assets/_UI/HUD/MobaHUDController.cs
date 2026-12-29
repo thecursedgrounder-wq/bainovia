@@ -731,8 +731,24 @@ namespace Bainovia.UI
             if (localCaster == null) return;
             for (int i = 0; i < 4; i++)
             {
+                int slot = (int)AbilityCaster.HudAbilitySlots[i];
                 if (abilityCooldown[i] != null)
-                    abilityCooldown[i].fillAmount = localCaster.GetCooldownFraction((int)AbilityCaster.HudAbilitySlots[i]);
+                {
+                    abilityCooldown[i].fillAmount = localCaster.GetCooldownFraction(slot);
+                    // Grey out when on cooldown or mana too low.
+                    bool onCd = localCaster.GetCooldownRemaining(slot) > 0f;
+                    bool lowMana = localHero.Mana < localCaster.GetManaCost(slot);
+                    bool equipped = localCaster.IsSlotEquipped(slot);
+                    Color c = abilityCooldown[i].color;
+                    // Flash red briefly when a cast was rejected on this slot.
+                    if (localCaster.LastRejectedSlot == slot && Time.unscaledTime - localCaster.LastRejectedTime < 0.35f)
+                        c = new Color(1f, 0.2f, 0.2f, 1f);
+                    else if (!equipped || onCd || lowMana)
+                        c.a = 0.35f;
+                    else
+                        c.a = 1f;
+                    abilityCooldown[i].color = c;
+                }
             }
             for (int i = 0; i < 2; i++)
             {

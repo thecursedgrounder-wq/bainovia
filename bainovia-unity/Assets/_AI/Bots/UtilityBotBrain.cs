@@ -114,7 +114,15 @@ namespace Bainovia.AI
                 if (_motor != null) _motor.PreferStructures = false;
                 State = BotState.EngageHero;
                 if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(best.transform.position);
+                // Cast abilities: Q always, W when close, E to close gap, R when mana allows.
                 _caster.ServerTryCast(AbilitySlot.SkillQ, best.transform.position, 0u);
+                float d = Vector3.Distance(transform.position, best.transform.position);
+                if (d <= 6f)
+                    _caster.ServerTryCast(AbilitySlot.SkillW, best.transform.position, 0u);
+                if (d > 4f && d <= 12f)
+                    _caster.ServerTryCast(AbilitySlot.SkillE, best.transform.position, 0u);
+                if (_motor.Mana >= 100f && d <= 8f)
+                    _caster.ServerTryCast(AbilitySlot.UltimateR, best.transform.position, 0u);
                 return;
             }
             // Buy items: go to shop if we can afford something and have an empty slot.

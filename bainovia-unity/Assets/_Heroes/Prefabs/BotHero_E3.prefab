@@ -535,6 +535,8 @@ MonoBehaviour:
   _fxRimebind: {fileID: 2100000, guid: edac5ea6558ab5b43843bb386fc51e37, type: 2}
   _fxWardspark: {fileID: 2100000, guid: c88a6d795420dbc47bbf0e09fa111f06, type: 2}
   _fxMenders: {fileID: 2100000, guid: 67ae619d40113584d9cec5394e4c54d6, type: 2}
+  LastRejectedSlot: -1
+  LastRejectedTime: -1
 --- !u!114 &1864398781754127631
 MonoBehaviour:
   m_ObjectHideFlags: 0
