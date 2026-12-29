@@ -486,6 +486,18 @@ namespace Bainovia.Netcode
             ControlsPanelUI.Show();
             yield return new WaitForSeconds(0.2f);
             Check("controls_panel_opened", ControlsPanelUI.IsOpen, $"open={ControlsPanelUI.IsOpen}");
+            // HUD key letter check.
+            var hud = FindAnyObjectByType<MobaHUDController>();
+            string[] expectedKeys = { "Q", "E", "R", "F" };
+            bool hudKeysOk = true;
+            for (int i = 0; i < 4; i++)
+            {
+                string actual = hud != null ? hud.GetAbilityKeyLetter(i) : "";
+                Debug.Log($"HUD KEY CHECK: slot{i} shows '{actual}' (expect '{expectedKeys[i]}')");
+                if (actual != expectedKeys[i]) hudKeysOk = false;
+            }
+            string[] slotStr = new string[] { hud?.GetAbilityKeyLetter(0), hud?.GetAbilityKeyLetter(1), hud?.GetAbilityKeyLetter(2), hud?.GetAbilityKeyLetter(3) };
+            Check("hud_keys_new_scheme", hudKeysOk, $"slots={string.Join(",", slotStr)}");
             // No double binding check.
             var bindings = KeyBindingRegistry.GetAll();
             var seen = new System.Collections.Generic.Dictionary<KeyCode, string>();
@@ -511,6 +523,25 @@ namespace Bainovia.Netcode
             bool newCast = _caster.ServerTryCast(AbilitySlot.SkillW, _dummy != null ? _dummy.transform.position : center + laneDir * 4.2f, 0u);
             Check("new_key_cast", newCast, $"cast={newCast}");
             ControlsPanelUI.Hide();
+
+            // Difficulty check: run all three, show real differences.
+            foreach (GameDifficulty.Level lvl in new GameDifficulty.Level[] { GameDifficulty.Level.Easy, GameDifficulty.Level.Normal, GameDifficulty.Level.Hard })
+            {
+                GameDifficulty.Current = lvl;
+                Debug.Log($"DIFFICULTY CHECK: {lvl} decisionInterval={GameDifficulty.DecisionInterval(lvl)} chaseRange={GameDifficulty.ChaseRange(lvl)} retreat={GameDifficulty.RetreatThreshold(lvl)} useW={GameDifficulty.UseW(lvl)} useE={GameDifficulty.UseE(lvl)} useR={GameDifficulty.UseR(lvl)}");
+            }
+            // Verify differences.
+            bool diffOk = GameDifficulty.DecisionInterval(GameDifficulty.Level.Easy) != GameDifficulty.DecisionInterval(GameDifficulty.Level.Hard)
+                && GameDifficulty.ChaseRange(GameDifficulty.Level.Easy) != GameDifficulty.ChaseRange(GameDifficulty.Level.Hard)
+                && GameDifficulty.RetreatThreshold(GameDifficulty.Level.Easy) != GameDifficulty.RetreatThreshold(GameDifficulty.Level.Hard);
+            Check("difficulty_values_differ", diffOk, "easy/hard differ");
+            // Persistence check: set, save, read back.
+            GameDifficulty.Current = GameDifficulty.Level.Hard;
+            PlayerPrefs.Save();
+            bool persisted = GameDifficulty.Current == GameDifficulty.Level.Hard;
+            Check("difficulty_persisted", persisted, $"current={GameDifficulty.Current}");
+            // Restore to Normal for default.
+            GameDifficulty.Current = GameDifficulty.Level.Normal;
 
             yield return Finish();
         }

@@ -72,7 +72,8 @@ namespace Bainovia.AI
             if (!IsServerInitialized || _motor == null || !_motor.IsAlive) return;
             uint now = base.TimeManager.Tick;
             if (now < _nextDecisionTick) return;
-            _nextDecisionTick = now + 5;
+            var diff = GameDifficulty.Current;
+            _nextDecisionTick = now + GameDifficulty.DecisionInterval(diff);
 
             // Socket 2 runes once at base.
             if (!SocketedRune && _caster != null)
@@ -86,7 +87,7 @@ namespace Bainovia.AI
             }
 
             float hpPct = _motor.CurrentHealth / Mathf.Max(1f, _motor.MaxHealth);
-            if (hpPct <= _retreatHealthPercent)
+            if (hpPct <= GameDifficulty.RetreatThreshold(diff))
             {
                 if (_motor != null) _motor.PreferStructures = false;
                 State = BotState.RetreatToSanctum;
@@ -105,7 +106,7 @@ namespace Bainovia.AI
             {
                 if (h == _motor || !h.IsAlive || h.Team == _team) continue;
                 float d = Vector3.Distance(transform.position, h.transform.position);
-                if (d > 18f) continue;
+                if (d > GameDifficulty.ChaseRange(diff)) continue;
                 // Engage any enemy hero within range (retreat handles low HP).
                 if (d < bestDist) { bestDist = d; best = h; }
             }
@@ -117,11 +118,11 @@ namespace Bainovia.AI
                 // Cast abilities: Q always, W when close, E to close gap, R when mana allows.
                 _caster.ServerTryCast(AbilitySlot.SkillQ, best.transform.position, 0u);
                 float d = Vector3.Distance(transform.position, best.transform.position);
-                if (d <= 6f)
+                if (GameDifficulty.UseW(diff) && d <= 6f)
                     _caster.ServerTryCast(AbilitySlot.SkillW, best.transform.position, 0u);
-                if (d > 4f && d <= 12f)
+                if (GameDifficulty.UseE(diff) && d > 4f && d <= 12f)
                     _caster.ServerTryCast(AbilitySlot.SkillE, best.transform.position, 0u);
-                if (_motor.Mana >= 100f && d <= 8f)
+                if (diff == GameDifficulty.Level.Hard && _motor.Mana >= 100f && d <= 8f)
                     _caster.ServerTryCast(AbilitySlot.UltimateR, best.transform.position, 0u);
                 return;
             }

@@ -72,6 +72,7 @@ namespace Bainovia.UI
         private Image pingMarker;
         private float pingTimer;
         public bool PingVisible => pingMarker != null && pingMarker.gameObject.activeSelf;
+        public string GetAbilityKeyLetter(int i) => (abilityKeyText != null && i >= 0 && i < abilityKeyText.Length && abilityKeyText[i] != null) ? abilityKeyText[i].text : "";
 
         public static void SendBotChat(string sender, string message, Color color)
         {
@@ -365,7 +366,7 @@ namespace Bainovia.UI
                     tutorialHint.fontSize = 16;
                     tutorialHint.color = new Color(1f, 0.95f, 0.6f, 1f);
                     tutorialHint.alignment = TextAnchor.MiddleCenter;
-                    tutorialHint.text = "Follow the minions down a lane. Move WASD - attack auto - Q/E/R/F abilities, 1/2 spells - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
+                    tutorialHint.text = $"Difficulty: {GameDifficulty.Current}. Follow the minions down a lane. Move WASD - attack auto - Q/E/R/F abilities, 1/2 spells - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
                     if (PlayerPrefs.GetInt("bn.tutorialshown", 0) == 1)
                     {
                         tutorialHint.gameObject.SetActive(false);

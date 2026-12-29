@@ -366,9 +366,25 @@ public class GameScreensUI : MonoBehaviour
         journal.OpenAtSettings();
     }
 
-    public void OpenControls()
+    public     void OpenControls()
     {
         ControlsPanelUI.Show();
+    }
+
+    void CycleDifficulty()
+    {
+        var cur = GameDifficulty.Current;
+        GameDifficulty.Current = (GameDifficulty.Level)(((int)cur + 1) % 3);
+        // Rebuild main menu to refresh the label.
+        Build(Screen.MainMenu, "BAINOVIA", "Bainovia - 5v5 action MOBA", 46, new (string, UnityAction)[]
+        {
+            ("Continue", ContinueGame),
+            ("Play", OpenNewGameSlots),
+            ("Controls", OpenControls),
+            ("Settings", OpenSettings),
+            ("Difficulty: " + GameDifficulty.Current.ToString(), CycleDifficulty),
+            ("Quit", QuitGame),
+        });
     }
 
     public void Restart()
@@ -635,6 +651,7 @@ public class GameScreensUI : MonoBehaviour
             ("Play", OpenNewGameSlots),
             ("Controls", OpenControls),
             ("Settings", OpenSettings),
+            ("Difficulty: " + GameDifficulty.Current.ToString(), CycleDifficulty),
             ("Quit", QuitGame),
         });
 
