@@ -123,6 +123,7 @@ namespace Bainovia.Heroes
         public int CS => _cs;
         public System.Collections.Generic.IReadOnlyList<string> Items => _items;
         public int ItemCount => _items.Count;
+        public uint LastAttackerId => _lastAttackerObjectId;
         public float RespawnRemaining
         {
             get
@@ -170,6 +171,13 @@ namespace Bainovia.Heroes
         }
 
         [Server]
+        public void KillForProbe()
+        {
+            _currentHealth = 0f;
+            _lastAttackerObjectId = 0u;
+            ServerDie();
+        }
+
         public void ApplyServerDamage(in DamagePacket packet, StatContainer attackerStats)
         {
             if (!IsAlive) return;
@@ -272,7 +280,9 @@ namespace Bainovia.Heroes
             _dashRemainingTicks = 0;
             _windSurgeUntilTick = 0u;
             ClearKitModifierSourcesServer();
-            _respawnTick = base.TimeManager.Tick + (uint)Mathf.CeilToInt(Mathf.Max(0f, _respawnDelaySeconds) * 60f);
+            float respawnSec = 5f + (_level - 1) * (20f / 9f);
+            _respawnTick = base.TimeManager.Tick + (uint)Mathf.CeilToInt(Mathf.Max(0f, respawnSec) * 60f);
+            Debug.Log($"RESPAWN DELAY: level={_level} seconds={respawnSec:F1}");
             ObserversRpcOnDied();
         }
 
@@ -334,6 +344,8 @@ namespace Bainovia.Heroes
         public override void OnStartNetwork()
         {
             base.OnStartNetwork();
+            if (_spawnPosition == Vector3.zero) _spawnPosition = transform.position;
+            if (_spawnRotation == Quaternion.identity) _spawnRotation = transform.rotation;
             base.TimeManager.OnTick += OnTick;
         }
 

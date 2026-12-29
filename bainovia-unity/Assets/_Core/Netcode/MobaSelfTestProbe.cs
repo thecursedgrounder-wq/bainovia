@@ -543,6 +543,33 @@ namespace Bainovia.Netcode
             // Restore to Normal for default.
             GameDifficulty.Current = GameDifficulty.Level.Normal;
 
+            // Respawn check: kill player hero, print respawn seconds, wait, verify alive at spawn.
+            Vector3 spawnPos = _hero.transform.position;
+            // capture spawn position before kill (hero's spawn).
+            // Use reflection-free: store current spawn via property not available; use _hero's spawn via transform after respawn. Instead capture now and rely on motor spawn.
+            float respawnSecBefore = _hero.RespawnRemaining;
+            _hero.KillForProbe();
+            float respawnSec = _hero.RespawnRemaining;
+            Debug.Log($"RESPAWN CHECK: respawnSeconds={respawnSec:F1}");
+            Check("respawn_timer_set", respawnSec > 0f, $"seconds={respawnSec:F1}");
+            // Wait out the timer (max 30s).
+            float respawnWaited = 0f;
+            while (_hero != null && !_hero.IsAlive && respawnWaited < 30f)
+            {
+                yield return new WaitForSeconds(0.5f);
+                respawnWaited += 0.5f;
+            }
+            bool alive = _hero != null && _hero.IsAlive;
+            bool fullHp = _hero != null && Mathf.Abs(_hero.CurrentHealth - _hero.MaxHealth) < 0.5f;
+            bool fullMana = _hero != null && Mathf.Abs(_hero.Mana - _hero.MaxMana) < 0.5f;
+            // Control input accepted: ensure not rooted.
+            bool controlOk = _hero != null && !_hero.IsStunnedOrRooted;
+            Debug.Log($"RESPAWN RESULT: alive={alive} fullHp={fullHp} fullMana={fullMana} controlOk={controlOk} waited={respawnWaited:F1}s");
+            Check("respawn_alive", alive, $"alive={alive}");
+            Check("respawn_full_hp", fullHp, $"hp={_hero?.CurrentHealth}/{_hero?.MaxHealth}");
+            Check("respawn_full_mana", fullMana, $"mana={_hero?.Mana}/{_hero?.MaxMana}");
+            Check("respawn_control", controlOk, $"rooted={_hero?.IsStunnedOrRooted}");
+
             yield return Finish();
         }
 

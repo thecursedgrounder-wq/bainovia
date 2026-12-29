@@ -20,6 +20,9 @@ namespace Bainovia.UI
         private Text[] blueLevel, redLevel, blueRespawn, redRespawn;
         private Image[] blueFrame, redFrame;
         private NetworkHeroMotor localHero;
+        private GameObject deathOverlay;
+        private Text deathCountdown;
+        private Text deathKiller;
         private float logTimer;
         // Phase 8 kit feed: only drives the existing cooldown-overlay fills
         // (Cooldown0..3 on Q/W/E/R, SpellCD0..1 on D/F) and the mana bar/text.
@@ -103,6 +106,7 @@ namespace Bainovia.UI
             blueRespawn = new Text[5]; redRespawn = new Text[5];
             blueFrame = new Image[5]; redFrame = new Image[5];
             BindHudRefs();
+            CreateDeathOverlay();
             SetupChatPanel();
             SetupSpectatorList();
             SetupMuteIndicator();
@@ -333,9 +337,73 @@ namespace Bainovia.UI
             }
         }
 
+        void CreateDeathOverlay()
+        {
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) canvas = FindAnyObjectByType<Canvas>();
+            if (canvas == null) return;
+            deathOverlay = new GameObject("DeathOverlay");
+            deathOverlay.transform.SetParent(canvas.transform, false);
+            var rt = deathOverlay.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            var img = deathOverlay.AddComponent<Image>();
+            img.color = new Color(0f, 0f, 0f, 0.6f);
+            img.raycastTarget = false;
+            deathOverlay.SetActive(false);
+
+            var cdGo = new GameObject("DeathCountdown");
+            cdGo.transform.SetParent(deathOverlay.transform, false);
+            var cdRt = cdGo.AddComponent<RectTransform>();
+            cdRt.anchorMin = new Vector2(0.5f, 0.5f); cdRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cdRt.sizeDelta = new Vector2(400, 60);
+            deathCountdown = cdGo.AddComponent<Text>();
+            deathCountdown.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            deathCountdown.fontSize = 32; deathCountdown.alignment = TextAnchor.MiddleCenter;
+            deathCountdown.color = Color.white;
+            deathCountdown.text = "";
+
+            var kGo = new GameObject("DeathKiller");
+            kGo.transform.SetParent(deathOverlay.transform, false);
+            var kRt = kGo.AddComponent<RectTransform>();
+            kRt.anchorMin = new Vector2(0.5f, 0.6f); kRt.anchorMax = new Vector2(0.5f, 0.6f);
+            kRt.sizeDelta = new Vector2(400, 40);
+            deathKiller = kGo.AddComponent<Text>();
+            deathKiller.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            deathKiller.fontSize = 20; deathKiller.alignment = TextAnchor.MiddleCenter;
+            deathKiller.color = new Color(1f, 0.4f, 0.4f);
+            deathKiller.text = "";
+        }
+
         void Update()
         {
             if (matchClock == null) BindHudRefs();
+            // Death overlay.
+            if (localHero == null)
+            {
+                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                {
+                    if (h.gameObject.activeInHierarchy && !h.gameObject.name.Contains("Bot")) { localHero = h; break; }
+                }
+                if (localHero == null) { var all = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None); if (all.Length > 0) localHero = all[0]; }
+            }
+            if (deathOverlay != null)
+            {
+                bool dead = localHero != null && !localHero.IsAlive;
+                deathOverlay.SetActive(dead);
+                if (dead && deathCountdown != null)
+                {
+                    float rem = localHero.RespawnRemaining;
+                    deathCountdown.text = $"Respawn in {Mathf.CeilToInt(rem)}";
+                    if (deathKiller != null)
+                    {
+                        string killer = "Unknown";
+                        foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                            if (h.NetworkObjectId == localHero.LastAttackerId) { killer = h.gameObject.name; break; }
+                        deathKiller.text = $"Killed by {killer}";
+                    }
+                }
+            }
             // Attach world-space health bars to heroes once.
             if (!_heroBarsAttached)
             {
