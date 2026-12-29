@@ -62,6 +62,7 @@ namespace Bainovia.Heroes
         [SerializeField] private float _baseArcanePower = 50f;
 
         private CharacterController _controller;
+        private Animator _animator;
 
         // Autoplay support for soak tests.
         public bool AutoplayEnabled;
@@ -146,7 +147,8 @@ namespace Bainovia.Heroes
 
         private void Awake()
         {
-            _controller = GetComponent<CharacterController>();
+            _controller = GetComponent<CharacterController>();
+            if (_animator == null) _animator = GetComponentInChildren<Animator>();
             _stats.SetBaseStat(StatType.MoveSpeed, 440f); // 4.4 m/s in Unity meters
             _stats.SetBaseStat(StatType.MaxHealth, _maxHealth);
             _stats.SetBaseStat(StatType.PhysicalMight, MobaMap.HeroBaseDamage);
@@ -469,7 +471,8 @@ namespace Bainovia.Heroes
         [ObserversRpc]
         private void ObserversRpcBlink(Vector3 destination)
         {
-            if (_controller == null) _controller = GetComponent<CharacterController>();
+            if (_controller == null) _controller = GetComponent<CharacterController>();
+            if (_animator == null) _animator = GetComponentInChildren<Animator>();
             _verticalVelocity = 0f;
             _dashRemainingTicks = 0;
             if (_controller != null) _controller.enabled = false;
@@ -688,6 +691,7 @@ namespace Bainovia.Heroes
             best.ApplyServerDamage(packet, _stats);
 
             // Phase 19: basic attack feedback.
+            if (_animator != null) _animator.SetTrigger("Attack");
             AudioManager.Play("melee_swing");
             AudioManager.Play("melee_hit");
             // Hit flash: briefly tint the target white.
@@ -741,7 +745,7 @@ namespace Bainovia.Heroes
                 if (renderers[i] != null && renderers[i].material != null)
                 {
                     originalColors[i] = renderers[i].material.color;
-                    renderers[i].material.color = Color.white;
+                    renderers[i].material.color = new Color(1f, 0.85f, 0.4f, 1f);
                 }
             }
             yield return new WaitForSeconds(0.08f);

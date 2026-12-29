@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 52 — Attack animation trigger, softer hit flash (P1, 1 pass)
+
+Goal: wire the attack animation for real so the hero and bots show a swing.
+
+Tasks:
+1. **Attack trigger**: set the "Attack" animator trigger in NetworkHeroMotor when a basic attack starts. Make sure the animator on the hero and on the bots receives it.
+2. **Softer hit flash**: change the hit flash from white wash to a short warm tint (yellow/orange) or a smaller scale pulse. Check on screen, not guessed.
+3. **Attack sound**: play melee_swing on the swing (already wired in TryBasicAttack). Confirm it plays.
+
+Files: `NetworkHeroMotor.cs`.
+
+Gate: `-chatprobe` (no exceptions), `-spectatorprobe`, screenshot of hero mid-swing, 0 errors; 14/14 visual gates PASS.
+
 ## Phase 51 — Replay picker, mute at send, first-minute feel (P1, 1 pass)
 
 Goal: close out replay and chat gaps, then fix the weakest first-minute experience.

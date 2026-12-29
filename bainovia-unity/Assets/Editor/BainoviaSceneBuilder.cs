@@ -2287,7 +2287,8 @@ public static class BainoviaSceneBuilder
         motorSo.FindProperty("_manaRegenPerSecond").floatValue = cfg.HeroManaRegen;
         motorSo.FindProperty("_baseArcanePower").floatValue = cfg.HeroArcanePower;
         motorSo.ApplyModifiedPropertiesWithoutUndo();
-        AttachModel(root, "Model", "ursian/UNITY CHAR.fbx", 2.3f, false);
+        var botModel = AttachModel(root, "Model", "ursian/UNITY CHAR.fbx", 2.3f, false);
+        if (botModel != null) WireWerebearAnim(botModel);
         CreateHeroAura(root, false);
 
         if (abilityQ == null) EnsureAbilityAssets();
