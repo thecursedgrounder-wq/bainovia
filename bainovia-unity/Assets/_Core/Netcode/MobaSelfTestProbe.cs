@@ -486,6 +486,30 @@ namespace Bainovia.Netcode
             ControlsPanelUI.Show();
             yield return new WaitForSeconds(0.2f);
             Check("controls_panel_opened", ControlsPanelUI.IsOpen, $"open={ControlsPanelUI.IsOpen}");
+            // No double binding check.
+            var bindings = KeyBindingRegistry.GetAll();
+            var seen = new System.Collections.Generic.Dictionary<KeyCode, string>();
+            bool noDup = true;
+            foreach (var b in bindings)
+            {
+                if (seen.TryGetValue(b.Key, out string prev))
+                {
+                    noDup = false;
+                    Debug.Log($"DOUBLE BINDING: {b.Key} used by '{prev}' and '{b.Action}'");
+                }
+                else seen[b.Key] = b.Action;
+            }
+            Debug.Log("BINDING LIST: " + bindings.Count + " bindings, noDup=" + noDup);
+            foreach (var b in bindings)
+                Debug.Log($"BINDING: {KeyBindingRegistry.FormatKey(b.Key)} -> {b.Action}");
+            Check("no_double_binding", noDup, $"bindings={bindings.Count} dup={noDup == false}");
+            // Cast check: press new ability key (E = Frost Bloom) and show a cast.
+            _caster.ServerClearCooldown((int)AbilitySlot.SkillW);
+            _hero.RestoreManaServer(300f);
+            _hero.SetControlLocked(false);
+            yield return new WaitForSeconds(0.5f);
+            bool newCast = _caster.ServerTryCast(AbilitySlot.SkillW, _dummy != null ? _dummy.transform.position : center + laneDir * 4.2f, 0u);
+            Check("new_key_cast", newCast, $"cast={newCast}");
             ControlsPanelUI.Hide();
 
             yield return Finish();

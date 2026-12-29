@@ -26,6 +26,7 @@ namespace Bainovia.UI
         // Layout and colours are unchanged.
         private Image[] abilityCooldown;
         private Image[] spellCooldown;
+        private Text[] spellKeyText;
         private Text[] abilityKeyText;
         private Text[] abilityCdText;
         private Text[] abilityManaText;
@@ -283,7 +284,7 @@ namespace Bainovia.UI
             abilityKeyText = new Text[4];
             abilityCdText = new Text[4];
             abilityManaText = new Text[4];
-            string[] keys = { "Q", "W", "E", "R" };
+            string[] keys = { "Q", "E", "R", "F" };
             for (int i = 0; i < 4; i++)
             {
                 var cdGo = GameObject.Find("Cooldown" + i);
@@ -297,10 +298,14 @@ namespace Bainovia.UI
                 abilityManaText[i] = MakeSlotText(cdGo, "Mana", "", 11, TextAnchor.LowerCenter, new Vector2(0, 4));
             }
             spellCooldown = new Image[2];
+            spellKeyText = new Text[2];
+            string[] spellKeys = { "1", "2" };
             for (int i = 0; i < 2; i++)
             {
                 var cdGo = GameObject.Find("SpellCD" + i);
                 spellCooldown[i] = cdGo != null ? cdGo.GetComponent<Image>() : null;
+                if (cdGo != null)
+                    spellKeyText[i] = MakeSlotText(cdGo, "Key", spellKeys[i], 14, TextAnchor.UpperLeft, new Vector2(4, -2));
             }
             bossCd = FindText("BossCountdown");
         campTimer = FindText("CampTimer");
@@ -360,7 +365,7 @@ namespace Bainovia.UI
                     tutorialHint.fontSize = 16;
                     tutorialHint.color = new Color(1f, 0.95f, 0.6f, 1f);
                     tutorialHint.alignment = TextAnchor.MiddleCenter;
-                    tutorialHint.text = "Follow the minions down a lane. Move WASD - attack auto - Q/W/E/R abilities - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
+                    tutorialHint.text = "Follow the minions down a lane. Move WASD - attack auto - Q/E/R/F abilities, 1/2 spells - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
                     if (PlayerPrefs.GetInt("bn.tutorialshown", 0) == 1)
                     {
                         tutorialHint.gameObject.SetActive(false);

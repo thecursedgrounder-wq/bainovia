@@ -29,11 +29,11 @@ namespace Bainovia.Heroes
             _motor = GetComponent<NetworkHeroMotor>();
             _caster = GetComponent<AbilityCaster>();
             KeyBindingRegistry.Register("Q - Storm Lance", KeyCode.Q);
-            KeyBindingRegistry.Register("W - Frost Bloom", KeyCode.W);
-            KeyBindingRegistry.Register("E - Wind Surge", KeyCode.E);
-            KeyBindingRegistry.Register("R - Spirit Verdict", KeyCode.R);
-            KeyBindingRegistry.Register("D - Flash", KeyCode.D);
-            KeyBindingRegistry.Register("F - Cinder Brand", KeyCode.F);
+            KeyBindingRegistry.Register("E - Frost Bloom", KeyCode.E);
+            KeyBindingRegistry.Register("R - Wind Surge", KeyCode.R);
+            KeyBindingRegistry.Register("F - Spirit Verdict", KeyCode.F);
+            KeyBindingRegistry.Register("1 - Flash", KeyCode.Alpha1);
+            KeyBindingRegistry.Register("2 - Cinder Brand", KeyCode.Alpha2);
         }
 
         private void Update()
@@ -53,12 +53,12 @@ namespace Bainovia.Heroes
             if (cam == null) return;
 
             TrySlot(KeyCode.Q, AbilitySlot.SkillQ, false, cam);
-            TrySlot(KeyCode.W, AbilitySlot.SkillW, false, cam);
-            TrySlot(KeyCode.E, AbilitySlot.SkillE, false, cam);
-            TrySlot(KeyCode.R, AbilitySlot.UltimateR, false, cam);
+            TrySlot(KeyCode.E, AbilitySlot.SkillW, false, cam);
+            TrySlot(KeyCode.R, AbilitySlot.SkillE, false, cam);
+            TrySlot(KeyCode.F, AbilitySlot.UltimateR, false, cam);
             // Summoner spells: cursor-picked single target if one is under the cursor.
-            TrySlot(KeyCode.D, AbilitySlot.SpellD, true, cam);
-            TrySlot(KeyCode.F, AbilitySlot.SpellF, true, cam);
+            TrySlot(KeyCode.Alpha1, AbilitySlot.SpellD, true, cam);
+            TrySlot(KeyCode.Alpha2, AbilitySlot.SpellF, true, cam);
         }
 
         private void TrySlot(KeyCode key, AbilitySlot slot, bool bodyPick, Camera cam)
