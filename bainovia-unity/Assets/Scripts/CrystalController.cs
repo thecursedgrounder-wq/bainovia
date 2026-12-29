@@ -109,7 +109,7 @@ namespace Bainovia.Map
                 if (t != null) t.enabled = false;
             Time.timeScale = 0f;
             // Show banner (reuse existing game over screen).
-            GameScreensUI.NotifyMatchOver(winner);
+            GameScreensUI.NotifyMatchOver(winner, "crystal");
         }
     }
 }

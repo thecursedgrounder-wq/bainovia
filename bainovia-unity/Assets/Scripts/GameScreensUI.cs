@@ -6,6 +6,7 @@ using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Bainovia.Core;
+using Bainovia.Combat;
 using Bainovia.Netcode;
 using Bainovia.Heroes;
 
@@ -397,6 +398,16 @@ public class GameScreensUI : MonoBehaviour
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
+    public void Surrender()
+    {
+        Time.timeScale = 1f;
+        Debug.Log("GameScreens: surrender requested");
+        if (MobaMatchState.Instance != null && !MobaMatchState.Instance.MatchOver)
+        {
+            MobaMatchState.Instance.Surrender(TeamId.NorthStormborn);
+        }
+    }
+
     // ---------------------------------------------------------------- static hooks
 
     public static void NotifyHeroDied()
@@ -409,7 +420,7 @@ public class GameScreensUI : MonoBehaviour
         if (instance != null) instance.StartCoroutine(instance.EndingAfterDelay());
     }
 
-    public static void NotifyMatchOver(string winner)
+    public static void NotifyMatchOver(string winner, string reason = "crystal")
     {
         if (instance == null) return;
         if (instance.roots.TryGetValue(Screen.Defeat, out var root) && root != null)
@@ -420,7 +431,11 @@ public class GameScreensUI : MonoBehaviour
             if (allTexts.Length > 0) titleText = allTexts[0];
             if (allTexts.Length > 1) subText = allTexts[1];
             if (titleText != null) titleText.text = (winner == "Blue") ? "VICTORY" : "DEFEAT";
-            string stats = winner.ToUpper() + " TEAM WINS - The crystal has been destroyed.";
+            string reasonText;
+            if (reason == "time") reasonText = "Time limit reached.";
+            else if (reason == "surrender") reasonText = "Surrender.";
+            else reasonText = "The crystal has been destroyed.";
+            string stats = winner.ToUpper() + " TEAM WINS - " + reasonText;
             var ms = MobaMatchState.Instance;
             if (ms != null)
             {
@@ -771,12 +786,13 @@ public class GameScreensUI : MonoBehaviour
             ("Load Game", OpenLoadSlotsFromPause),
             ("Settings", OpenSettings),
             ("Restart", Restart),
+            ("Surrender", Surrender),
             ("Quit to Main Menu", QuitToMainMenu),
         });
 
         Build(Screen.Defeat, "DEFEAT", "Your crystal has fallen.", 34, new (string, UnityAction)[]
         {
-            ("Retry", Retry),
+            ("Play Again", Restart),
             ("Main Menu", QuitToMainMenu),
         });
 

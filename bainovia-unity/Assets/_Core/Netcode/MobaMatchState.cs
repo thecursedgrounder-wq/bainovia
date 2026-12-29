@@ -12,6 +12,7 @@ namespace Bainovia.Core
         public static MobaMatchState Instance;
 
         public float MatchTime;
+        public float MatchTimeLimit = 600f;
         public bool MatchOver;
         public TeamId WinnerTeam;
         public int BlueKills;
@@ -39,7 +40,13 @@ namespace Bainovia.Core
         void Update()
         {
             if (!MatchOver)
+            {
                 MatchTime += Time.deltaTime;
+                if (MatchTime >= MatchTimeLimit)
+                {
+                    EndMatchByTimeLimit();
+                }
+            }
 
             if (AnnounceTimer > 0f)
             {
@@ -144,6 +151,39 @@ namespace Bainovia.Core
             SaveReplayToFile();
             CurrentAnnounce = $"{t} crystal destroyed!";
             AnnounceTimer = 999f;
+        }
+
+        public void EndMatchByTimeLimit()
+        {
+            if (MatchOver) return;
+            MatchOver = true;
+            // Winner: more towers standing (fewer fallen), then more kills.
+            int blueStanding = 11 - BlueTowersFallen; // 11 towers per side
+            int redStanding = 11 - RedTowersFallen;
+            if (blueStanding != redStanding)
+                WinnerTeam = blueStanding > redStanding ? TeamId.NorthStormborn : TeamId.SouthSpikslia;
+            else if (BlueKills != RedKills)
+                WinnerTeam = BlueKills > RedKills ? TeamId.NorthStormborn : TeamId.SouthSpikslia;
+            else
+                WinnerTeam = TeamId.NorthStormborn; // tie-break: blue
+            RecordEvent("Time limit reached - match over");
+            SaveReplayToFile();
+            CurrentAnnounce = "Time limit!";
+            AnnounceTimer = 999f;
+            try { GameScreensUI.NotifyMatchOver(WinnerTeam == TeamId.NorthStormborn ? "Blue" : "Red", "time"); } catch { }
+        }
+
+        public void Surrender(TeamId surrenderingTeam)
+        {
+            if (MatchOver) return;
+            MatchOver = true;
+            WinnerTeam = surrenderingTeam == TeamId.NorthStormborn ? TeamId.SouthSpikslia : TeamId.NorthStormborn;
+            string t = surrenderingTeam == TeamId.NorthStormborn ? "Blue" : "Red";
+            RecordEvent(t + " surrendered");
+            SaveReplayToFile();
+            CurrentAnnounce = t + " surrendered!";
+            AnnounceTimer = 999f;
+            try { GameScreensUI.NotifyMatchOver(WinnerTeam == TeamId.NorthStormborn ? "Blue" : "Red", "surrender"); } catch { }
         }
 
         private void SaveReplayToFile()
