@@ -233,8 +233,16 @@ public class ShopPanelUI : MonoBehaviour
             if (msgTimer <= 0f && msgText != null) msgText.text = "";
         }
 
+        // Number keys buy items while shop is open.
         if (IsOpen)
         {
+            for (int i = 0; i < MobaItems.Items.Length && i < 6; i++)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i))
+                {
+                    OnBuy(i);
+                }
+            }
             Refresh();
         }
     }
@@ -272,9 +280,17 @@ public class ShopPanelUI : MonoBehaviour
             }
             if (itemLabels[i] != null)
             {
-                itemLabels[i].color = canAfford
-                    ? new Color(1f, 0.85f, 0.3f, 1f)
-                    : new Color(0.55f, 0.55f, 0.55f, 1f);
+                if (canAfford)
+                {
+                    itemLabels[i].text = MobaItems.Items[i].Cost + " g";
+                    itemLabels[i].color = new Color(1f, 0.85f, 0.3f, 1f);
+                }
+                else
+                {
+                    int missing = MobaItems.Items[i].Cost - (heroMotor != null ? heroMotor.Gold : 0);
+                    itemLabels[i].text = "need " + missing + " g";
+                    itemLabels[i].color = new Color(0.55f, 0.55f, 0.55f, 1f);
+                }
             }
         }
     }

@@ -95,6 +95,7 @@ namespace Bainovia.Heroes
         private int _level = 1;
         private const int MaxLevel = 10;
         private readonly List<string> _items = new List<string>();
+        private readonly List<int> _itemSourceIds = new List<int>();
         private uint _lastAttackerObjectId;
         private readonly List<(uint attackerId, float time)> _recentDamagers = new List<(uint, float)>();
         private float _teamDamageBuffTimer;
@@ -589,6 +590,7 @@ namespace Bainovia.Heroes
             if (_gold < 0) _gold = 0;
             int sourceId = _items.Count * 100 + itemIndex + 1;
             _items.Add(item.Name);
+            _itemSourceIds.Add(sourceId);
             ApplyItem(item, sourceId);
             Debug.Log("SHOP BUY: " + gameObject.name + " bought " + item.Name + " goldLeft=" + _gold + " items=" + _items.Count);
             AudioManager.Play("purchase");
@@ -622,7 +624,26 @@ namespace Bainovia.Heroes
             var item = MobaItems.Items[itemIndex];
             int refund = (int)(item.Cost * 0.7f);
             _gold += refund;
+            int src = (slotIndex >= 0 && slotIndex < _itemSourceIds.Count) ? _itemSourceIds[slotIndex] : -1;
+            if (src >= 0)
+            {
+                if (item.Stat == StatType.MaxHealth)
+                {
+                    float oldMax = _stats.GetStat(StatType.MaxHealth);
+                    _stats.RemoveModifiersFromSource(src);
+                    float newMax = _stats.GetStat(StatType.MaxHealth);
+                    _maxHealth = newMax;
+                    _currentHealth -= (oldMax - newMax);
+                    if (_currentHealth > newMax) _currentHealth = newMax;
+                    if (_currentHealth < 1f) _currentHealth = 1f;
+                }
+                else
+                {
+                    _stats.RemoveModifiersFromSource(src);
+                }
+            }
             _items.RemoveAt(slotIndex);
+            if (slotIndex >= 0 && slotIndex < _itemSourceIds.Count) _itemSourceIds.RemoveAt(slotIndex);
             Debug.Log("SHOP SELL: " + gameObject.name + " sold " + item.Name + " refund=" + refund + " goldLeft=" + _gold + " items=" + _items.Count);
             return true;
         }

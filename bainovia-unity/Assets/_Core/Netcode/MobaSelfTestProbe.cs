@@ -537,6 +537,32 @@ namespace Bainovia.Netcode
             }
             Check("scoreboard_row_matches_hero", rowMatch, $"hero={_hero?.gameObject.name} kills={_hero?.Kills} gold={_hero?.Gold}");
 
+            // Shop check: buy one item and sell it, print gold and stat before/after.
+            bool inRange = MobaMap.IsInShopRange(_hero.transform.position);
+            Debug.Log($"SHOP CHECK: inRange={inRange} gold={_hero.Gold} items={_hero.ItemCount}");
+            // Ensure in range: move hero to shop if needed.
+            if (!inRange)
+            {
+                Vector3 shop = MobaMap.Ground(MobaMap.BlueShop);
+                _hero.transform.position = shop;
+            }
+            _hero.AddGold(500);
+            float statBefore = _hero.Stats.GetStat(StatType.PhysicalMight);
+            int shopGoldBefore = _hero.Gold;
+            bool bought = _hero.TryBuyItem(0, out string buyReason);
+            Debug.Log($"SHOP BUY: ok={bought} reason={buyReason} goldBefore={shopGoldBefore} goldAfter={_hero.Gold} statBefore={statBefore:F1} statAfter={_hero.Stats.GetStat(StatType.PhysicalMight):F1} items={_hero.ItemCount}");
+            Check("shop_buy", bought, $"gold={shopGoldBefore}->{_hero.Gold}");
+            // Scoreboard shows the bought item.
+            string sbAfterBuy = FindAnyObjectByType<ScoreboardUI>() != null ? FindAnyObjectByType<ScoreboardUI>().GetScoreboardText() : "";
+            bool itemOnBoard = sbAfterBuy.Contains("Small Sword");
+            Check("shop_item_on_scoreboard", itemOnBoard, $"found={itemOnBoard}");
+            // Sell.
+            int goldBeforeSell = _hero.Gold;
+            float statBeforeSell = _hero.Stats.GetStat(StatType.PhysicalMight);
+            bool sold = _hero.TrySellItem(_hero.Items.Count - 1, out string sellReason);
+            Debug.Log($"SHOP SELL: ok={sold} reason={sellReason} goldBefore={goldBeforeSell} goldAfter={_hero.Gold} statBefore={statBeforeSell:F1} statAfter={_hero.Stats.GetStat(StatType.PhysicalMight):F1} items={_hero.ItemCount}");
+            Check("shop_sell", sold, $"gold={goldBeforeSell}->{_hero.Gold}");
+
             // Difficulty check: run all three, show real differences.
             foreach (GameDifficulty.Level lvl in new GameDifficulty.Level[] { GameDifficulty.Level.Easy, GameDifficulty.Level.Normal, GameDifficulty.Level.Hard })
             {
