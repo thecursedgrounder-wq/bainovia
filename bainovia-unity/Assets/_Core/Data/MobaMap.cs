@@ -89,6 +89,7 @@ namespace Bainovia.Data
 
         // Gold rewards.
         public const int HeroKillGold = 300;
+        public const int HeroKillXp = 200;
         public const int MinionGoldMelee = 22;
         public const int MinionGoldRanged = 17;
         public const int MinionGoldSiege = 45;

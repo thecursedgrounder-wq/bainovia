@@ -31,6 +31,7 @@ namespace Bainovia.UI
         private Text[] abilityManaText;
         private Text heroHealthText;
         private Text heroLevelText;
+        private Text heroXpText;
         private Slider manaBar;
         private Text manaText;
         private AbilityCaster localCaster;
@@ -253,6 +254,27 @@ namespace Bainovia.UI
                     heroLevelText.fontSize = 14;
                     heroLevelText.color = Color.white;
                     heroLevelText.alignment = TextAnchor.MiddleCenter;
+                }
+            }
+            // XP progress text.
+            if (heroXpText == null)
+            {
+                var canvas = FindObjectOfType<Canvas>();
+                if (canvas != null)
+                {
+                    var go = new GameObject("XpText", typeof(RectTransform), typeof(Text));
+                    go.transform.SetParent(canvas.transform, false);
+                    var rt = (RectTransform)go.transform;
+                    rt.anchorMin = new Vector2(0.5f, 0f);
+                    rt.anchorMax = new Vector2(0.5f, 0f);
+                    rt.pivot = new Vector2(0.5f, 0f);
+                    rt.anchoredPosition = new Vector2(0, 60f);
+                    rt.sizeDelta = new Vector2(120f, 16f);
+                    heroXpText = go.GetComponent<Text>();
+                    heroXpText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    heroXpText.fontSize = 11;
+                    heroXpText.color = Color.white;
+                    heroXpText.alignment = TextAnchor.MiddleCenter;
                 }
             }
             abilityCooldown = new Image[4];
@@ -789,6 +811,8 @@ namespace Bainovia.UI
                 heroHealthText.text = $"HP {Mathf.FloorToInt(localHero.CurrentHealth)} / {Mathf.FloorToInt(localHero.MaxHealth)}";
             if (heroLevelText != null && localHero != null)
                 heroLevelText.text = $"Lv {localHero.Level}";
+            if (heroXpText != null && localHero != null)
+                heroXpText.text = $"XP {localHero.Xp} / {localHero.XpNeeded}";
 
             // Log slot text for verification (once at start, once on cooldown, once on low mana).
             if (!_slotTextLogged && localHero != null && localCaster != null)

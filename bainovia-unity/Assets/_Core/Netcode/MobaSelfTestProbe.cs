@@ -234,6 +234,24 @@ namespace Bainovia.Netcode
             float manaAfterReject = _hero.Mana;
             Check("cooldown_reject", !qOnCd && (manaAfterReject - manaBeforeReject) < 1.0f, $"cast={qOnCd} mana {manaBeforeReject:F1}->{manaAfterReject:F1} (regen only)");
 
+            // ---- E2. Low mana: drain mana, Q refused, slot greyed out, mana regens ----
+            _caster.ServerClearCooldown((int)AbilitySlot.SkillQ);
+            _hero.TrySpendMana(_hero.Mana); // drain to 0
+            yield return new WaitForSeconds(0.5f);
+            float manaDrained = _hero.Mana;
+            Image cd0low = GameObject.Find("Cooldown0") != null ? GameObject.Find("Cooldown0").GetComponent<Image>() : null;
+            bool greyedLow = cd0low != null && cd0low.color.a < 0.5f;
+            bool qLowMana = _caster.ServerTryCast(AbilitySlot.SkillQ, center + laneDir * 6f, 0u);
+            float manaAfterLow = _hero.Mana;
+            Check("low_mana_drained", manaDrained < 1f, $"mana={manaDrained:F1}");
+            Check("low_mana_reject", !qLowMana && Mathf.Abs(manaAfterLow - manaDrained) < 0.5f, $"cast={qLowMana} mana {manaDrained:F1}->{manaAfterLow:F1}");
+            Check("low_mana_greyed", greyedLow, $"fill={(cd0low != null ? cd0low.fillAmount : -1f):F2} alpha={(cd0low != null ? cd0low.color.a : -1f):F2}");
+            // Wait for regen and verify mana comes back.
+            yield return new WaitForSeconds(1.0f);
+            float manaRegened = _hero.Mana;
+            Check("mana_regen", manaRegened > manaDrained + 3f, $"drained={manaDrained:F1} regened={manaRegened:F1}");
+            _hero.RestoreManaServer(300f);
+
             // ---- F. Spawn an enemy dummy hero 4.2 m up-lane (out of basic attack range 3 m) ----
             NetworkManager nm = FindAnyObjectByType<NetworkManager>();
             Vector3 dummyPos = center + laneDir * 4.2f;
@@ -413,6 +431,26 @@ namespace Bainovia.Netcode
             Check("cinder_end_state", _dummy.IsAlive && hurtEnd < 0.01f, $"dummyAlive={_dummy.IsAlive} hp={_dummy.CurrentHealth:F1} healRedAfter={hurtEnd:F3}");
             uint fTicksHero = _caster.GetCooldownRemainingTicks((int)AbilitySlot.SpellF);
             Check("cooldown_f_ticks", fTicksHero > 2000u && fTicksHero <= 4500u, $"ticks={fTicksHero} (75 s = 4500 - elapsed)");
+
+            // ---- Level test: print level, health, mana, damage at level 1 and level 3 ----
+            _hero.RestoreManaServer(300f);
+            _hero.HealServer(9999f);
+            int lvl1 = _hero.Level;
+            float hp1 = _hero.MaxHealth;
+            float mana1 = _hero.MaxMana;
+            float dmg1 = _hero.Stats.GetStat(StatType.ArcaneRunePower);
+            Debug.Log($"LEVEL CHECK lvl1: level={lvl1} hp={hp1:F1} mana={mana1:F1} dmg={dmg1:F1} xp={_hero.Xp}/{_hero.XpNeeded}");
+            // Grant XP to reach level 3. Hero already has 50 XP at level 1.
+            _hero.AddXP(225);
+            int lvl3 = _hero.Level;
+            float hp3 = _hero.MaxHealth;
+            float mana3 = _hero.MaxMana;
+            float dmg3 = _hero.Stats.GetStat(StatType.ArcaneRunePower);
+            Debug.Log($"LEVEL CHECK lvl3: level={lvl3} hp={hp3:F1} mana={mana3:F1} dmg={dmg3:F1} xp={_hero.Xp}/{_hero.XpNeeded}");
+            Check("level_up_works", lvl3 >= 3, $"level 1->{lvl3}");
+            Check("level_hp_increased", hp3 > hp1, $"hp {hp1:F1}->{hp3:F1}");
+            Check("level_mana_increased", mana3 > mana1, $"mana {mana1:F1}->{mana3:F1}");
+            Check("level_dmg_increased", dmg3 > dmg1, $"dmg {dmg1:F1}->{dmg3:F1}");
 
             yield return Finish();
         }
