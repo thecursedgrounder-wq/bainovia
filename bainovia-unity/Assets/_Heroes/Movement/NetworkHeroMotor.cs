@@ -687,9 +687,11 @@ namespace Bainovia.Heroes
             };
             best.ApplyServerDamage(packet, _stats);
 
-            // Phase 19: basic attack feedback.
-            AudioManager.Play("melee_swing");
-            AudioManager.Play("melee_hit");
+            // Phase 19: basic attack feedback.
+            AudioManager.Play("melee_swing");
+            AudioManager.Play("melee_hit");
+            // Hit flash: briefly tint the target white.
+            StartCoroutine(HitFlash(bestT.gameObject));
             if (!best.IsAlive)
             {
                 var cam = FindAnyObjectByType<MobaCameraRig>();
@@ -729,6 +731,29 @@ namespace Bainovia.Heroes
             return true;
         }
 
+        private System.Collections.IEnumerator HitFlash(GameObject target)
+        {
+            if (target == null) yield break;
+            var renderers = target.GetComponentsInChildren<Renderer>();
+            var originalColors = new Color[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].material != null)
+                {
+                    originalColors[i] = renderers[i].material.color;
+                    renderers[i].material.color = Color.white;
+                }
+            }
+            yield return new WaitForSeconds(0.08f);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].material != null)
+                {
+                    renderers[i].material.color = originalColors[i];
+                }
+            }
+        }
+
         private void SpawnDamageNumber(float amount)
         {
             if (amount <= 0f) return;

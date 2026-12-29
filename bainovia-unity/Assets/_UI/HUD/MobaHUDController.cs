@@ -64,6 +64,7 @@ namespace Bainovia.UI
             if (_instance == null) return;
             _instance.chatMessages.Add(sender + ": " + message);
             _instance.chatColors.Add(color);
+            if (!AudioManager.IsMuted) AudioManager.Play("ui_click");
             if (_instance.chatMessages.Count > 20)
             {
                 _instance.chatMessages.RemoveAt(0);
@@ -308,6 +309,7 @@ namespace Bainovia.UI
                         chatMessages.Add("You: " + chatBuffer);
                         chatColors.Add(new Color(0.4f, 0.8f, 1f, 1f));
                         if (chatMessages.Count > 20) { chatMessages.RemoveAt(0); chatColors.RemoveAt(0); }
+                        if (!AudioManager.IsMuted) AudioManager.Play("ui_click");
                         chatBuffer = "";
                     }
                     chatOpen = false;
@@ -348,12 +350,20 @@ namespace Bainovia.UI
                 replayPanel.SetActive(show);
                 if (show)
                 {
-                    // Load replay list.
+                    // Load replay list from files.
                     savedReplays.Clear();
-                    string data = GameSaveSystem.LoadReplay();
-                    if (!string.IsNullOrEmpty(data)) savedReplays.Add("last.replay");
+                    string[] files = GameSaveSystem.ListReplays();
+                    foreach (string f in files)
+                    {
+                        savedReplays.Add(System.IO.Path.GetFileName(f));
+                    }
+                    if (savedReplays.Count == 0)
+                    {
+                        savedReplays.Add("last.replay");
+                    }
                     selectedReplay = 0;
                     replayEvents.Clear();
+                    string data = GameSaveSystem.LoadReplay();
                     if (string.IsNullOrEmpty(data))
                     {
                         replayInfo.text = "Replay Viewer\nNo replay saved.\n[Up/Down] Select [Enter] Load";
@@ -369,12 +379,42 @@ namespace Bainovia.UI
                         replayTimer = 0f;
                         replayIndex = 0;
                         replayPlaying = false;
-                        replayInfo.text = "Replay Viewer (paused)\nReplays: " + savedReplays.Count + "\n[Space] Play [Left/Right] Step [1/2/3] Speed";
+                        replayInfo.text = "Replay Viewer (paused)\nReplays: " + savedReplays.Count + "\n[Up/Down] Select [Enter] Load [Space] Play";
                     }
                 }
                 else
                 {
                     replayPlaying = false;
+                }
+            }
+            // Replay picker: Up/Down select, Enter load.
+            if (replayPanel != null && replayPanel.activeSelf)
+            {
+                if (Input.GetKeyDown(KeyCode.UpArrow))
+                {
+                    selectedReplay = Mathf.Max(0, selectedReplay - 1);
+                }
+                if (Input.GetKeyDown(KeyCode.DownArrow))
+                {
+                    selectedReplay = Mathf.Min(savedReplays.Count - 1, selectedReplay + 1);
+                }
+                if (Input.GetKeyDown(KeyCode.Return) && savedReplays.Count > 0)
+                {
+                    string name = savedReplays[selectedReplay];
+                    string data = GameSaveSystem.LoadReplayByName(name);
+                    if (!string.IsNullOrEmpty(data))
+                    {
+                        replayEvents.Clear();
+                        string[] lines = data.Split('\n');
+                        foreach (string line in lines)
+                        {
+                            if (!string.IsNullOrEmpty(line) && !line.StartsWith("MATCH_REPLAY"))
+                                replayEvents.Add(line);
+                        }
+                        replayTimer = 0f;
+                        replayIndex = 0;
+                        replayPlaying = false;
+                    }
                 }
             }
             // Replay step controls.

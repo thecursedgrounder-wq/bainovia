@@ -108,6 +108,20 @@ public class GameSaveSystem : MonoBehaviour
         return System.IO.File.ReadAllText(path);
     }
 
+    public static string[] ListReplays()
+    {
+        var dir = System.IO.Path.Combine(Application.persistentDataPath, "replays");
+        if (!System.IO.Directory.Exists(dir)) return new string[0];
+        return System.IO.Directory.GetFiles(dir, "*.replay");
+    }
+
+    public static string LoadReplayByName(string name)
+    {
+        var path = System.IO.Path.Combine(Application.persistentDataPath, "replays", name);
+        if (!System.IO.File.Exists(path)) return "";
+        return System.IO.File.ReadAllText(path);
+    }
+
     public static bool IsFirstRun()
     {
         return PlayerPrefs.GetInt("bn.firstrun", 1) == 1;

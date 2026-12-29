@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 51 — Replay picker, mute at send, first-minute feel (P1, 1 pass)
+
+Goal: close out replay and chat gaps, then fix the weakest first-minute experience.
+
+Tasks:
+1. **Replay picker**: list replay files in the replay folder (Application.persistentDataPath/replays/). Let the player pick one with Up/Down and load it. Add a seek control (Left/Right jumps to previous/next event, or a slider).
+2. **Mute at send**: when a chat message is sent (player or bot), check AudioManager.IsMuted. If muted, do not play the chat sound. The label already hides when muted.
+3. **First-minute feel**: look at what a player sees in the first minute of a match (hero attack, sounds, HUD). Fix the weakest thing for real. Candidates: hero basic attack has no sound or visual feedback; or the HUD does not show what to do first.
+
+Files: `MobaHUDController.cs`, `GameSaveSystem.cs`, `AudioManager.cs`, `MobaMatchState.cs`.
+
+Gate: `-replayprobe` (picker shows files, seek works), `-chatprobe` (mute stops chat sound), `-soakprobe` (match still plays), 0 exceptions; 14/14 visual gates PASS.
+
 ## Phase 50 — Replay like a video, real ring, bot chat on events (P1, 1 pass)
 
 Goal: make replay behave like a video, make the spectator marker a real ring, and make bot chat fire on more events.
