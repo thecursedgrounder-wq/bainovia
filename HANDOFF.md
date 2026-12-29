@@ -3,7 +3,7 @@
 Date: 2026-12-29
 Project: `bainovia-unity` (Unity 6000.7.1f1, Built-in RP, Windows x64, legacy Input Manager)
 Branch: `pivot/moba-v1`
-Last commit: `2fe2502` MOBA phase 6 (2026-12-27). All work below is uncommitted.
+Last commit: `b1c74ed` (pivot/moba-v1, also pushed to new private repo `thecursedgrounder-wq/bainovia-moba` as `main` and `pivot/moba-v1`, remote `moba`).
 Regenerated scene: `Assets/Scenes/BainoviaPrototype.unity` — rebuild with `BainoviaSceneBuilder.FullBuild`, do not hand-edit.
 
 ## Where the game is now
@@ -130,7 +130,7 @@ All map numbers live in one file, `MobaMap.cs`. Blue data only. Red is computed 
 
 - Chat, replay and spectator only half work. Mute does nothing. LAN buttons are disabled.
 - The autoplay test drives the hero. No person has played a full match with these changes yet.
-- Nothing is committed since the 2026-12-27 push.
+- The branch `pivot/moba-v1` is pushed to both `origin` and `moba`. The 5 untracked large art files in `02_Art_Assets/` are left alone.
 
 ## Docs
 

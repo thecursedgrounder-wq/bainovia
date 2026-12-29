@@ -54,6 +54,7 @@ public class AudioManager : MonoBehaviour
     bool blockedLast;
     static bool muted;
     static float savedMaster = 0.8f;
+    public static bool IsMuted => muted;
 
     void Awake()
     {

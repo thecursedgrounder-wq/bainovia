@@ -39,6 +39,7 @@ namespace Bainovia.UI
         private Text chatHistory;
         private readonly List<string> chatMessages = new List<string>();
         private Text spectatorList;
+        private Text muteIndicator;
         private bool chatOpen;
         private string chatBuffer = "";
         private float tutorialTimer;
@@ -63,6 +64,7 @@ namespace Bainovia.UI
             BindHudRefs();
             SetupChatPanel();
             SetupSpectatorList();
+            SetupMuteIndicator();
         }
 
         private void SetupChatPanel()
@@ -94,6 +96,26 @@ namespace Bainovia.UI
             chatHistory.horizontalOverflow = HorizontalWrapMode.Wrap;
             chatHistory.verticalOverflow = VerticalWrapMode.Overflow;
             chatHistory.text = "Press Enter to chat";
+        }
+
+        private void SetupMuteIndicator()
+        {
+            var canvas = FindObjectOfType<Canvas>();
+            if (canvas == null) return;
+            var go = new GameObject("MuteIndicator", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(canvas.transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-8f, 8f);
+            rt.sizeDelta = new Vector2(80f, 24f);
+            muteIndicator = go.GetComponent<Text>();
+            muteIndicator.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            muteIndicator.fontSize = 14;
+            muteIndicator.color = new Color(1f, 0.4f, 0.4f, 1f);
+            muteIndicator.alignment = TextAnchor.MiddleRight;
+            muteIndicator.text = "";
         }
 
         private void SetupSpectatorList()
@@ -252,11 +274,28 @@ namespace Bainovia.UI
                 chatHistory.text = string.IsNullOrEmpty(display) ? "Press Enter to chat" : display;
             }
 
+            // Mute indicator update.
+            if (muteIndicator != null)
+            {
+                muteIndicator.text = AudioManager.IsMuted ? "MUTED (M)" : "";
+            }
+
             // Spectator player list update.
             if (spectatorList != null)
             {
                 int heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None).Length;
-                spectatorList.text = "Spectator (F1)\nPlayers: " + heroes;
+                // Show real player stats in spectator list.
+            string list = "Spectator (F1)\n";
+            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            {
+                if (h == null) continue;
+                string name = h.gameObject.name;
+                float hp = h.CurrentHealth;
+                float maxHp = h.MaxHealth;
+                int lvl = h.Level;
+                list += $"{name} Lv{lvl} HP {hp:F0}/{maxHp:F0}\n";
+            }
+            spectatorList.text = list;
             }
 
             // Particle cleanup.
