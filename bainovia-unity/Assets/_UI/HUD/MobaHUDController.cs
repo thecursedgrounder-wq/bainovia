@@ -26,6 +26,11 @@ namespace Bainovia.UI
         // Layout and colours are unchanged.
         private Image[] abilityCooldown;
         private Image[] spellCooldown;
+        private Text[] abilityKeyText;
+        private Text[] abilityCdText;
+        private Text[] abilityManaText;
+        private Text heroHealthText;
+        private Text heroLevelText;
         private Slider manaBar;
         private Text manaText;
         private AbilityCaster localCaster;
@@ -55,6 +60,10 @@ namespace Bainovia.UI
         private Text muteIndicator;
         private bool chatOpen;
         private string chatBuffer = "";
+        private bool _heroBarsAttached;
+        private bool _slotTextLogged;
+        private bool _slotCdLogged;
+        private bool _slotLowManaLogged;
         private float tutorialTimer;
         private const int WardSpotCount = 5;
         private Image heroDot;
@@ -216,11 +225,52 @@ namespace Bainovia.UI
             gold = FindText("GoldCount");
             manaBar = FindSlider("ManaBar");
             manaText = FindText("ManaText");
+            // Hero health number and level text (created at runtime).
+            var hb = FindSlider("HealthBar");
+            if (hb != null)
+            {
+                heroHealthText = MakeSlotText(hb.gameObject, "HeroHP", "", 12, TextAnchor.MiddleLeft, new Vector2(0, 0));
+                var rt = (RectTransform)heroHealthText.transform;
+                rt.anchoredPosition = new Vector2(0, 0);
+                rt.sizeDelta = new Vector2(80f, 16f);
+            }
+            heroLevelText = FindText("LevelText");
+            if (heroLevelText == null)
+            {
+                var canvas = FindObjectOfType<Canvas>();
+                if (canvas != null)
+                {
+                    var go = new GameObject("LevelText", typeof(RectTransform), typeof(Text));
+                    go.transform.SetParent(canvas.transform, false);
+                    var rt = (RectTransform)go.transform;
+                    rt.anchorMin = new Vector2(0.5f, 0f);
+                    rt.anchorMax = new Vector2(0.5f, 0f);
+                    rt.pivot = new Vector2(0.5f, 0f);
+                    rt.anchoredPosition = new Vector2(0, 80f);
+                    rt.sizeDelta = new Vector2(60f, 20f);
+                    heroLevelText = go.GetComponent<Text>();
+                    heroLevelText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    heroLevelText.fontSize = 14;
+                    heroLevelText.color = Color.white;
+                    heroLevelText.alignment = TextAnchor.MiddleCenter;
+                }
+            }
             abilityCooldown = new Image[4];
+            abilityKeyText = new Text[4];
+            abilityCdText = new Text[4];
+            abilityManaText = new Text[4];
+            string[] keys = { "Q", "W", "E", "R" };
             for (int i = 0; i < 4; i++)
             {
                 var cdGo = GameObject.Find("Cooldown" + i);
                 abilityCooldown[i] = cdGo != null ? cdGo.GetComponent<Image>() : null;
+                if (cdGo == null) continue;
+                // Key letter (top-left).
+                abilityKeyText[i] = MakeSlotText(cdGo, "Key", keys[i], 14, TextAnchor.UpperLeft, new Vector2(4, -2));
+                // Cooldown seconds (center).
+                abilityCdText[i] = MakeSlotText(cdGo, "Cd", "", 16, TextAnchor.MiddleCenter, Vector2.zero);
+                // Mana cost (bottom).
+                abilityManaText[i] = MakeSlotText(cdGo, "Mana", "", 11, TextAnchor.LowerCenter, new Vector2(0, 4));
             }
             spellCooldown = new Image[2];
             for (int i = 0; i < 2; i++)
@@ -256,6 +306,17 @@ namespace Bainovia.UI
         void Update()
         {
             if (matchClock == null) BindHudRefs();
+            // Attach world-space health bars to heroes once.
+            if (!_heroBarsAttached)
+            {
+                var heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                foreach (var h in heroes)
+                {
+                    if (h.GetComponent<HeroHealthBar>() == null)
+                        h.gameObject.AddComponent<HeroHealthBar>();
+                }
+                if (heroes.Length > 0) _heroBarsAttached = true;
+            }
             // Tutorial hint card on first match.
             if (tutorialHint == null)
             {
@@ -724,6 +785,62 @@ namespace Bainovia.UI
             float mana = Mathf.Clamp(localHero.Mana, 0f, maxMana);
             if (manaBar != null) manaBar.value = mana / maxMana;
             if (manaText != null) manaText.text = $"MP {Mathf.FloorToInt(mana)} / {Mathf.FloorToInt(maxMana)}";
+            if (heroHealthText != null && localHero != null)
+                heroHealthText.text = $"HP {Mathf.FloorToInt(localHero.CurrentHealth)} / {Mathf.FloorToInt(localHero.MaxHealth)}";
+            if (heroLevelText != null && localHero != null)
+                heroLevelText.text = $"Lv {localHero.Level}";
+
+            // Log slot text for verification (once at start, once on cooldown, once on low mana).
+            if (!_slotTextLogged && localHero != null && localCaster != null)
+            {
+                _slotTextLogged = true;
+                string[] slotNames = { "Q", "W", "E", "R" };
+                for (int i = 0; i < 4; i++)
+                {
+                    int slot = (int)AbilityCaster.HudAbilitySlots[i];
+                    float cdRem = localCaster.GetCooldownRemaining(slot);
+                    string cd = cdRem > 0.05f ? Mathf.CeilToInt(cdRem).ToString() : "";
+                    string manaStr = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
+                    Debug.Log($"HUD SLOT CHECK start: {slotNames[i]} key={slotNames[i]} cd=\"{cd}\" mana=\"{manaStr}\" manaHave={localHero.Mana:F0}");
+                }
+            }
+            // Log once when any slot is on cooldown.
+            if (!_slotCdLogged && localHero != null && localCaster != null)
+            {
+                bool anyCd = false;
+                for (int i = 0; i < 4; i++)
+                {
+                    int slot = (int)AbilityCaster.HudAbilitySlots[i];
+                    if (localCaster.GetCooldownRemaining(slot) > 0.5f) { anyCd = true; break; }
+                }
+                if (anyCd)
+                {
+                    _slotCdLogged = true;
+                    string[] slotNames = { "Q", "W", "E", "R" };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int slot = (int)AbilityCaster.HudAbilitySlots[i];
+                        float cdRem = localCaster.GetCooldownRemaining(slot);
+                        string cd = cdRem > 0.05f ? Mathf.CeilToInt(cdRem).ToString() : "";
+                        string manaStr = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
+                        Debug.Log($"HUD SLOT CHECK cooldown: {slotNames[i]} key={slotNames[i]} cd=\"{cd}\" mana=\"{manaStr}\" manaHave={localHero.Mana:F0}");
+                    }
+                }
+            }
+            // Log once when mana is low (< 40).
+            if (!_slotLowManaLogged && localHero != null && localCaster != null && localHero.Mana < 40f)
+            {
+                _slotLowManaLogged = true;
+                string[] slotNames = { "Q", "W", "E", "R" };
+                for (int i = 0; i < 4; i++)
+                {
+                    int slot = (int)AbilityCaster.HudAbilitySlots[i];
+                    float cdRem = localCaster.GetCooldownRemaining(slot);
+                    string cd = cdRem > 0.05f ? Mathf.CeilToInt(cdRem).ToString() : "";
+                    string manaStr = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
+                    Debug.Log($"HUD SLOT CHECK lowmana: {slotNames[i]} key={slotNames[i]} cd=\"{cd}\" mana=\"{manaStr}\" manaHave={localHero.Mana:F0}");
+                }
+            }
 
             if (abilityCooldown == null || spellCooldown == null) return;
             if (localCaster == null || localCaster.gameObject != localHero.gameObject)
@@ -734,10 +851,12 @@ namespace Bainovia.UI
                 int slot = (int)AbilityCaster.HudAbilitySlots[i];
                 if (abilityCooldown[i] != null)
                 {
+                    float cdRem = localCaster.GetCooldownRemaining(slot);
                     abilityCooldown[i].fillAmount = localCaster.GetCooldownFraction(slot);
                     // Grey out when on cooldown or mana too low.
-                    bool onCd = localCaster.GetCooldownRemaining(slot) > 0f;
-                    bool lowMana = localHero.Mana < localCaster.GetManaCost(slot);
+                    bool onCd = cdRem > 0f;
+                    float manaCost = localCaster.GetManaCost(slot);
+                    bool lowMana = localHero.Mana < manaCost;
                     bool equipped = localCaster.IsSlotEquipped(slot);
                     Color c = abilityCooldown[i].color;
                     // Flash red briefly when a cast was rejected on this slot.
@@ -748,6 +867,16 @@ namespace Bainovia.UI
                     else
                         c.a = 1f;
                     abilityCooldown[i].color = c;
+                }
+                // Update text: cooldown seconds and mana cost.
+                if (abilityCdText[i] != null)
+                {
+                    float cdRem2 = localCaster.GetCooldownRemaining(slot);
+                    abilityCdText[i].text = cdRem2 > 0.05f ? Mathf.CeilToInt(cdRem2).ToString() : "";
+                }
+                if (abilityManaText[i] != null)
+                {
+                    abilityManaText[i].text = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
                 }
             }
             for (int i = 0; i < 2; i++)
@@ -902,6 +1031,25 @@ namespace Bainovia.UI
         {
             var go = GameObject.Find(name);
             return go != null ? go.GetComponent<Text>() : null;
+        }
+        private Text MakeSlotText(GameObject parent, string name, string text, int size, TextAnchor anchor, Vector2 pos)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent.transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(50f, 20f);
+            var t = go.GetComponent<Text>();
+            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.fontSize = size;
+            t.color = Color.white;
+            t.alignment = anchor;
+            t.text = text;
+            t.raycastTarget = false;
+            return t;
         }
         private Slider FindSlider(string name)
         {
