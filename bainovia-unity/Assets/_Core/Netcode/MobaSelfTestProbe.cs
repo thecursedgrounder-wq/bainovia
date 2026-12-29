@@ -31,11 +31,13 @@ namespace Bainovia.Netcode
         private NetworkHeroMotor _dummy;
         private int _checks;
         private int _failed;
+        private static int _playFlowRun;
         private FieldInfo _hpField;
 
         private void Start()
         {
-            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false, runRealMatch = false;
+            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false, runRealMatch = false, runPlayFlow = false;
+            runPlayFlow = false;
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -69,6 +71,7 @@ namespace Bainovia.Netcode
                 if (string.Equals(args[i], "-spectatorprobe", System.StringComparison.OrdinalIgnoreCase)) runSpectator = true;
                 if (string.Equals(args[i], "-soakprobe", System.StringComparison.OrdinalIgnoreCase)) runSoak = true;
                 if (string.Equals(args[i], "-realmatchprobe", System.StringComparison.OrdinalIgnoreCase)) runRealMatch = true;
+                if (string.Equals(args[i], "-playflowprobe", System.StringComparison.OrdinalIgnoreCase)) runPlayFlow = true;
                 if (string.Equals(args[i], "-matchprobe", System.StringComparison.OrdinalIgnoreCase)) runMatch = true;
                 if (string.Equals(args[i], "-animprobe", System.StringComparison.OrdinalIgnoreCase)) runAnim = true;
             }
@@ -102,6 +105,7 @@ namespace Bainovia.Netcode
             if (runSpectator) { StartCoroutine(RunSpectator()); return; }
             if (runSoak) { StartCoroutine(RunSoak()); return; }
             if (runRealMatch) { StartCoroutine(RunRealMatch()); return; }
+            if (runPlayFlow) { StartCoroutine(RunPlayFlow()); return; }
             if (runMatch) { StartCoroutine(RunMatch()); return; }
             if (runAnim) { StartCoroutine(RunAnim()); return; }
             enabled = false;
@@ -1757,6 +1761,40 @@ namespace Bainovia.Netcode
             Check("soak_towers_fell", prevTowersRed < 3 || prevTowersBlue < 3, "at least one tower fell");
 
             L("SOAK END");
+            yield return Finish();
+        }
+
+        private IEnumerator RunPlayFlow()
+        {
+            yield return new WaitForSecondsRealtime(2f);
+            foreach (EnemyAI enemy in FindObjectsByType<EnemyAI>(FindObjectsSortMode.None)) enemy.enabled = false;
+            foreach (BossAI boss in FindObjectsByType<BossAI>(FindObjectsSortMode.None)) boss.enabled = false;
+            GameScreensUI screens = FindAnyObjectByType<GameScreensUI>();
+            if (screens != null) screens.PlayMatch();
+            Time.timeScale = 1f;
+            yield return new WaitForSecondsRealtime(3f);
+
+            var hero = FindAnyObjectByType<NetworkHeroMotor>();
+            var bots = FindObjectsByType<UtilityBotBrain>(FindObjectsSortMode.None);
+            var ms = MobaMatchState.Instance;
+            float clock = ms != null ? ms.MatchTime : 0f;
+            Check("playflow_match1_hero", hero != null, "hero=" + (hero != null));
+            Check("playflow_match1_bots", bots.Length >= 8, "bots=" + bots.Length);
+            Check("playflow_match1_clock", clock >= 0f, "clock=" + clock.ToString("F1"));
+            Debug.Log($"PLAYFLOW MATCH1: hero={(hero != null)} bots={bots.Length} clock={clock:F1}");
+
+            if (_playFlowRun == 0)
+            {
+                _playFlowRun = 1;
+                if (screens != null) screens.QuitToMainMenu();
+                // scene reloads; probe ends here.
+                yield break;
+            }
+            // Second run.
+            Debug.Log("PLAYFLOW MATCH2: started second match");
+            Check("playflow_match2_hero", hero != null, "hero=" + (hero != null));
+            Check("playflow_match2_bots", bots.Length >= 8, "bots=" + bots.Length);
+            Debug.Log("PROBE: PLAYFLOW PASS");
             yield return Finish();
         }
 

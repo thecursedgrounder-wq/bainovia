@@ -169,6 +169,21 @@ public class GameScreensUI : MonoBehaviour
         Saves.RequestLoadAndReload(slot);
     }
 
+    public void PlayMatch()
+    {
+        if (Saves != null)
+        {
+            int slot = Saves.FindNewestSlot();
+            if (slot <= 0)
+            {
+                slot = 1;
+                Saves.StartNewGame(slot);
+                Debug.Log("GameScreens: PlayMatch - created default slot 1");
+            }
+        }
+        HideAndUnfreeze("play");
+    }
+
     public void OpenNewGameSlots() { OpenSlots(SlotsMode.NewGame); }
     public void OpenLoadSlots() { OpenSlots(SlotsMode.Load); }
     public void OpenLoadSlotsFromPause() { OpenSlots(SlotsMode.Load); }
@@ -379,7 +394,7 @@ public class GameScreensUI : MonoBehaviour
         Build(Screen.MainMenu, "BAINOVIA", "Bainovia - 5v5 action MOBA", 46, new (string, UnityAction)[]
         {
             ("Continue", ContinueGame),
-            ("Play", OpenNewGameSlots),
+            ("Play", PlayMatch),
             ("Controls", OpenControls),
             ("Settings", OpenSettings),
             ("Difficulty: " + GameDifficulty.Current.ToString(), CycleDifficulty),
@@ -648,7 +663,7 @@ public class GameScreensUI : MonoBehaviour
         Build(Screen.MainMenu, "BAINOVIA", "Bainovia - 5v5 action MOBA", 46, new (string, UnityAction)[]
         {
             ("Continue", ContinueGame),
-            ("Play", OpenNewGameSlots),
+            ("Play", PlayMatch),
             ("Controls", OpenControls),
             ("Settings", OpenSettings),
             ("Difficulty: " + GameDifficulty.Current.ToString(), CycleDifficulty),
