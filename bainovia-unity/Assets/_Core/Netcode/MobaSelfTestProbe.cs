@@ -1372,20 +1372,12 @@ namespace Bainovia.Netcode
                             float d = Vector3.Distance(hero.transform.position, h.transform.position);
                             if (d < bestD) { bestD = d; target = h; }
                         }
-                        Vector3 dest;
-                        if (target != null && bestD <= 15f)
-                        {
-                            Vector3 dir = (target.transform.position - hero.transform.position); dir.y = 0;
-                            if (dir.sqrMagnitude > 0.01f) { dir.Normalize(); move = dir; yaw = Quaternion.LookRotation(dir).eulerAngles.y; }
-                        }
-                        else
-                        {
-                            Vector3 pushTarget = hero.Team == TeamId.NorthStormborn
-                                ? MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn))
-                                : MobaMap.Ground(MobaMap.BlueSpawn);
-                            Vector3 dir = (pushTarget - hero.transform.position); dir.y = 0;
-                            if (dir.sqrMagnitude > 0.01f) { dir.Normalize(); move = dir; yaw = Quaternion.LookRotation(dir).eulerAngles.y; }
-                        }
+                        // Always push toward enemy base.
+                        Vector3 pushTarget = hero.Team == TeamId.NorthStormborn
+                            ? MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn))
+                            : MobaMap.Ground(MobaMap.BlueSpawn);
+                        Vector3 dir = (pushTarget - hero.transform.position); dir.y = 0;
+                        if (dir.sqrMagnitude > 0.01f) { dir.Normalize(); move = dir; yaw = Quaternion.LookRotation(dir).eulerAngles.y; }
                     }
                     hero._autoplayMove = new Vector2(move.x, move.z);
                     hero._autoplayYaw = yaw;

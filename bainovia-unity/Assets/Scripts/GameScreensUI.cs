@@ -429,8 +429,8 @@ public class GameScreensUI : MonoBehaviour
                 int redKills = ms.RedKills;
                 int blueTowers = ms.BlueTowersFallen;
                 int redTowers = ms.RedTowersFallen;
-                stats += string.Format("\n\nBlue: {0} kills, {1} towers fallen, {2:F0}s", blueKills, blueTowers, len);
-                stats += string.Format("\nRed:  {0} kills, {1} towers fallen", redKills, redTowers);
+                stats += string.Format("\n\nBlue: {0} kills, {1} towers, {2} gold, {3:F0}s", blueKills, blueTowers, ms.BlueGold, len);
+                stats += string.Format("\nRed:  {0} kills, {1} towers, {2} gold", redKills, redTowers, ms.RedGold);
             }
             if (subText != null) subText.text = stats;
         }

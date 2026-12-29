@@ -495,7 +495,15 @@ namespace Bainovia.Heroes
             if (_controller != null) _controller.enabled = true;
         }
 
-        public void AddGold(int amount) => _gold += amount;
+        public void AddGold(int amount)
+        {
+            _gold += amount;
+            if (MobaMatchState.Instance != null)
+            {
+                if (_team == TeamId.NorthStormborn) MobaMatchState.Instance.BlueGold += amount;
+                else if (_team == TeamId.SouthSpikslia) MobaMatchState.Instance.RedGold += amount;
+            }
+        }
         public void AddKill() => _kills++;
         public void AddAssist() => _assists++;
         public void AddCS() => _cs++;

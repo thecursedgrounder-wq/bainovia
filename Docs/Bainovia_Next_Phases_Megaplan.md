@@ -706,6 +706,19 @@ Files: `MobaCameraRig.cs`, `MobaHUDController.cs`. Gate: `-spectatorpolishprobe`
 - Make the first five minutes of a match friendly to a new player: clear objectives, gentle pacing, readable UI.
 - Do not build Phase 47 yet.
 
+## Phase 56 — Bots push to a winner (P1, 1 pass)
+
+Goal: make bots push to a winner so a match ends.
+
+Tasks:
+1. **Bot brain**: group bots into lanes, take towers, then inhibitor and crystal. Stop wandering.
+2. **Team gold**: add `BlueGold` and `RedGold` to MobaMatchState, counted when gold is awarded, shown on end screen.
+3. **Prove it**: run a match to a winner, print winner, reason, end-screen numbers. Do not lower tower/inhibitor/crystal health.
+
+Files: `BotBrain.cs`, `MobaMatchState.cs`, `GameScreensUI.cs`, `MobaSelfTestProbe.cs`.
+
+Gate: `-soakprobe` (match ends, 0 exceptions), screenshot, 0 errors.
+
 ## Phase 55 — End screen with real match stats (P1, 1 pass)
 
 Goal: show real match stats on the end screen.

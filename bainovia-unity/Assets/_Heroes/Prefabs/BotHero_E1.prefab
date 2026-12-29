@@ -2868,7 +2868,7 @@ MonoBehaviour:
   _networkObjectCache: {fileID: 0}
   _team: 2
   _laneIndex: 0
-  _retreatHealthPercent: 0.3
+  _retreatHealthPercent: 0.2
   _difficulty: 1
 --- !u!1 &6576173333295876645
 GameObject:

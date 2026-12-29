@@ -23,7 +23,7 @@ namespace Bainovia.AI
 
         [SerializeField] private TeamId _team;
         [SerializeField] private int _laneIndex = -1;
-        [SerializeField] private float _retreatHealthPercent = 0.30f;
+        [SerializeField] private float _retreatHealthPercent = 0.20f;
         public enum BotDifficulty { Easy = 0, Normal = 1, Hard = 2 }
         [SerializeField] private BotDifficulty _difficulty = BotDifficulty.Normal;
         public BotDifficulty Difficulty => _difficulty;
@@ -72,7 +72,7 @@ namespace Bainovia.AI
             if (!IsServerInitialized || _motor == null || !_motor.IsAlive) return;
             uint now = base.TimeManager.Tick;
             if (now < _nextDecisionTick) return;
-            _nextDecisionTick = now + 15;
+            _nextDecisionTick = now + 5;
 
             // Socket 2 runes once at base.
             if (!SocketedRune && _caster != null)
@@ -97,51 +97,30 @@ namespace Bainovia.AI
                 return;
             }
 
+            // Engage enemy hero only if in melee range.
             NetworkHeroMotor best = null;
             float bestDist = float.MaxValue;
-            Vector3 bestPos = Vector3.zero;
             foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
             {
                 if (h == _motor || !h.IsAlive || h.Team == _team) continue;
                 float d = Vector3.Distance(transform.position, h.transform.position);
-                if (d < bestDist) { bestDist = d; best = h; bestPos = h.transform.position; }
+                if (d < bestDist) { bestDist = d; best = h; }
             }
-
-            if (best != null && bestDist <= 12f)
+            if (best != null && bestDist <= 4f)
             {
                 State = BotState.EngageHero;
-                if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(bestPos);
-                if (bestDist <= 8f)
-                {
-                    _caster.ServerTryCast(AbilitySlot.SkillQ, bestPos, 0u);
-                }
+                if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(best.transform.position);
+                _caster.ServerTryCast(AbilitySlot.SkillQ, best.transform.position, 0u);
                 return;
             }
 
-            // Try to buy an item if near shop and gold allows.
-            TryBuyItem();
-
-            // Farm a camp if one is alive nearby.
-            var camp = FindNearestCamp();
-            if (camp != null && Vector3.Distance(transform.position, camp.transform.position) < 25f)
-            {
-                State = BotState.FarmCamp;
-                FarmedCamp = true;
-                if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(camp.transform.position);
-                return;
-            }
+            // Try to buy an item only if already at shop.
+            if (MobaMap.IsInShopRange(transform.position))
+                TryBuyItem();
 
             State = BotState.PushLane;
-            // Group push: bots in the same lane move together.
-            GroupPush = false;
-            foreach (var b in FindObjectsByType<UtilityBotBrain>(FindObjectsSortMode.None))
-            {
-                if (b == this || b.LaneIndex != _laneIndex || b.Team != _team) continue;
-                if (Vector3.Distance(transform.position, b.transform.position) < 30f) { GroupPush = true; break; }
-            }
-            Vector3 pushTarget = _team == TeamId.NorthStormborn
-                ? MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn))
-                : MobaMap.Ground(MobaMap.BlueSpawn);
+            // Push toward the nearest enemy structure (tower, inhibitor, or crystal).
+            Vector3 pushTarget = FindPushTarget();
             if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(pushTarget);
         }
 
@@ -164,6 +143,43 @@ namespace Bainovia.AI
                     if (_motor.TryBuyItem(i, out _)) { return; }
                 }
             }
+        }
+
+        private Vector3 FindPushTarget()
+        {
+            // Find the nearest enemy tower, inhibitor, or crystal.
+            Vector3 best = Vector3.zero;
+            float bestDist = float.MaxValue;
+            bool found = false;
+            // Towers.
+            foreach (var t in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+            {
+                if (t == null || !t.IsAlive || t.Team == _team) continue;
+                float d = Vector3.Distance(transform.position, t.transform.position);
+                if (d < bestDist) { bestDist = d; best = t.transform.position; found = true; }
+            }
+            // Inhibitors.
+            foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+            {
+                if (inh == null || !inh.IsAlive || inh.Team == _team) continue;
+                float d = Vector3.Distance(transform.position, inh.transform.position);
+                if (d < bestDist) { bestDist = d; best = inh.transform.position; found = true; }
+            }
+            // Crystal.
+            foreach (var c in FindObjectsByType<CrystalController>(FindObjectsSortMode.None))
+            {
+                if (c == null || !c.IsAlive || c.Team == _team) continue;
+                float d = Vector3.Distance(transform.position, c.transform.position);
+                if (d < bestDist) { bestDist = d; best = c.transform.position; found = true; }
+            }
+            if (!found)
+            {
+                // Fall back to enemy base.
+                best = _team == TeamId.NorthStormborn
+                    ? MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn))
+                    : MobaMap.Ground(MobaMap.BlueSpawn);
+            }
+            return best;
         }
 
         private CampEnemy FindNearestCamp()
