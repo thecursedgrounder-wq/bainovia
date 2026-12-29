@@ -52,6 +52,15 @@ namespace Bainovia.UI
         private Image[] campDots;
         private LineRenderer _rangeRing;
         private GameObject _targetMarker;
+        // Cached object lists, refreshed periodically to avoid per-frame FindObjectsByType.
+        private NetworkHeroMotor[] _cachedHeroes;
+        private Bainovia.Map.TowerController[] _cachedTowers;
+        private InhibitorController[] _cachedInhibitors;
+        private CrystalController[] _cachedCrystals;
+        private BossEnemy[] _cachedBosses;
+        private CampEnemy[] _cachedCamps;
+        private LaneMinionUnit[] _cachedMinions;
+        private float _cacheTimer;
         public static float LastAttackRange;
         public static float LastRingRadius;
         public static Vector3 LastMarkedTarget;
@@ -392,6 +401,19 @@ namespace Bainovia.UI
         void Update()
         {
             if (matchClock == null) BindHudRefs();
+            // Refresh cached object lists periodically.
+            _cacheTimer -= Time.deltaTime;
+            if (_cacheTimer <= 0f || _cachedHeroes == null)
+            {
+                _cachedHeroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                _cachedTowers = FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None);
+                _cachedInhibitors = FindObjectsByType<InhibitorController>(FindObjectsSortMode.None);
+                _cachedCrystals = FindObjectsByType<CrystalController>(FindObjectsSortMode.None);
+                _cachedBosses = FindObjectsByType<BossEnemy>(FindObjectsSortMode.None);
+                _cachedCamps = FindObjectsByType<CampEnemy>(FindObjectsSortMode.None);
+                _cachedMinions = FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None);
+                _cacheTimer = 0.5f;
+            }
             // Death overlay.
             if (localHero == null)
             {
@@ -421,7 +443,7 @@ namespace Bainovia.UI
             // Attach world-space health bars to heroes once.
             if (!_heroBarsAttached)
             {
-                var heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
                 foreach (var h in heroes)
                 {
                     if (h.GetComponent<HeroHealthBar>() == null)
@@ -1223,21 +1245,21 @@ namespace Bainovia.UI
             IDamageable best = null;
             Vector3 bestPos = Vector3.zero;
             float bestDist = radius;
-            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            foreach (var h in (_cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None)))
             {
                 if (h == localHero || !h.IsAlive || h.Team == localHero.Team) continue;
                 float d = Vector3.Distance(center, h.transform.position);
                 if (d > radius || d > bestDist) continue;
                 best = h; bestPos = h.transform.position; bestDist = d;
             }
-            foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+            foreach (var m in (_cachedMinions ?? FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None)))
             {
                 if (!m.IsAlive || m.Team == localHero.Team) continue;
                 float d = Vector3.Distance(center, m.transform.position);
                 if (d > radius || d > bestDist) continue;
                 best = m; bestPos = m.transform.position; bestDist = d;
             }
-            foreach (var c in FindObjectsByType<CampEnemy>(FindObjectsSortMode.None))
+            foreach (var c in (_cachedCamps ?? FindObjectsByType<CampEnemy>(FindObjectsSortMode.None)))
             {
                 if (!c.IsAlive || c.Team == localHero.Team) continue;
                 float d = Vector3.Distance(center, c.transform.position);
@@ -1283,7 +1305,7 @@ namespace Bainovia.UI
             // All hero dots.
             if (heroDots != null)
             {
-                var heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
                 int hi = 0;
                 foreach (var h in heroes)
                 {
@@ -1307,15 +1329,15 @@ namespace Bainovia.UI
                 if (cameraBox != null) cameraBox.rectTransform.anchoredPosition = new Vector2(camFocus.x, camFocus.z);
             }
             // Towers.
-            UpdateStructureDots(towerDots, FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            UpdateStructureDots(towerDots, _cachedTowers, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
             // Inhibitors.
-            UpdateStructureDots(inhibitorDots, FindObjectsByType<InhibitorController>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            UpdateStructureDots(inhibitorDots, _cachedInhibitors, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
             // Crystals.
-            UpdateStructureDots(crystalDots, FindObjectsByType<CrystalController>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            UpdateStructureDots(crystalDots, _cachedCrystals, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
             // Bosses.
-            UpdateStructureDots(bossDots, FindObjectsByType<BossEnemy>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => new Color(0.8f, 0.3f, 0.9f, 1f), (o) => o.transform.position);
+            UpdateStructureDots(bossDots, _cachedBosses, (o) => o.IsAlive, (o) => new Color(0.8f, 0.3f, 0.9f, 1f), (o) => o.transform.position);
             // Camps.
-            UpdateStructureDots(campDots, FindObjectsByType<CampEnemy>(FindObjectsSortMode.None), (o) => o.IsAlive, (o) => new Color(0.5f, 0.9f, 0.5f, 1f), (o) => o.transform.position);
+            UpdateStructureDots(campDots, _cachedCamps, (o) => o.IsAlive, (o) => new Color(0.5f, 0.9f, 0.5f, 1f), (o) => o.transform.position);
 
             int n = 0;
             foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))

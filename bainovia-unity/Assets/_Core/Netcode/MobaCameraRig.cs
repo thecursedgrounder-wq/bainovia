@@ -233,19 +233,7 @@ namespace Bainovia.Netcode
             _focus = Vector3.Lerp(_focus, desired, k);
             ApplyPose(_focus, false);
 
-            // Camera culling: disable renderers far from the camera.
-            _cullTimer -= Time.unscaledDeltaTime;
-            if (_cullTimer <= 0f)
-            {
-                _cullTimer = 0.5f;
-                Vector3 camPos = transform.position;
-                foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
-                {
-                    if (r == null) continue;
-                    bool far = (r.transform.position - camPos).sqrMagnitude > 80f * 80f;
-                    if (r.enabled == far) r.enabled = !far;
-                }
-            }
+            // Camera culling removed: Unity handles frustum culling; manual renderer toggling iterated ~2300 renderers every 0.5s and caused frame spikes.
         }
 
         private void ApplyPose(Vector3 focus, bool snap)

@@ -36,8 +36,7 @@ namespace Bainovia.Netcode
 
         private void Start()
         {
-            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false, runRealMatch = false, runPlayFlow = false;
-            runPlayFlow = false;
+            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false, runRealMatch = false, runPlayFlow = false, runPerfBefore = false, runPerfAfter = false;
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -72,6 +71,8 @@ namespace Bainovia.Netcode
                 if (string.Equals(args[i], "-soakprobe", System.StringComparison.OrdinalIgnoreCase)) runSoak = true;
                 if (string.Equals(args[i], "-realmatchprobe", System.StringComparison.OrdinalIgnoreCase)) runRealMatch = true;
                 if (string.Equals(args[i], "-playflowprobe", System.StringComparison.OrdinalIgnoreCase)) runPlayFlow = true;
+                if (string.Equals(args[i], "-perfbefore", System.StringComparison.OrdinalIgnoreCase)) runPerfBefore = true;
+                if (string.Equals(args[i], "-perfafter", System.StringComparison.OrdinalIgnoreCase)) runPerfAfter = true;
                 if (string.Equals(args[i], "-matchprobe", System.StringComparison.OrdinalIgnoreCase)) runMatch = true;
                 if (string.Equals(args[i], "-animprobe", System.StringComparison.OrdinalIgnoreCase)) runAnim = true;
             }
@@ -106,6 +107,8 @@ namespace Bainovia.Netcode
             if (runSoak) { StartCoroutine(RunSoak()); return; }
             if (runRealMatch) { StartCoroutine(RunRealMatch()); return; }
             if (runPlayFlow) { StartCoroutine(RunPlayFlow()); return; }
+            if (runPerfBefore) { StartCoroutine(RunPerfMeasure("perf_before.txt")); return; }
+            if (runPerfAfter) { StartCoroutine(RunPerfMeasure("perf_after.txt")); return; }
             if (runMatch) { StartCoroutine(RunMatch()); return; }
             if (runAnim) { StartCoroutine(RunAnim()); return; }
             enabled = false;
@@ -1882,6 +1885,67 @@ namespace Bainovia.Netcode
             Check("playflow_match2_hero", hero != null, "hero=" + (hero != null));
             Check("playflow_match2_bots", bots.Length >= 8, "bots=" + bots.Length);
             Debug.Log("PROBE: PLAYFLOW PASS");
+            yield return Finish();
+        }
+
+        private IEnumerator RunPerfMeasure(string fileName)
+        {
+            yield return new WaitForSecondsRealtime(2f);
+            foreach (EnemyAI enemy in FindObjectsByType<EnemyAI>(FindObjectsSortMode.None)) enemy.enabled = false;
+            foreach (BossAI boss in FindObjectsByType<BossAI>(FindObjectsSortMode.None)) boss.enabled = false;
+            GameScreensUI screens = FindAnyObjectByType<GameScreensUI>();
+            if (screens != null) screens.Play();
+            Time.timeScale = 1f;
+            yield return new WaitForSecondsRealtime(3f);
+
+            var frameTimes = new System.Collections.Generic.List<float>();
+            float elapsed = 0f;
+            float sampleDuration = 120f;
+            while (elapsed < sampleDuration)
+            {
+                frameTimes.Add(Time.unscaledDeltaTime);
+                elapsed += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            frameTimes.Sort();
+            int n = frameTimes.Count;
+            float sum = 0f;
+            int over33 = 0;
+            foreach (var ft in frameTimes) { sum += ft; if (ft > 0.033f) over33++; }
+            float avgFt = sum / n;
+            float avgFps = 1f / avgFt;
+            float worst = frameTimes[n - 1];
+            int onePct = Mathf.Max(1, n / 100);
+            float worstSum = 0f;
+            for (int i = n - onePct; i < n; i++) worstSum += frameTimes[i];
+            float onePctLowFt = worstSum / onePct;
+
+            // Object counts.
+            int heroCount = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None).Length;
+            int minionCount = FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None).Length;
+            int rendererCount = FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length;
+            int colliderCount = FindObjectsByType<Collider>(FindObjectsSortMode.None).Length;
+            int towerCount = FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None).Length;
+
+            string report = $"PERF MEASURE ({fileName}): frames={n} avgFps={avgFps:F1} worstFrameMs={worst*1000f:F2} over33ms={over33} 1pctLowFps={1f/onePctLowFt:F1} avgFrameMs={avgFt*1000f:F2}\n" +
+                $"OBJECTS: heroes={heroCount} minions={minionCount} renderers={rendererCount} colliders={colliderCount} towers={towerCount}\n";
+            Debug.Log(report);
+
+            // Write to file next to Player.log.
+            try
+            {
+                string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData).Replace("Roaming", "LocalLow"), "Bainovia Studios", "Bainovia");
+                // fallback: use Application.persistentDataPath parent
+                if (!System.IO.Directory.Exists(dir)) dir = System.IO.Path.GetDirectoryName(Application.persistentDataPath);
+                System.IO.Directory.CreateDirectory(dir);
+                string path = System.IO.Path.Combine(dir, fileName);
+                System.IO.File.WriteAllText(path, report);
+                Debug.Log("PERF FILE: " + path);
+            }
+            catch (System.Exception e) { Debug.LogError("Perf file write failed: " + e.Message); }
+
+            Check("perf_measure_done", true, $"worst={worst*1000f:F2}ms over33={over33}");
             yield return Finish();
         }
 

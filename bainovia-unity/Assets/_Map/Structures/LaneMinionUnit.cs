@@ -14,6 +14,10 @@ namespace Bainovia.Map
     public sealed class LaneMinionUnit : NetworkBehaviour, IDamageable
     {
         public static bool MapTestWalkOnly;
+        private static LaneMinionUnit[] _cachedAllies;
+        private static float _allyCacheTime;
+        private static InhibitorController[] _cachedInhibitors;
+        private static float _inhCacheTime;
         [SerializeField] private TeamId _team;
         [SerializeField] private MinionKind _kind;
         [SerializeField] private float _maxHealth = 450f;
@@ -195,7 +199,14 @@ namespace Bainovia.Map
 
             // Check if allied wave is nearby (minions stay behind their wave).
             bool alliedWaveNearby = false;
-            foreach (var ally in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+            var cachedAllies = _cachedAllies;
+            if (cachedAllies == null || Time.time - _allyCacheTime > 0.5f)
+            {
+                cachedAllies = FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None);
+                _cachedAllies = cachedAllies;
+                _allyCacheTime = Time.time;
+            }
+            foreach (var ally in cachedAllies)
             {
                 if (ally == this || !ally.IsAlive || ally.Team != _team) continue;
                 if ((ally.transform.position - transform.position).sqrMagnitude <= _aggroRadius * _aggroRadius)
@@ -222,7 +233,14 @@ namespace Bainovia.Map
                 if (candidate is CrystalController cc)
                 {
                     int total = 0; int dark = 0;
-                    foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+                    var cachedInhs = _cachedInhibitors;
+                    if (cachedInhs == null || Time.time - _inhCacheTime > 0.5f)
+                    {
+                        cachedInhs = FindObjectsByType<InhibitorController>(FindObjectsSortMode.None);
+                        _cachedInhibitors = cachedInhs;
+                        _inhCacheTime = Time.time;
+                    }
+                    foreach (var inh in cachedInhs)
                     {
                         if (inh.Team != cc.Team) continue;
                         total++;
