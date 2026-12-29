@@ -178,3 +178,30 @@ Date: 2026-12-29.
 
 - Bots do not kill heroes or earn gold (they prefer structures). A human player should play a full match to check feel and balance.
 - The probe kills no heroes because bots focus structures. Hero combat and gold economy need human testing.
+
+## Phase 58 - bots fight, kills and gold, probe shows both
+
+Date: 2026-12-29.
+
+### What changed
+
+- Bots engage enemy heroes within 30 units (no HP restriction; retreat handles low HP). PreferStructures toggles off during fights and back on when pushing.
+- Kill rewards: killer gets 300 gold, nearby teammates get 75 gold. Team gold tracked in MobaMatchState.
+- Respawn timer already existed (5 s). Kill feed and end screen already show kills and gold.
+
+### Files touched
+
+- `bainovia-unity/Assets/_AI/Bots/UtilityBotBrain.cs`
+- `bainovia-unity/Assets/_Heroes/Movement/NetworkHeroMotor.cs`
+
+### What was checked
+
+- `FullBuild` printed `BAINOVIA BUILD SUCCEEDED` with 0 errors.
+- `-realmatchprobe` printed: winner=Red, matchLength=312.2s, blueKills=1, redKills=3, blueTowersFallen=5, redTowersFallen=5, blueInhFallen=3, redInhFallen=3, blueGold=525, redGold=1800. End screen: Blue 1 kills 5 towers 525 gold; Red 3 kills 5 towers 1800 gold.
+- `PROBE CHECK: realmatch_winner PASS`.
+- Player.log showed no exceptions.
+
+### What still needs a person
+
+- Bot combat balance (damage, range, aggression) needs human playtesting.
+- Gold economy and kill rewards need tuning by a person.

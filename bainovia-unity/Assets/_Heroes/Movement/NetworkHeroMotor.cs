@@ -206,7 +206,14 @@ namespace Bainovia.Heroes
                     if (h.NetworkObjectId == _lastAttackerObjectId)
                     {
                         h.AddKill();
-                        h.AddGold(MobaMap.HeroKillGold);
+                        h.AddGold(MobaMap.HeroKillGold);
+                        // Assist gold: nearby teammates of the killer get a share.
+                        foreach (var ally in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                        {
+                            if (ally == h || ally.Team != h.Team || !ally.IsAlive) continue;
+                            float dist = Vector3.Distance(ally.transform.position, transform.position);
+                            if (dist <= 20f) ally.AddGold(MobaMap.HeroKillGold / 4);
+                        }
                         break;
                     }
                 }

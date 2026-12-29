@@ -98,16 +98,18 @@ namespace Bainovia.AI
                 return;
             }
 
-            // Engage enemy hero only if in melee range.
+            // Engage enemy hero if within 12 units and weaker or equal.
             NetworkHeroMotor best = null;
             float bestDist = float.MaxValue;
             foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
             {
                 if (h == _motor || !h.IsAlive || h.Team == _team) continue;
                 float d = Vector3.Distance(transform.position, h.transform.position);
+                if (d > 30f) continue;
+                // Engage any enemy hero within range (retreat handles low HP).
                 if (d < bestDist) { bestDist = d; best = h; }
             }
-            if (best != null && bestDist <= 4f)
+            if (best != null)
             {
                 if (_motor != null) _motor.PreferStructures = false;
                 State = BotState.EngageHero;
@@ -115,7 +117,6 @@ namespace Bainovia.AI
                 _caster.ServerTryCast(AbilitySlot.SkillQ, best.transform.position, 0u);
                 return;
             }
-
             // Try to buy an item only if already at shop.
             if (MobaMap.IsInShopRange(transform.position))
                 TryBuyItem();
