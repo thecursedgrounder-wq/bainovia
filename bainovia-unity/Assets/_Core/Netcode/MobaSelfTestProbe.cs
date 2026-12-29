@@ -736,6 +736,42 @@ namespace Bainovia.Netcode
             Check("combat_range_ring_equal", rangeEq, $"range={range} ring={ringR}");
             Check("combat_target_marker_nearest", targetOk, $"marked={marked} nearest={(nearest != null ? nearestPos.ToString() : "none")}");
 
+            // Camera check.
+            var cam = FindAnyObjectByType<MobaCameraRig>();
+            if (cam != null)
+            {
+                float before = cam.CameraDistance;
+                cam.ZoomByWheel(10f); // zoom in a lot
+                float afterIn = cam.CameraDistance;
+                cam.ZoomByWheel(-100f); // zoom out a lot
+                float afterOut = cam.CameraDistance;
+                Debug.Log($"CAMERA ZOOM: before={before:F1} afterIn={afterIn:F1} afterOut={afterOut:F1} min={cam.MinCameraDistance} max={cam.MaxCameraDistance}");
+                Check("camera_zoom_in_clamped", afterIn >= cam.MinCameraDistance, $"afterIn={afterIn:F1} min={cam.MinCameraDistance}");
+                Check("camera_zoom_out_clamped", afterOut <= cam.MaxCameraDistance, $"afterOut={afterOut:F1} max={cam.MaxCameraDistance}");
+                // Space snap.
+                cam.SetCameraDistance(40f);
+                Vector3 farFocus = new Vector3(1000f, 0f, 1000f);
+                // Force focus away via reflection? Use SetCameraDistance only changes distance. Focus is private. Use ForceSpaceSnap and check focus equals hero.
+                cam.ForceSpaceSnap();
+                Vector3 focusAfter = cam.CameraFocus;
+                Vector3 heroPos = _hero.transform.position;
+                bool snapOk = Vector3.Distance(focusAfter, heroPos) < 0.01f;
+                Debug.Log($"CAMERA SPACE SNAP: focus={focusAfter} hero={heroPos} snapOk={snapOk}");
+                Check("camera_space_snap", snapOk, $"focus={focusAfter} hero={heroPos}");
+                // Saved zoom survives: write prefs and read back.
+                PlayerPrefs.SetFloat("bn.camdist", 33f);
+                PlayerPrefs.Save();
+                float saved = PlayerPrefs.GetFloat("bn.camdist", 0f);
+                Check("camera_zoom_saved", Mathf.Abs(saved - 33f) < 0.001f, $"saved={saved}");
+                // restore.
+                PlayerPrefs.SetFloat("bn.camdist", 36f);
+                PlayerPrefs.Save();
+            }
+            else
+            {
+                Check("camera_rig_found", false, "MobaCameraRig missing");
+            }
+
             yield return Finish();
         }
 

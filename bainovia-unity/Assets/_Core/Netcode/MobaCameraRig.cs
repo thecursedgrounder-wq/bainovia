@@ -27,6 +27,9 @@ namespace Bainovia.Netcode
         [SerializeField] private float _minHeight = 10f;
         [SerializeField] private float _followSharpness = 11f;
         [SerializeField] private float _yawDegrees = 0f;
+        [SerializeField] private float _orbitSensitivity = 2f;
+        private float _minPitch = 15f;
+        private float _maxPitch = 80f;
 
         private NetworkHeroMotor _target;
         private bool _following;
@@ -34,6 +37,13 @@ namespace Bainovia.Netcode
         private NetworkHeroMotor _followTarget;
         private string _followName = "";
         public string FollowName => _followName;
+        public float CameraDistance => _distance;
+        public float MinCameraDistance => _minDistance;
+        public float MaxCameraDistance => _maxDistance;
+        public Vector3 CameraFocus => _focus;
+        public void SetCameraDistance(float d) { _distance = Mathf.Clamp(d, _minDistance, _maxDistance); }
+        public void ZoomByWheel(float wheel) { _distance = Mathf.Clamp(_distance - wheel * _zoomStep, _minDistance, _maxDistance); }
+        public void ForceSpaceSnap() { if (_target != null) { _focus = _target.transform.position; ApplyPose(_focus, true); } }
         private GameObject _highlightRing;
         private readonly List<GameObject> _ringSegments = new List<GameObject>();
         private Vector3 _focus;
@@ -51,6 +61,7 @@ namespace Bainovia.Netcode
             KeyBindingRegistry.Register("Camera orbit (right click)", KeyCode.Mouse1);
             KeyBindingRegistry.Register("Pause", KeyCode.Escape);
             KeyBindingRegistry.Register("Dash (hold)", KeyCode.LeftShift);
+            KeyBindingRegistry.Register("Camera snap to hero", KeyCode.Space);
             if (HasArg("-lanedemo") || HasArg("-maptest"))
             {
                 enabled = false;
@@ -59,6 +70,8 @@ namespace Bainovia.Netcode
             // The legacy ARPG orbit controller must never fight this rig.
             var legacy = GetComponent<CameraController>();
             if (legacy != null) legacy.enabled = false;
+            // Load saved zoom.
+            _distance = Mathf.Clamp(PlayerPrefs.GetFloat("bn.camdist", _distance), _minDistance, _maxDistance);
         }
 
         private NetworkHeroMotor FindTarget()
@@ -184,11 +197,35 @@ namespace Bainovia.Netcode
                 return;
             }
 
+            // Right-click drag orbits.
+            if (Input.GetMouseButton(1))
+            {
+                _yawDegrees += Input.GetAxis("Mouse X") * _orbitSensitivity;
+                _pitchDegrees = Mathf.Clamp(_pitchDegrees - Input.GetAxis("Mouse Y") * _orbitSensitivity, _minPitch, _maxPitch);
+            }
+            // Space snaps camera to hero and holds it there.
+            bool spaceHeld = Input.GetKey(KeyCode.Space);
             if (ShopPanelUI.Instance == null || !ShopPanelUI.Instance.IsOpen)
             {
                 float wheel = Input.mouseScrollDelta.y;
                 if (Mathf.Abs(wheel) > 0.001f)
+                {
                     _distance = Mathf.Clamp(_distance - wheel * _zoomStep, _minDistance, _maxDistance);
+                    PlayerPrefs.SetFloat("bn.camdist", _distance);
+                    PlayerPrefs.Save();
+                }
+            }
+            if (spaceHeld && _target != null)
+            {
+                _focus = _target.transform.position;
+                ApplyPose(_focus, true);
+                // Skip the follow lerp below.
+                _cullTimer -= Time.unscaledDeltaTime;
+                if (_cullTimer <= 0f)
+                {
+                    _cullTimer = 0.5f;
+                }
+                return;
             }
 
             Vector3 desired = _target.transform.position;
