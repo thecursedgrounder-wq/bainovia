@@ -105,7 +105,7 @@ namespace Bainovia.AI
             {
                 if (h == _motor || !h.IsAlive || h.Team == _team) continue;
                 float d = Vector3.Distance(transform.position, h.transform.position);
-                if (d > 30f) continue;
+                if (d > 20f) continue;
                 // Engage any enemy hero within range (retreat handles low HP).
                 if (d < bestDist) { bestDist = d; best = h; }
             }
@@ -117,9 +117,26 @@ namespace Bainovia.AI
                 _caster.ServerTryCast(AbilitySlot.SkillQ, best.transform.position, 0u);
                 return;
             }
-            // Try to buy an item only if already at shop.
-            if (MobaMap.IsInShopRange(transform.position))
-                TryBuyItem();
+            // Buy items: go to shop if we can afford something and have an empty slot.
+            bool canBuy = false;
+            for (int i = 0; i < MobaItems.Items.Length; i++)
+            {
+                if (_motor.Gold >= MobaItems.Items[i].Cost && _motor.ItemCount < MobaItems.MaxItems)
+                { canBuy = true; break; }
+            }
+            if (canBuy)
+            {
+                if (MobaMap.IsInShopRange(transform.position))
+                    TryBuyItem();
+                else
+                {
+                    Vector3 shop = _team == TeamId.NorthStormborn
+                        ? MobaMap.Ground(MobaMap.BlueShop)
+                        : MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueShop));
+                    if (_agent != null && _agent.isOnNavMesh) _agent.SetDestination(shop);
+                    return;
+                }
+            }
 
             State = BotState.PushLane;
             if (_motor != null) _motor.PreferStructures = true;

@@ -1376,17 +1376,29 @@ namespace Bainovia.Netcode
                             float d = Vector3.Distance(hero.transform.position, h.transform.position);
                             if (d < bestD) { bestD = d; target = h; }
                         }
-                        // Always push toward enemy base.
-                        Vector3 pushTarget = hero.Team == TeamId.NorthStormborn
+                        // Engage nearest enemy hero if within 30 units, else push to enemy base.
+                        NetworkHeroMotor target2 = null; float bestD2 = float.MaxValue;
+                        foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                        {
+                            if (h == hero || !h.IsAlive || h.Team == hero.Team) continue;
+                            float d = Vector3.Distance(hero.transform.position, h.transform.position);
+                            if (d < bestD2 && d <= 20f) { bestD2 = d; target2 = h; }
+                        }
+                        Vector3 aimTarget;
+                        if (target2 != null) aimTarget = target2.transform.position;
+                        else aimTarget = hero.Team == TeamId.NorthStormborn
                             ? MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn))
                             : MobaMap.Ground(MobaMap.BlueSpawn);
-                        Vector3 dir = (pushTarget - hero.transform.position); dir.y = 0;
+                        Vector3 dir = (aimTarget - hero.transform.position); dir.y = 0;
                         if (dir.sqrMagnitude > 0.01f) { dir.Normalize(); move = dir; yaw = Quaternion.LookRotation(dir).eulerAngles.y; }
+                        if (target2 != null)
+                            _caster.ServerTryCast(AbilitySlot.SkillQ, target2.transform.position, 0u);
                     }
                     hero._autoplayMove = new Vector2(move.x, move.z);
                     hero._autoplayYaw = yaw;
                     hero._autoplayJump = false;
                     hero._autoplayDash = false;
+                    // (Q cast moved inside the block below)
 
                     // Buy items if near shop.
                     // (handled by shop auto-open; nothing extra)
