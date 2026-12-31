@@ -2376,8 +2376,7 @@ public static class BainoviaSceneBuilder
         var despawnProp = nobSo.FindProperty("_defaultDespawnType");
         if (despawnProp != null) despawnProp.enumValueIndex = 1; // Pool
         nobSo.ApplyModifiedPropertiesWithoutUndo();
-        var unit = root.AddComponent<LaneMinionUnit>();
-        root.AddComponent<MinionHealthBar>();
+        var unit = root.AddComponent<LaneMinionUnit>();
 
         // Team palette
         Color accentC = new Color(0.42f, 0.82f, 1f, 1f);   // cyan

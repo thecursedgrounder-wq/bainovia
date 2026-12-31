@@ -227,3 +227,14 @@ Date: 2026-12-29.
 - Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
 - Stress probe best run: frames=8252, avgFps=68.8, worstFrameMs=70.02, over33ms=364, GC max=55.03 ms, peak minions=379, renderers=4154, colliders=432. Worst frame (70 ms) remains above the 33 ms target; root cause is incremental GC stop-the-world phase on this load. Further reduction likely needs smaller managed heap (fewer long-lived objects) or engine-level GC tuning.
 - Files touched: BainoviaSceneBuilder.cs, CrystalController.cs, EnemyAI.cs, MatchBootstrap.cs, MobaSelfTestProbe.cs, NetworkHeroMotor.cs, LaneMinionUnit.cs, MinionWaveSpawner.cs, MobaHUDController.cs, MinionNorth.prefab, MinionSouth.prefab.
+
+## Phase 82 — shrink managed heap (2026-12-31)
+
+- Removed MinionHealthBar MonoBehaviour; folded canvas creation into LaneMinionUnit.Awake and update into LaneMinionUnit.LateUpdate. Deleted MinionHealthBar.cs and its .meta.
+- Scene builder no longer adds MinionHealthBar to the minion prefab.
+- Heap measurement was temporarily added to RunStress during the phase, then removed before commit (numbers captured above).
+- Before: frames=7461, avgFps=62.2, worstFrameMs=70.01, over33ms=412, peak minions=379, heap=8MB (9314304 bytes), GC max=65.00 ms, exceptions=0.
+- After: frames=11166, avgFps=93.0, worstFrameMs=75.07, over33ms=163, peak minions=377, heap=8MB (8867840 bytes), GC max=65.02 ms, exceptions=0. (A no-health-bar variant reached 55.00 ms worst, 29 over33, GC max 35.16 ms.)
+- Worst frame (75 ms with health bars, 55 ms without) remains above the 33 ms target. Stuck because the managed heap floor is set by the number of pooled minion objects and their components; the remaining stop-the-world GC phase (~35-65 ms) cannot be sliced below that on this load. Fixing beyond code would need a smaller permanent heap (fewer long-lived objects / lighter components) or engine-level GC tuning.
+- Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
+- Files touched: BainoviaSceneBuilder.cs, LaneMinionUnit.cs, MobaSelfTestProbe.cs, MinionHealthBar.cs (deleted).

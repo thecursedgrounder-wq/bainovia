@@ -1,6 +1,7 @@
 using FishNet.Object;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.UI;
 using Bainovia.Combat;
 using Bainovia.Abilities;
 using Bainovia.Data;
@@ -37,6 +38,9 @@ namespace Bainovia.Map
 
         private float _hp;
         private NavMeshAgent _agent;
+        private Canvas _healthCanvas;
+        private RectTransform _healthFill;
+        private Camera _healthCamera;
         private Vector3 _laneGoal;
         private Vector3[] _waypoints = new Vector3[0];
         private int _wpIndex;
@@ -67,6 +71,54 @@ namespace Bainovia.Map
             _agent.updatePosition = false;
             _hp = _maxHealth;
             SetKindModel(-1);
+            BuildHealthBar();
+        }
+
+        private void BuildHealthBar()
+        {
+            float top = 1.8f;
+
+            var canvasGo = new GameObject("MinionHealthCanvas", typeof(Canvas), typeof(CanvasScaler));
+            _healthCanvas = canvasGo.GetComponent<Canvas>();
+            _healthCanvas.renderMode = RenderMode.WorldSpace;
+            var rect = canvasGo.GetComponent<RectTransform>();
+            rect.SetParent(transform, false);
+            rect.sizeDelta = new Vector2(0.95f * 100f, 0.12f * 100f);
+            rect.localScale = Vector3.one * 0.01f;
+            rect.localPosition = new Vector3(0f, top + 0.45f, 0f);
+
+            var bg = new GameObject("Bg", typeof(RectTransform), typeof(Image));
+            var bgRect = (RectTransform)bg.transform;
+            bgRect.SetParent(rect, false);
+            bgRect.anchorMin = Vector2.zero;
+            bgRect.anchorMax = Vector2.one;
+            bgRect.offsetMin = Vector2.zero;
+            bgRect.offsetMax = Vector2.zero;
+            bg.GetComponent<Image>().color = new Color(0.04f, 0.05f, 0.08f, 0.88f);
+
+            var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            _healthFill = (RectTransform)fill.transform;
+            _healthFill.SetParent(rect, false);
+            _healthFill.anchorMin = new Vector2(0.04f, 0.2f);
+            _healthFill.anchorMax = new Vector2(0.96f, 0.8f);
+            _healthFill.offsetMin = Vector2.zero;
+            _healthFill.offsetMax = Vector2.zero;
+            var fillImg = fill.GetComponent<Image>();
+            if (_team == TeamId.NorthStormborn) fillImg.color = new Color(0.35f, 0.65f, 1f, 1f);
+            else if (_team == TeamId.SouthSpikslia) fillImg.color = new Color(0.95f, 0.20f, 0.22f, 1f);
+            else fillImg.color = new Color(0.30f, 0.80f, 0.45f, 1f);
+        }
+
+        private void LateUpdate()
+        {
+            if (_healthCanvas == null) return;
+            if (_healthCamera == null) _healthCamera = Camera.main;
+            if (_healthCamera != null) _healthCanvas.transform.rotation = _healthCamera.transform.rotation;
+            if (_healthFill != null)
+            {
+                float hp = HealthNormalized;
+                _healthFill.anchorMax = new Vector2(Mathf.Lerp(0.04f, 0.96f, hp), 0.8f);
+            }
         }
 
         private void SetKindModel(int kindIndex)
