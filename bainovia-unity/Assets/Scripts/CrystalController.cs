@@ -45,7 +45,6 @@ namespace Bainovia.Map
             _renderers = GetComponentsInChildren<Renderer>(true);
             if (_collider != null && !_collider.enabled)
             {
-                Debug.Log($"CRYSTAL COLLIDER OFF AT START: {_team} crystal collider was disabled, re-enabling");
                 _collider.enabled = true;
             }
         }
@@ -64,7 +63,6 @@ namespace Bainovia.Map
                     total++;
                     if (inh.IsDark) dark++;
                 }
-                Debug.Log($"CRYSTAL HIT BLOCKED: {_team} crystal damage refused, inhibitors still alive ({total - dark} of {total} alive)");
                 return;
             }
 

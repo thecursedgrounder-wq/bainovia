@@ -390,7 +390,7 @@ public class EnemyAI : MonoBehaviour
         this.enabled = false;
 
         AudioManager.Play("enemy_death");
-        Debug.Log($"{gameObject.name} has died");
+
     }
 
     void OnDrawGizmosSelected()

@@ -2002,7 +2002,7 @@ MonoBehaviour:
   _isGlobal: 0
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
-  _defaultDespawnType: 0
+  _defaultDespawnType: 1
   _initializedTimestamp: 0
 --- !u!114 &6913633490868296537
 MonoBehaviour:

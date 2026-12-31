@@ -2371,8 +2371,12 @@ public static class BainoviaSceneBuilder
         agent.angularSpeed = 540f;
         agent.stoppingDistance = 0.6f;
 
-        root.AddComponent<NetworkObject>();
-        var unit = root.AddComponent<LaneMinionUnit>();
+        var nob = root.AddComponent<NetworkObject>();
+        var nobSo = new SerializedObject(nob);
+        var despawnProp = nobSo.FindProperty("_defaultDespawnType");
+        if (despawnProp != null) despawnProp.enumValueIndex = 1; // Pool
+        nobSo.ApplyModifiedPropertiesWithoutUndo();
+        var unit = root.AddComponent<LaneMinionUnit>();
         root.AddComponent<MinionHealthBar>();
 
         // Team palette

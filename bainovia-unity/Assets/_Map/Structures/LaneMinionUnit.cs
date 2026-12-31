@@ -86,6 +86,14 @@ namespace Bainovia.Map
             _waypoints = waypoints != null && waypoints.Length > 0 ? waypoints : new[] { laneGoal };
             _laneIndex = laneIndex;
             _wpIndex = 0;
+            _target = null;
+            _targetTransform = null;
+            _nextScanTick = 0;
+            _nextAttackTick = 0;
+            _cornerReachedAt = -1f;
+            _goalReachedAt = -1f;
+            _maxLaneDeviation = 0f;
+            if (_agent != null) { _agent.isStopped = true; _agent.ResetPath(); _agent.updatePosition = false; }
             // Start at the first waypoint if we are already there.
             if (_waypoints.Length > 0 && Vector3.Distance(transform.position, _waypoints[0]) < 1f) _wpIndex = 1;
 
@@ -116,6 +124,7 @@ namespace Bainovia.Map
         public override void OnStopServer()
         {
             base.OnStopServer();
+            if (_hp > 0f) System.Threading.Interlocked.Decrement(ref _aliveMinionCount);
             if (base.TimeManager != null)
                 base.TimeManager.OnTick -= ServerTick;
         }
@@ -407,27 +416,16 @@ namespace Bainovia.Map
                 // Credit CS and gold to the killing hero.
                 if (packet.AttackerObjectId != 0)
                 {
-                    foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                    foreach (var h in NetworkHeroMotor.AllHeroes)
                     {
-                        if (h.NetworkObjectId == packet.AttackerObjectId)
-                        {
-                            h.AddCS();
-                            h.AddXP(20);
-                            int gold = _kind == MinionKind.Melee ? MobaMap.MinionGoldMelee
-                                     : _kind == MinionKind.Ranged ? MobaMap.MinionGoldRanged
-                                     : MobaMap.MinionGoldSiege;
-                            h.AddGold(gold);
-                            // CS feedback popup.
-                            var popup = new GameObject("CSFeedback");
-                            popup.transform.position = h.transform.position + Vector3.up * 2.5f;
-                            var tm = popup.AddComponent<TextMesh>();
-                            tm.text = $"+{gold}g";
-                            tm.fontSize = 36;
-                            tm.color = new Color(1f, 0.85f, 0.3f, 1f);
-                            tm.anchor = TextAnchor.MiddleCenter;
-                            Destroy(popup, 1.2f);
-                            break;
-                        }
+                        if (h == null || h.NetworkObjectId != packet.AttackerObjectId) continue;
+                        h.AddCS();
+                        h.AddXP(20);
+                        int gold = _kind == MinionKind.Melee ? MobaMap.MinionGoldMelee
+                                 : _kind == MinionKind.Ranged ? MobaMap.MinionGoldRanged
+                                 : MobaMap.MinionGoldSiege;
+                        h.AddGold(gold);
+                        break;
                     }
                 }
                 System.Threading.Interlocked.Decrement(ref _aliveMinionCount);

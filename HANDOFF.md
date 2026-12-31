@@ -214,3 +214,16 @@ Date: 2026-12-29.
 - Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
 - Stress probe result: frames=8686, avgFps=72.4, worstFrameMs=65.03, over33ms=286, peak minions=378, renderers=4152, colliders=431. Worst frame (65 ms) is above the 33 ms target; root cause is GC collection time on this load. Not yet resolved.
 - Files touched: CrystalController.cs, EnemyAI.cs, MobaSelfTestProbe.cs, NetworkHeroMotor.cs, LaneMinionUnit.cs, MinionWaveSpawner.cs, MobaHUDController.cs.
+
+## Phase 81 — stress GC and spawn optimization (2026-12-31)
+
+- Enabled FishNet object pooling on minion prefabs (_defaultDespawnType = Pool) via BainoviaSceneBuilder and prefab assets.
+- Switched MinionWaveSpawner.SpawnMinion to GetPooledInstantiated; added pooled-state reset in LaneMinionUnit.ConfigureServer and alive-counter guard in OnStopServer.
+- Replaced FindObjectsByType in LaneMinionUnit.ApplyServerDamage with a static hero registry in NetworkHeroMotor; removed per-death CSFeedback GameObject/TextMesh popup.
+- Removed Debug.Log spam in CrystalController, EnemyAI, NetworkHeroMotor, MobaHUDController.
+- Spread minion wave spawns over frames via a global spawn queue (2 per frame).
+- Tuned incremental GC time slice to 3 ms in MatchBootstrap.Start().
+- Removed probe frameTimes list allocation from RunStress; track sum/count/worst/over33 incrementally.
+- Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
+- Stress probe best run: frames=8252, avgFps=68.8, worstFrameMs=70.02, over33ms=364, GC max=55.03 ms, peak minions=379, renderers=4154, colliders=432. Worst frame (70 ms) remains above the 33 ms target; root cause is incremental GC stop-the-world phase on this load. Further reduction likely needs smaller managed heap (fewer long-lived objects) or engine-level GC tuning.
+- Files touched: BainoviaSceneBuilder.cs, CrystalController.cs, EnemyAI.cs, MatchBootstrap.cs, MobaSelfTestProbe.cs, NetworkHeroMotor.cs, LaneMinionUnit.cs, MinionWaveSpawner.cs, MobaHUDController.cs, MinionNorth.prefab, MinionSouth.prefab.

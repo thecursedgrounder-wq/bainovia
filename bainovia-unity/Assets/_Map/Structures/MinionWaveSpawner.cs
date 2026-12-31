@@ -94,27 +94,88 @@ namespace Bainovia.Map
             bool siege = _siegeEveryWaves > 0 && _waveIndex % _siegeEveryWaves == 0;
             int total = _meleePerWave + _rangedPerWave + (siege ? Mathf.Max(1, _siegeCount) : 0);
 
-            int slot = 0;
-
-            for (int i = 0; i < _meleePerWave; i++) SpawnMinion(MinionKind.Melee, origin, slot++, total, goal);
-            for (int i = 0; i < _rangedPerWave; i++) SpawnMinion(MinionKind.Ranged, origin, slot++, total, goal);
+            var kinds = new System.Collections.Generic.List<MinionKind>(total);
+            for (int i = 0; i < _meleePerWave; i++) kinds.Add(MinionKind.Melee);
+            for (int i = 0; i < _rangedPerWave; i++) kinds.Add(MinionKind.Ranged);
             if (siege)
+                for (int i = 0; i < Mathf.Max(1, _siegeCount); i++) kinds.Add(MinionKind.Siege);
+
+            int slot = 0;
+            foreach (var kind in kinds)
             {
-                for (int i = 0; i < Mathf.Max(1, _siegeCount); i++) SpawnMinion(MinionKind.Siege, origin, slot++, total, goal);
+                MinionSpawnQueue.Enqueue(new MinionSpawnRequest
+                {
+                    Spawner = this,
+                    Kind = kind,
+                    Origin = origin,
+                    Slot = slot,
+                    Total = total,
+                    Goal = goal
+                });
+                slot++;
             }
+            MinionSpawnQueue.EnsureProcessing(this);
         }
 
         private void SpawnMinion(MinionKind kind, Vector3 origin, int slot, int total, Vector3 goal)
         {
             float lateral = (slot - (total - 1) * 0.5f) * _spawnSpacing;
             Vector3 pos = origin + new Vector3(0f, 0.1f, lateral) + transform.forward * (slot * 0.4f);
-            NetworkObject nob = Instantiate(_minionPrefab, pos, transform.rotation);
+            NetworkObject nob = base.NetworkManager != null
+                ? base.NetworkManager.GetPooledInstantiated(_minionPrefab, pos, transform.rotation, asServer: true)
+                : null;
+            if (nob == null) nob = Instantiate(_minionPrefab, pos, transform.rotation);
             nob.gameObject.SetActive(true);
             nob.transform.SetPositionAndRotation(pos, transform.rotation);
 
             base.ServerManager.Spawn(nob);
             var unit = nob.GetComponent<LaneMinionUnit>();
             if (unit != null) unit.ConfigureServer(_team, kind, goal, _laneWaypoints, _laneIndex);
+        }
+
+        private struct MinionSpawnRequest
+        {
+            public MinionWaveSpawner Spawner;
+            public MinionKind Kind;
+            public Vector3 Origin;
+            public int Slot;
+            public int Total;
+            public Vector3 Goal;
+        }
+
+        private static class MinionSpawnQueue
+        {
+            private static readonly System.Collections.Generic.Queue<MinionSpawnRequest> _q = new System.Collections.Generic.Queue<MinionSpawnRequest>();
+            private static bool _processing;
+            public static void Enqueue(MinionSpawnRequest r) { _q.Enqueue(r); }
+            public static void EnsureProcessing(MinionWaveSpawner host)
+            {
+                if (_processing) return;
+                _processing = true;
+                host.StartCoroutine(Process(host));
+            }
+            private static System.Collections.IEnumerator Process(MinionWaveSpawner host)
+            {
+                const int perFrame = 2;
+                while (true)
+                {
+                    if (_q.Count == 0)
+                    {
+                        yield return null;
+                        if (_q.Count == 0) break;
+                        continue;
+                    }
+                    int n = 0;
+                    while (n < perFrame && _q.Count > 0)
+                    {
+                        var r = _q.Dequeue();
+                        r.Spawner.SpawnMinion(r.Kind, r.Origin, r.Slot, r.Total, r.Goal);
+                        n++;
+                    }
+                    yield return null;
+                }
+                _processing = false;
+            }
         }
     }
 }

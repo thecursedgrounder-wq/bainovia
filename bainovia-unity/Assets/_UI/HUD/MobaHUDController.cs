@@ -939,7 +939,7 @@ namespace Bainovia.UI
                     string kdaStr = localHero != null ? (localHero.Kills + "/" + localHero.Deaths + "/" + localHero.Assists) : "-";
                     int csVal = localHero != null ? localHero.CS : 0;
                     int goldVal = localHero != null ? localHero.Gold : 0;
-                    Debug.Log("HUD LIVE: t=" + state.MatchTime.ToString("F1") + "s blueKills=" + state.BlueKills + " redKills=" + state.RedKills + " K/D/A=" + kdaStr + " CS=" + csVal + " gold=" + goldVal + " shop=" + shopState);
+
                 }
             }
         }
@@ -1243,7 +1243,7 @@ namespace Bainovia.UI
             if (!_printedRangeCheck)
             {
                 _printedRangeCheck = true;
-                Debug.Log($"COMBAT VISUALS: attackRange={radius} ringRadius={radius} target={(best != null ? bestPos.ToString() : "none")}");
+
             }
         }
 

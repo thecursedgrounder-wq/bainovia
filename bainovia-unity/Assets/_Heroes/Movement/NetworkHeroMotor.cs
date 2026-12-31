@@ -274,7 +274,7 @@ namespace Bainovia.Heroes
                     if (h.NetworkObjectId == _lastAttackerObjectId) { killerName = h.gameObject.name; break; }
                 }
                 ms.OnHeroKilled(_team, deadName, killerName, killerTeam);
-                Debug.Log($"HERO KILL: killer={killerName} victim={deadName} assists={assistIds.Count} | killer K/D/A after = { (killerHero != null ? killerHero.Kills : 0)}/{ (killerHero != null ? killerHero.Deaths : 0)}/{ (killerHero != null ? killerHero.Assists : 0)}");
+
             }
             _isRootedOrStunned = true;
             _dashRemainingTicks = 0;
@@ -282,7 +282,7 @@ namespace Bainovia.Heroes
             ClearKitModifierSourcesServer();
             float respawnSec = 5f + (_level - 1) * (20f / 9f);
             _respawnTick = base.TimeManager.Tick + (uint)Mathf.CeilToInt(Mathf.Max(0f, respawnSec) * 60f);
-            Debug.Log($"RESPAWN DELAY: level={_level} seconds={respawnSec:F1}");
+
             ObserversRpcOnDied();
         }
 
@@ -334,11 +334,21 @@ namespace Bainovia.Heroes
             _controller.enabled = true;
         }
 
+        private static readonly System.Collections.Generic.List<NetworkHeroMotor> _allHeroes = new System.Collections.Generic.List<NetworkHeroMotor>();
+        public static System.Collections.Generic.IReadOnlyList<NetworkHeroMotor> AllHeroes => _allHeroes;
+
         public override void OnStartServer()
         {
             base.OnStartServer();
             _spawnPosition = transform.position;
             _spawnRotation = transform.rotation;
+            if (!_allHeroes.Contains(this)) _allHeroes.Add(this);
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            _allHeroes.Remove(this);
         }
 
         public override void OnStartNetwork()
@@ -536,7 +546,7 @@ namespace Bainovia.Heroes
                 _xp -= xpNeeded;
                 _level++;
                 LevelUp();
-                Debug.Log("LEVEL UP: " + gameObject.name + " level=" + _level);
+
                 AudioManager.Play("level_up");
                 xpNeeded = XpForLevel(_level + 1);
             }
@@ -587,7 +597,7 @@ namespace Bainovia.Heroes
             _items.Add(item.Name);
             _itemSourceIds.Add(sourceId);
             ApplyItem(item, sourceId);
-            Debug.Log("SHOP BUY: " + gameObject.name + " bought " + item.Name + " goldLeft=" + _gold + " items=" + _items.Count);
+
             AudioManager.Play("purchase");
             return true;
         }
@@ -639,7 +649,7 @@ namespace Bainovia.Heroes
             }
             _items.RemoveAt(slotIndex);
             if (slotIndex >= 0 && slotIndex < _itemSourceIds.Count) _itemSourceIds.RemoveAt(slotIndex);
-            Debug.Log("SHOP SELL: " + gameObject.name + " sold " + item.Name + " refund=" + refund + " goldLeft=" + _gold + " items=" + _items.Count);
+
             return true;
         }
 

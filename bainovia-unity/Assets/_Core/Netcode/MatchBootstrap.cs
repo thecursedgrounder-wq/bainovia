@@ -39,6 +39,7 @@ namespace Bainovia.Netcode
 
         private void Start()
         {
+            UnityEngine.Scripting.GarbageCollector.incrementalTimeSliceNanoseconds = 3000000;
             if (_networkManager == null || _serverSpawns.Length == 0)
             {
                 Debug.LogWarning("MatchBootstrap: NetworkManager or server prefabs are not wired.");

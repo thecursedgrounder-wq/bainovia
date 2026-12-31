@@ -1963,8 +1963,11 @@ namespace Bainovia.Netcode
             Time.timeScale = 1f;
             yield return new WaitForSecondsRealtime(3f);
 
-            var frameTimes = new System.Collections.Generic.List<float>();
-            var bigSpikes = new System.Collections.Generic.List<string>();
+            var bigSpikes = new System.Collections.Generic.List<string>(16);
+            float frameTimeSum = 0f;
+            int frameTimeCount = 0;
+            float frameTimeWorst = 0f;
+            int over33Count = 0;
             int peakMinions = 0, peakRenderers = 0, peakColliders = 0;
             float elapsed = 0f;
             float sampleDuration = 120f;
@@ -1990,21 +1993,21 @@ namespace Bainovia.Netcode
                 // O(1) minion count (no FindObjectsByType per frame).
                 int mc = Bainovia.Map.LaneMinionUnit.AliveMinionCount;
                 if (mc > peakMinions) peakMinions = mc;
-                frameTimes.Add(dt);
+                frameTimeSum += dt;
+                frameTimeCount++;
+                if (dt > frameTimeWorst) frameTimeWorst = dt;
+                if (dt > 0.033f) over33Count++;
                 if (dt > worstTime) { worstTime = dt; worstElapsed = elapsed; gcAtWorst = gcNow - gcBaseline; gcOnWorst = gcThisFrame; }
                 if (dt > 0.033f && bigSpikes.Count < 10) bigSpikes.Add($"{elapsed:F1}s");
                 elapsed += dt;
                 yield return null;
             }
 
-            frameTimes.Sort();
-            int n = frameTimes.Count;
-            float sum = 0f;
-            int over33 = 0;
-            foreach (var ft in frameTimes) { sum += ft; if (ft > 0.033f) over33++; }
-            float avgFt = sum / n;
+            int n = frameTimeCount;
+            int over33 = over33Count;
+            float avgFt = frameTimeSum / n;
             float avgFps = 1f / avgFt;
-            float worst = frameTimes[n - 1];
+            float worst = frameTimeWorst;
             peakRenderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length;
             peakColliders = FindObjectsByType<Collider>(FindObjectsSortMode.None).Length;
 
