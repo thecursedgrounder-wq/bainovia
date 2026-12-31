@@ -69,7 +69,6 @@ namespace Bainovia.Map
             }
 
             _hp = Mathf.Max(0f, _hp - packet.RawAmount);
-            Debug.Log($"CRYSTAL HIT: {_team} crystal took {packet.RawAmount} damage, hp now {_hp:F0}/{_maxHp:F0}");
             if (_hp <= 0f) Die();
         }
 

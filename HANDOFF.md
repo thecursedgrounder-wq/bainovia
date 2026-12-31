@@ -205,3 +205,12 @@ Date: 2026-12-29.
 
 - Bot combat balance (damage, range, aggression) needs human playtesting.
 - Gold economy and kill rewards need tuning by a person.
+
+## Phase 80 — stress probe cleanup (2026-12-31)
+
+- Cleaned temporary profiling/diagnostic code: removed per-hit Debug.Log in NetworkHeroMotor (BASIC ATTACK, HEAL REDUCED, SLOW IGNORED/APPLIED, WINDSURGE CONSUMED), CrystalController (CRYSTAL HIT), EnemyAI (attacked player); removed slot-logging blocks and fields in MobaHUDController; removed empty frameCount block in LaneMinionUnit; removed DAMAGE NUMBER log.
+- Added O(1) alive-minion counter in LaneMinionUnit for probe peak tracking; throttled spectator list and chat rebuild in MobaHUDController.
+- SetStressMode() unchanged (1 s first wave, 10 s interval).
+- Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
+- Stress probe result: frames=8686, avgFps=72.4, worstFrameMs=65.03, over33ms=286, peak minions=378, renderers=4152, colliders=431. Worst frame (65 ms) is above the 33 ms target; root cause is GC collection time on this load. Not yet resolved.
+- Files touched: CrystalController.cs, EnemyAI.cs, MobaSelfTestProbe.cs, NetworkHeroMotor.cs, LaneMinionUnit.cs, MinionWaveSpawner.cs, MobaHUDController.cs.

@@ -195,7 +195,6 @@ namespace Bainovia.Heroes
             _currentHealth = Mathf.Max(0f, _currentHealth - damage);
             // Phase 22: combat feedback — damage number + hit reaction.
             SpawnDamageNumber(damage, new Color(1f, 0.3f, 0.3f, 1f));
-            Debug.Log($"HIT REACTION: {gameObject.name} took {damage:F1} dmg");
             if (_currentHealth <= 0f)
                 ServerDie();
         }
@@ -407,8 +406,6 @@ namespace Bainovia.Heroes
             float before = _currentHealth;
             _currentHealth = Mathf.Min(_maxHealth, _currentHealth + eff);
             float healed = _currentHealth - before;
-            if (cut > 0.001f)
-                Debug.Log($"HEAL REDUCED: target={gameObject.name} raw={amount:F1} cut={cut * 100f:F0}% healed={healed:F1} hp={_currentHealth:F1}/{_maxHealth:F1}");
             return healed;
         }
 
@@ -443,7 +440,6 @@ namespace Bainovia.Heroes
                 float cur = Mathf.Abs(_stats.GetModifierTotal(s, StatType.MoveSpeed));
                 if (cur > newSlow + 0.0001f)
                 {
-                    Debug.Log($"SLOW IGNORED: target={gameObject.name} new={newSlow * 100f:F0}% weakerThan={cur * 100f:F0}% source={sourceId}");
                     return;
                 }
             }
@@ -455,7 +451,6 @@ namespace Bainovia.Heroes
             }
             _stats.RemoveModifiersFromSource(sourceId);
             _stats.AddModifier(new StatModifier(sourceId, StatType.MoveSpeed, ModifierOp.PercentAdd, -newSlow, now + SecondsToTicks(seconds)));
-            Debug.Log($"SLOW APPLIED: target={gameObject.name} source={sourceId} slow={newSlow * 100f:F0}% sec={seconds:F1} moveSpeed={_stats.GetStat(StatType.MoveSpeed):F1}");
         }
 
         [Server]
@@ -802,14 +797,13 @@ namespace Bainovia.Heroes
                 if (_windSurgeSlowPercent > 0f && best is NetworkHeroMotor hitHero && hitHero.IsAlive)
                     hitHero.ApplyKitSlowServer(KitSourceIds.WindSurgeChargedSlow, _windSurgeSlowPercent, _windSurgeSlowSeconds);
                 WindSurgeConsumeCount++;
-                Debug.Log($"WINDSURGE CONSUMED: {gameObject.name} hit {bestT.name} bonusArcane={bonus:F1} slow={_windSurgeSlowPercent * 100f:F0}%x{_windSurgeSlowSeconds:F1}s");
+
             }
 
             float now = Time.time;
             float since = _lastBasicAttackTime > 0f ? now - _lastBasicAttackTime : 0f;
             _lastBasicAttackTime = now;
             BasicAttackHitCount++;
-            Debug.Log($"BASIC ATTACK: {gameObject.name} hit {bestT.name} dmg={damage:F1} t={now:F3}s sinceLast={since:F3}s aspd={_stats.GetStat(StatType.AttackSpeed):F2}");
             return true;
         }
 
@@ -851,7 +845,6 @@ namespace Bainovia.Heroes
             var mr = go.GetComponent<MeshRenderer>();
             if (mr != null) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             StartCoroutine(FloatAndDestroy(go, 1.2f));
-            Debug.Log($"DAMAGE NUMBER: {gameObject.name} {amount:F0}");
         }
 
         private System.Collections.IEnumerator FloatAndDestroy(GameObject go, float life)

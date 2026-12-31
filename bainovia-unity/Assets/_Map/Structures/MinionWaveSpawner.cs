@@ -29,6 +29,13 @@ namespace Bainovia.Map
         private bool _missingWiringLogged;
 
         public TeamId Team => _team;
+        public void SetStressMode()
+        {
+            _firstWaveDelaySeconds = 1f;
+            _waveIntervalSeconds = 10f;
+            if (base.TimeManager != null)
+                _nextWaveTick = base.TimeManager.Tick + SecondsToTicks(1f);
+        }
 
         public override void OnStartServer()
         {
@@ -86,6 +93,7 @@ namespace Bainovia.Map
             Vector3 goal = _hasLaneGoal ? _laneGoalPosition : origin + transform.forward * 10f;
             bool siege = _siegeEveryWaves > 0 && _waveIndex % _siegeEveryWaves == 0;
             int total = _meleePerWave + _rangedPerWave + (siege ? Mathf.Max(1, _siegeCount) : 0);
+
             int slot = 0;
 
             for (int i = 0; i < _meleePerWave; i++) SpawnMinion(MinionKind.Melee, origin, slot++, total, goal);
@@ -94,7 +102,6 @@ namespace Bainovia.Map
             {
                 for (int i = 0; i < Mathf.Max(1, _siegeCount); i++) SpawnMinion(MinionKind.Siege, origin, slot++, total, goal);
             }
-            Debug.Log($"MinionWaveSpawner '{name}': wave {_waveIndex} spawned, {total} minions ({_team}).");
         }
 
         private void SpawnMinion(MinionKind kind, Vector3 origin, int slot, int total, Vector3 goal)
@@ -105,7 +112,6 @@ namespace Bainovia.Map
             nob.gameObject.SetActive(true);
             nob.transform.SetPositionAndRotation(pos, transform.rotation);
 
-            // Spawn first: a spawned NetworkBehaviour can then be configured on the server.
             base.ServerManager.Spawn(nob);
             var unit = nob.GetComponent<LaneMinionUnit>();
             if (unit != null) unit.ConfigureServer(_team, kind, goal, _laneWaypoints, _laneIndex);

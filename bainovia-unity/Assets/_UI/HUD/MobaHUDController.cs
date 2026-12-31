@@ -71,6 +71,9 @@ namespace Bainovia.UI
         private float countdownTimer = 3f;
         private bool countdownActive = true;
         private float particleCleanupTimer;
+        private float spectatorTimer;
+        private int _lastChatCount = -1;
+        private bool _lastChatOpen;
         private Text chatHistory;
         private readonly List<string> chatMessages = new List<string>();
         private readonly List<Color> chatColors = new List<Color>();
@@ -88,9 +91,6 @@ namespace Bainovia.UI
         private bool chatOpen;
         private string chatBuffer = "";
         private bool _heroBarsAttached;
-        private bool _slotTextLogged;
-        private bool _slotCdLogged;
-        private bool _slotLowManaLogged;
         private float tutorialTimer;
         private const int WardSpotCount = 5;
         private Image heroDot;
@@ -412,16 +412,17 @@ namespace Bainovia.UI
                 _cachedBosses = FindObjectsByType<BossEnemy>(FindObjectsSortMode.None);
                 _cachedCamps = FindObjectsByType<CampEnemy>(FindObjectsSortMode.None);
                 _cachedMinions = FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None);
-                _cacheTimer = 0.5f;
+                _cacheTimer = 1.0f;
             }
             // Death overlay.
             if (localHero == null)
             {
-                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                foreach (var h in heroes)
                 {
                     if (h.gameObject.activeInHierarchy && !h.gameObject.name.Contains("Bot")) { localHero = h; break; }
                 }
-                if (localHero == null) { var all = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None); if (all.Length > 0) localHero = all[0]; }
+                if (localHero == null && heroes.Length > 0) localHero = heroes[0];
             }
             if (deathOverlay != null)
             {
@@ -434,7 +435,8 @@ namespace Bainovia.UI
                     if (deathKiller != null)
                     {
                         string killer = "Unknown";
-                        foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                        var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                        foreach (var h in heroes)
                             if (h.NetworkObjectId == localHero.LastAttackerId) { killer = h.gameObject.name; break; }
                         deathKiller.text = $"Killed by {killer}";
                     }
@@ -514,7 +516,8 @@ namespace Bainovia.UI
                     countdownText.alignment = TextAnchor.MiddleCenter;
                     countdownText.text = "3";
                     // Lock controls during countdown.
-                    foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                    var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                    foreach (var h in heroes)
                         h.SetControlLocked(true);
                 }
             }
@@ -533,7 +536,8 @@ namespace Bainovia.UI
                     if (countdownTimer <= 0f && countdownTimer > -0.1f)
                     {
                         // Unlock controls once.
-                        foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                        var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                        foreach (var h in heroes)
                             h.SetControlLocked(false);
                     }
                 }
@@ -577,8 +581,10 @@ namespace Bainovia.UI
                     else { chatBuffer += c; }
                 }
             }
-            if (chatHistory != null)
+            if (chatHistory != null && (chatOpen || _lastChatOpen != chatOpen || _lastChatCount != chatMessages.Count))
             {
+                _lastChatOpen = chatOpen;
+                _lastChatCount = chatMessages.Count;
                 // Build display with sender colours (rich text).
                 string display = "";
                 for (int i = 0; i < chatMessages.Count; i++)
@@ -590,6 +596,11 @@ namespace Bainovia.UI
                 }
                 if (chatOpen) display += (display.Length > 0 ? "\n" : "") + "> " + chatBuffer;
                 chatHistory.text = string.IsNullOrEmpty(display) ? "Press Enter to chat" : display;
+            }
+            else if (chatHistory != null && chatOpen)
+            {
+                // Update buffer line while typing without full rebuild.
+                // (no-op: buffer already shown; skip to save alloc)
             }
 
             // Replay viewer toggle (R key).
@@ -732,10 +743,13 @@ namespace Bainovia.UI
                 muteIndicator.text = AudioManager.IsMuted ? "MUTED (M)" : "";
             }
 
-            // Spectator player list update.
-            if (spectatorList != null)
+            // Spectator player list update (throttled to cut per-frame string alloc).
+            spectatorTimer -= Time.deltaTime;
+            if (spectatorList != null && spectatorTimer <= 0f)
             {
-                int heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None).Length;
+                spectatorTimer = 0.5f;
+                var cachedHeroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+                int heroes = cachedHeroes.Length;
                 // Show real player stats in spectator list.
             string list = "Spectator (F1)\n";
             var rig = FindAnyObjectByType<MobaCameraRig>();
@@ -743,7 +757,7 @@ namespace Bainovia.UI
             {
                 list = "Following: " + rig.FollowName + " (Esc = free cam)\n" + list;
             }
-            foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+            foreach (var h in cachedHeroes)
             {
                 if (h == null) continue;
                 string name = h.gameObject.name;
@@ -813,7 +827,7 @@ namespace Bainovia.UI
                 if (campTimer != null)
                 {
                     float nextCamp = float.MaxValue;
-                    foreach (var c in FindObjectsByType<CampEnemy>(FindObjectsSortMode.None))
+                    foreach (var c in (_cachedCamps ?? FindObjectsByType<CampEnemy>(FindObjectsSortMode.None)))
                     {
                         if (!c.IsAlive && c.RespawnAt < nextCamp) nextCamp = c.RespawnAt;
                     }
@@ -835,7 +849,7 @@ namespace Bainovia.UI
                 if (inhibitorTimer != null)
                 {
                     float nextInh = float.MaxValue;
-                    foreach (var inh in FindObjectsByType<InhibitorController>(FindObjectsSortMode.None))
+                    foreach (var inh in (_cachedInhibitors ?? FindObjectsByType<InhibitorController>(FindObjectsSortMode.None)))
                     {
                         if (!inh.IsAlive && inh.RespawnAt < nextInh) nextInh = inh.RespawnAt;
                     }
@@ -944,57 +958,6 @@ namespace Bainovia.UI
             if (heroXpText != null && localHero != null)
                 heroXpText.text = $"XP {localHero.Xp} / {localHero.XpNeeded}";
 
-            // Log slot text for verification (once at start, once on cooldown, once on low mana).
-            if (!_slotTextLogged && localHero != null && localCaster != null)
-            {
-                _slotTextLogged = true;
-                string[] slotNames = { "Q", "W", "E", "R" };
-                for (int i = 0; i < 4; i++)
-                {
-                    int slot = (int)AbilityCaster.HudAbilitySlots[i];
-                    float cdRem = localCaster.GetCooldownRemaining(slot);
-                    string cd = cdRem > 0.05f ? Mathf.CeilToInt(cdRem).ToString() : "";
-                    string manaStr = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
-                    Debug.Log($"HUD SLOT CHECK start: {slotNames[i]} key={slotNames[i]} cd=\"{cd}\" mana=\"{manaStr}\" manaHave={localHero.Mana:F0}");
-                }
-            }
-            // Log once when any slot is on cooldown.
-            if (!_slotCdLogged && localHero != null && localCaster != null)
-            {
-                bool anyCd = false;
-                for (int i = 0; i < 4; i++)
-                {
-                    int slot = (int)AbilityCaster.HudAbilitySlots[i];
-                    if (localCaster.GetCooldownRemaining(slot) > 0.5f) { anyCd = true; break; }
-                }
-                if (anyCd)
-                {
-                    _slotCdLogged = true;
-                    string[] slotNames = { "Q", "W", "E", "R" };
-                    for (int i = 0; i < 4; i++)
-                    {
-                        int slot = (int)AbilityCaster.HudAbilitySlots[i];
-                        float cdRem = localCaster.GetCooldownRemaining(slot);
-                        string cd = cdRem > 0.05f ? Mathf.CeilToInt(cdRem).ToString() : "";
-                        string manaStr = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
-                        Debug.Log($"HUD SLOT CHECK cooldown: {slotNames[i]} key={slotNames[i]} cd=\"{cd}\" mana=\"{manaStr}\" manaHave={localHero.Mana:F0}");
-                    }
-                }
-            }
-            // Log once when mana is low (< 40).
-            if (!_slotLowManaLogged && localHero != null && localCaster != null && localHero.Mana < 40f)
-            {
-                _slotLowManaLogged = true;
-                string[] slotNames = { "Q", "W", "E", "R" };
-                for (int i = 0; i < 4; i++)
-                {
-                    int slot = (int)AbilityCaster.HudAbilitySlots[i];
-                    float cdRem = localCaster.GetCooldownRemaining(slot);
-                    string cd = cdRem > 0.05f ? Mathf.CeilToInt(cdRem).ToString() : "";
-                    string manaStr = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
-                    Debug.Log($"HUD SLOT CHECK lowmana: {slotNames[i]} key={slotNames[i]} cd=\"{cd}\" mana=\"{manaStr}\" manaHave={localHero.Mana:F0}");
-                }
-            }
 
             if (abilityCooldown == null || spellCooldown == null) return;
             if (localCaster == null || localCaster.gameObject != localHero.gameObject)

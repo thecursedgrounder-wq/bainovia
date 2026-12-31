@@ -36,7 +36,7 @@ namespace Bainovia.Netcode
 
         private void Start()
         {
-            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false, runRealMatch = false, runPlayFlow = false, runPerfBefore = false, runPerfAfter = false;
+            bool runKit = false, runBot = false, runEcon = false, runMatch = false, runAudio = false, runPerf = false, runSpiks = false, runFeel = false, runArt = false, runCombat = false, runMap = false, runPractice = false, runSave = false, runMenu = false, runLane = false, runFight = false, runMatchFlow = false, runPersist = false, runAudio2 = false, runPerf2 = false, runBotCoord = false, runBalance = false, runRelease2 = false, runLan = false, runRanked = false, runChat = false, runReplay = false, runSpectator = false, runSoak = false, runAnim = false, runRealMatch = false, runPlayFlow = false, runPerfBefore = false, runPerfAfter = false, runStress = false;
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -73,6 +73,7 @@ namespace Bainovia.Netcode
                 if (string.Equals(args[i], "-playflowprobe", System.StringComparison.OrdinalIgnoreCase)) runPlayFlow = true;
                 if (string.Equals(args[i], "-perfbefore", System.StringComparison.OrdinalIgnoreCase)) runPerfBefore = true;
                 if (string.Equals(args[i], "-perfafter", System.StringComparison.OrdinalIgnoreCase)) runPerfAfter = true;
+                if (string.Equals(args[i], "-stressprobe", System.StringComparison.OrdinalIgnoreCase)) runStress = true;
                 if (string.Equals(args[i], "-matchprobe", System.StringComparison.OrdinalIgnoreCase)) runMatch = true;
                 if (string.Equals(args[i], "-animprobe", System.StringComparison.OrdinalIgnoreCase)) runAnim = true;
             }
@@ -109,6 +110,7 @@ namespace Bainovia.Netcode
             if (runPlayFlow) { StartCoroutine(RunPlayFlow()); return; }
             if (runPerfBefore) { StartCoroutine(RunPerfMeasure("perf_before.txt")); return; }
             if (runPerfAfter) { StartCoroutine(RunPerfMeasure("perf_after.txt")); return; }
+            if (runStress) { StartCoroutine(RunStress()); return; }
             if (runMatch) { StartCoroutine(RunMatch()); return; }
             if (runAnim) { StartCoroutine(RunAnim()); return; }
             enabled = false;
@@ -1946,6 +1948,84 @@ namespace Bainovia.Netcode
             catch (System.Exception e) { Debug.LogError("Perf file write failed: " + e.Message); }
 
             Check("perf_measure_done", true, $"worst={worst*1000f:F2}ms over33={over33}");
+            yield return Finish();
+        }
+
+        private IEnumerator RunStress()
+        {
+            yield return new WaitForSecondsRealtime(2f);
+            // Heavy late-game load: triple minion wave rate.
+            foreach (var sp in FindObjectsByType<Bainovia.Map.MinionWaveSpawner>(FindObjectsSortMode.None))
+                sp.SetStressMode();
+
+            GameScreensUI screens = FindAnyObjectByType<GameScreensUI>();
+            if (screens != null) screens.Play();
+            Time.timeScale = 1f;
+            yield return new WaitForSecondsRealtime(3f);
+
+            var frameTimes = new System.Collections.Generic.List<float>();
+            var bigSpikes = new System.Collections.Generic.List<string>();
+            int peakMinions = 0, peakRenderers = 0, peakColliders = 0;
+            float elapsed = 0f;
+            float sampleDuration = 120f;
+            int frameCounter = 0;
+            float worstTime = 0f;
+            float worstElapsed = 0f;
+            int gcAtWorst = 0;
+            bool gcOnWorst = false;
+            int gcBaseline = System.GC.CollectionCount(0);
+            int gcFrames = 0;
+            float gcFrameTimeSum = 0f;
+            float maxGcFrameMs = 0f;
+            int prevGc = gcBaseline;
+            while (elapsed < sampleDuration)
+            {
+                float dt = Time.unscaledDeltaTime;
+                frameCounter++;
+                int gcNow = System.GC.CollectionCount(0);
+                bool gcThisFrame = gcNow > prevGc;
+                if (gcThisFrame) { gcFrames++; gcFrameTimeSum += dt; if (dt * 1000f > maxGcFrameMs) maxGcFrameMs = dt * 1000f; }
+                prevGc = gcNow;
+
+                // O(1) minion count (no FindObjectsByType per frame).
+                int mc = Bainovia.Map.LaneMinionUnit.AliveMinionCount;
+                if (mc > peakMinions) peakMinions = mc;
+                frameTimes.Add(dt);
+                if (dt > worstTime) { worstTime = dt; worstElapsed = elapsed; gcAtWorst = gcNow - gcBaseline; gcOnWorst = gcThisFrame; }
+                if (dt > 0.033f && bigSpikes.Count < 10) bigSpikes.Add($"{elapsed:F1}s");
+                elapsed += dt;
+                yield return null;
+            }
+
+            frameTimes.Sort();
+            int n = frameTimes.Count;
+            float sum = 0f;
+            int over33 = 0;
+            foreach (var ft in frameTimes) { sum += ft; if (ft > 0.033f) over33++; }
+            float avgFt = sum / n;
+            float avgFps = 1f / avgFt;
+            float worst = frameTimes[n - 1];
+            peakRenderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length;
+            peakColliders = FindObjectsByType<Collider>(FindObjectsSortMode.None).Length;
+
+            string report = $"STRESS MEASURE: frames={n} avgFps={avgFps:F1} worstFrameMs={worst * 1000f:F2} over33ms={over33} avgFrameMs={avgFt * 1000f:F2}\n" +
+                $"WORST CONTEXT: time={worstTime * 1000f:F2}ms elapsed={worstElapsed:F1}s gcDelta={gcAtWorst} gcOnWorst={gcOnWorst}\n" +
+                $"GC FRAMES: {gcFrames} avgGcFrameMs={(gcFrames > 0 ? gcFrameTimeSum / gcFrames * 1000f : 0):F2} maxGcFrameMs={maxGcFrameMs:F2}\n" +
+                $"PEAK: minions={peakMinions} renderers={peakRenderers} colliders={peakColliders}\n" +
+                $"BIG SPIKES: {string.Join(", ", bigSpikes)}\n";
+            Debug.Log(report);
+
+            try
+            {
+                string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData).Replace("Roaming", "LocalLow"), "Bainovia Studios", "Bainovia");
+                if (!System.IO.Directory.Exists(dir)) dir = System.IO.Path.GetDirectoryName(Application.persistentDataPath);
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "stress.txt"), report);
+                Debug.Log("STRESS FILE: " + System.IO.Path.Combine(dir, "stress.txt"));
+            }
+            catch (System.Exception e) { Debug.LogError("Stress file write failed: " + e.Message); }
+
+            Check("stress_worst_under_33", worst < 0.033f, $"worst={worst * 1000f:F2}ms");
             yield return Finish();
         }
 

@@ -14,10 +14,16 @@ namespace Bainovia.Map
     public sealed class LaneMinionUnit : NetworkBehaviour, IDamageable
     {
         public static bool MapTestWalkOnly;
+        private static int _aliveMinionCount;
+        public static int AliveMinionCount => _aliveMinionCount;
         private static LaneMinionUnit[] _cachedAllies;
         private static float _allyCacheTime;
         private static InhibitorController[] _cachedInhibitors;
         private static float _inhCacheTime;
+        private static TowerController[] _cachedTowers;
+        private static float _towerCacheTime;
+        private static MatchConfig _cachedMatchConfig;
+        private static bool _matchConfigLoaded;
         [SerializeField] private TeamId _team;
         [SerializeField] private MinionKind _kind;
         [SerializeField] private float _maxHealth = 450f;
@@ -83,7 +89,8 @@ namespace Bainovia.Map
             // Start at the first waypoint if we are already there.
             if (_waypoints.Length > 0 && Vector3.Distance(transform.position, _waypoints[0]) < 1f) _wpIndex = 1;
 
-            MatchConfig cfg = MatchConfig.Load();
+            if (!_matchConfigLoaded) { _cachedMatchConfig = MatchConfig.Load(); _matchConfigLoaded = true; }
+            MatchConfig cfg = _cachedMatchConfig;
             MinionKindData data = cfg != null ? cfg.GetMinionKind(kind) : default;
             if (data.MaxHealth > 0f)
             {
@@ -102,6 +109,7 @@ namespace Bainovia.Map
         public override void OnStartServer()
         {
             base.OnStartServer();
+            System.Threading.Interlocked.Increment(ref _aliveMinionCount);
             if (base.TimeManager != null) base.TimeManager.OnTick += ServerTick;
         }
 
@@ -123,7 +131,14 @@ namespace Bainovia.Map
             // minion re-scans and picks the tower (highest priority).
             if (_target != null && _target is not TowerController)
             {
-                foreach (var tw in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+                var cachedTowers = _cachedTowers;
+                if (cachedTowers == null || Time.time - _towerCacheTime > 0.5f)
+                {
+                    cachedTowers = FindObjectsByType<TowerController>(FindObjectsSortMode.None);
+                    _cachedTowers = cachedTowers;
+                    _towerCacheTime = Time.time;
+                }
+                foreach (var tw in cachedTowers)
                 {
                     if (tw == null || !tw.IsAlive || tw.Team == _team) continue;
                     if (PlanarDistanceSqr(tw.transform.position) <= _aggroRadius * _aggroRadius)
@@ -265,8 +280,6 @@ namespace Bainovia.Map
 
             _target = best;
             _targetTransform = bestTransform;
-            if (Time.frameCount % 300 == 0) {
-            }
 
         }
 
@@ -417,6 +430,7 @@ namespace Bainovia.Map
                         }
                     }
                 }
+                System.Threading.Interlocked.Decrement(ref _aliveMinionCount);
                 AudioManager.Play("enemy_death");
                 if (base.IsSpawned) base.Despawn();
                 else Destroy(gameObject);

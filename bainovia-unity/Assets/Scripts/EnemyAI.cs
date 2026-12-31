@@ -342,7 +342,7 @@ public class EnemyAI : MonoBehaviour
         // Deal damage
         player.TakeDamage(damage);
 
-        Debug.Log($"{gameObject.name} attacked player for {damage} damage");
+
     }
 
     bool DetectPlayer()
