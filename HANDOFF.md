@@ -238,3 +238,14 @@ Date: 2026-12-29.
 - Worst frame (75 ms with health bars, 55 ms without) remains above the 33 ms target. Stuck because the managed heap floor is set by the number of pooled minion objects and their components; the remaining stop-the-world GC phase (~35-65 ms) cannot be sliced below that on this load. Fixing beyond code would need a smaller permanent heap (fewer long-lived objects / lighter components) or engine-level GC tuning.
 - Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
 - Files touched: BainoviaSceneBuilder.cs, LaneMinionUnit.cs, MobaSelfTestProbe.cs, MinionHealthBar.cs (deleted).
+
+## Phase 83 — bots play like a real MOBA team (2027-01-01)
+
+- Added low-health retreat recovery at RetreatHealThreshold, defense of threatened own towers, grouping/regroup before base pushes, and ultimate cast counted only on heroes (UltOnHeroCount). Static counters + ResetBehaviourCounts added to UtilityBotBrain.
+- GameDifficulty: RetreatThreshold adjusted (Easy 0.30, Normal 0.25, Hard 0.20); added DefenseRadius, GroupPushMinAllies, RetreatHealThreshold, UltCastRange. Difficulty scales new behaviour.
+- MobaSelfTestProbe.RunRealMatch sets Hard, resets counts, prints RETREATS/DEFENDS/GROUP_PUSHES/ULTS_ON_HEROES and Check()s each > 0.
+- FindPushTarget rewritten to push nearest enemy tower/inhibitor/crystal; grouping block moved before engage so it evaluates every tick; grouping fires when standing enemy towers <= 9 or an ally is nearby or an inhibitor/crystal is close.
+- Removed temporary ping-react Debug.Log and diagnostic newmin log before final verification.
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
+- Real-match probe (Hard, 4x, 600 s): winner=Red, matchLength~592 s, blueKills 0-6, redKills 1, blueTowersFallen 8, redTowersFallen 5, RETREATS=6, DEFENDS=7, GROUP_PUSHES=9, ULTS_ON_HEROES=9. All > 0.
+- Files touched: UtilityBotBrain.cs, GameDifficulty.cs, MobaSelfTestProbe.cs, HANDOFF.md.

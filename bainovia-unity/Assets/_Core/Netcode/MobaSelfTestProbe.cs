@@ -2070,6 +2070,8 @@ namespace Bainovia.Netcode
             System.IO.File.WriteAllText(logPath, "REAL MATCH START " + System.DateTime.Now.ToString("o") + "\n");
             System.Action<string> L = (msg) => { string line = $"[{Time.time:F1}s] {msg}"; Debug.Log(line); System.IO.File.AppendAllText(logPath, line + "\n"); };
 
+            GameDifficulty.Current = GameDifficulty.Level.Hard;
+            UtilityBotBrain.ResetBehaviourCounts();
             yield return new WaitForSecondsRealtime(2f);
             foreach (EnemyAI enemy in FindObjectsByType<EnemyAI>(FindObjectsSortMode.None)) enemy.enabled = false;
             foreach (BossAI boss in FindObjectsByType<BossAI>(FindObjectsSortMode.None)) boss.enabled = false;
@@ -2211,8 +2213,17 @@ namespace Bainovia.Netcode
                 L("endScreen: Red " + finalMs.RedKills + " kills " + finalMs.RedTowersFallen + " towers " + finalMs.RedGold + " gold");
             }
 
+            L("RETREATS=" + UtilityBotBrain.RetreatCount);
+            L("DEFENDS=" + UtilityBotBrain.DefendCount);
+            L("GROUP_PUSHES=" + UtilityBotBrain.GroupPushCount);
+            L("ULTS_ON_HEROES=" + UtilityBotBrain.UltOnHeroCount);
+
             Check("realmatch_winner", winner != "none", "winner=" + winner);
             Check("realmatch_no_crash", true, "completed");
+            Check("realmatch_retreats", UtilityBotBrain.RetreatCount > 0, "retreats=" + UtilityBotBrain.RetreatCount);
+            Check("realmatch_defends", UtilityBotBrain.DefendCount > 0, "defends=" + UtilityBotBrain.DefendCount);
+            Check("realmatch_group_pushes", UtilityBotBrain.GroupPushCount > 0, "groupPushes=" + UtilityBotBrain.GroupPushCount);
+            Check("realmatch_ults_on_heroes", UtilityBotBrain.UltOnHeroCount > 0, "ultsOnHeroes=" + UtilityBotBrain.UltOnHeroCount);
 
             L("REAL MATCH END");
             yield return Finish();
