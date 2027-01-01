@@ -2126,6 +2126,15 @@ namespace Bainovia.Netcode
             int prevTowersBlue = initTowersBlue, prevTowersRed = initTowersRed;
             int prevInhBlue = initInhBlue, prevInhRed = initInhRed;
 
+            // Mid-lane walk tracking for Phase 86 (flat mid, no bridge).
+            LaneMinionUnit trackedMidMinion = null;
+            Vector3 prevMinionPos = Vector3.zero;
+            int midStuckFrames = 0;
+            int midConsecStuck = 0;
+            float midMinDist = float.MaxValue;
+            float midMaxZ = float.MinValue;
+            bool midTracked = false;
+
             while (Time.time - matchStart < timeout && !matchOver)
             {
                 // Drive hero toward enemy base.
@@ -2177,6 +2186,48 @@ namespace Bainovia.Netcode
                 var ms = MobaMatchState.Instance;
                 if (ms != null && ms.MatchOver) { matchOver = true; L("MATCH OVER"); }
 
+                // Track a blue mid-lane minion walking down mid.
+                if (trackedMidMinion == null || !trackedMidMinion.IsAlive)
+                {
+                    foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+                    {
+                        if (m.Team != TeamId.NorthStormborn) continue;
+                        if (Mathf.Abs(m.transform.position.x - m.transform.position.z) > 4f) continue;
+                        trackedMidMinion = m; prevMinionPos = m.transform.position; midTracked = true; break;
+                    }
+                }
+                if (trackedMidMinion != null && trackedMidMinion.IsAlive)
+                {
+                    Vector3 p = trackedMidMinion.transform.position;
+                    float midDist = Mathf.Abs(p.x - p.z) / 1.414f;
+                    if (midDist < midMinDist) midMinDist = midDist;
+                    if (p.z > midMaxZ) midMaxZ = p.z;
+                    bool inCombat = false;
+                    foreach (var e in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+                    {
+                        if (e == null || e.Team == trackedMidMinion.Team) continue;
+                        if (Vector3.Distance(e.transform.position, p) < 15f) { inCombat = true; break; }
+                    }
+                    // Also exclude when near a tower (minion pauses to attack tower).
+                    if (!inCombat)
+                    {
+                        foreach (var tw in FindObjectsByType<TowerController>(FindObjectsSortMode.None))
+                        {
+                            if (tw == null) continue;
+                            if (Vector3.Distance(tw.transform.position, p) < 12f) { inCombat = true; break; }
+                        }
+                    }
+                    if (!inCombat && Vector3.Distance(p, prevMinionPos) < 0.1f)
+                    {
+                        midConsecStuck++;
+                        if (midConsecStuck >= 120) { midStuckFrames++; midConsecStuck = 0; }
+                    }
+                    else midConsecStuck = 0;
+                    prevMinionPos = p;
+                }
+
+                if (MobaMatchState.Instance != null && MobaMatchState.Instance.MatchOver) { matchOver = true; L("MATCH OVER"); }
+
                 // Log memory every 30s.
                 if (Mathf.FloorToInt(Time.time - matchStart) % 30 == 0 && Mathf.FloorToInt(Time.time - matchStart) > 0)
                 {
@@ -2185,6 +2236,34 @@ namespace Bainovia.Netcode
 
                 yield return null;
             }
+
+            // Phase 86 mid-lane walk results.
+            L("midStuckFrames=" + midStuckFrames);
+            L("midMinDist=" + (midMinDist == float.MaxValue ? -1f : midMinDist).ToString("F2"));
+            int heartCount = 0;
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                if (t != null && t.name.IndexOf("Heart", System.StringComparison.OrdinalIgnoreCase) >= 0) heartCount++;
+            }
+            L("heartObjectCount=" + heartCount);
+            // Check no collider blocks the mid path: sphere-cast along the diagonal.
+            int blockingColliders = 0;
+            Vector3 from = new Vector3(-50f, 1f, -50f);
+            Vector3 to = new Vector3(50f, 1f, 50f);
+            Vector3 castDir = (to - from).normalized;
+            float len = Vector3.Distance(from, to);
+            var hits = Physics.SphereCastAll(from, 0.5f, castDir, len);
+            foreach (var hh in hits)
+            {
+                if (hh.collider == null) continue;
+                if (hh.collider is TerrainCollider) continue;
+                string cn = hh.collider.gameObject.name;
+                if (cn.IndexOf("Terrain") >= 0 || cn.IndexOf("Ground") >= 0 || cn.IndexOf("River") >= 0 || cn.IndexOf("Road") >= 0 || cn.IndexOf("Lane") >= 0) continue;
+                if (cn.IndexOf("Minion") >= 0 || cn.IndexOf("Tower") >= 0 || cn.IndexOf("Crystal") >= 0 || cn.IndexOf("Inhibitor") >= 0 || cn.IndexOf("Hero") >= 0) continue;
+                L("BLOCKING: " + cn);
+                blockingColliders++;
+            }
+            L("midPathBlockingColliders=" + blockingColliders);
 
             // Collect results from single source of truth (MobaMatchState).
             var finalMs = MobaMatchState.Instance;
@@ -2207,13 +2286,13 @@ namespace Bainovia.Netcode
             foreach (var h in heroes)
             {
                 if (h == null || !h.IsAlive) continue;
-                if (_hero != null && h == _hero) continue;
-                if (_hero != null && h.Team == _hero.Team) continue;
+                if (h == hero) continue;
+                if (h.Team == hero.Team) continue;
                 enemyHero = h; break;
             }
             if (enemyHero == null && heroes.Length > 0)
             {
-                foreach (var h in heroes) { if (h != null && h != _hero) { enemyHero = h; break; } }
+                foreach (var h in heroes) { if (h != null && h != hero && h.Team != hero.Team) { enemyHero = h; break; } }
             }
             HeroHealthBar enemyBar = enemyHero != null ? enemyHero.GetComponent<HeroHealthBar>() : null;
             if (rig != null && enemyBar != null && enemyBar.BarRect != null)
@@ -2285,6 +2364,12 @@ namespace Bainovia.Netcode
             Check("fog_sight_sources_red", ssRed > 0, "sightSourcesRed=" + ssRed);
             Check("fog_enemy_hero_hide", MobaHUDController.EnemyHeroHideCount > 0, "enemyHeroHideCount=" + MobaHUDController.EnemyHeroHideCount);
             Check("fog_minimap_markers", minimapFogOk, "minimapFoggedEnemyDotHidden=" + minimapFogOk);
+            Check("mid_stuck_frames", midStuckFrames == 0, "midStuckFrames=" + midStuckFrames);
+            L("midMaxZ=" + midMaxZ.ToString("F1"));
+            Check("mid_reached_enemy_side", midMaxZ > 25f, "maxZ=" + midMaxZ.ToString("F1"));
+            Check("mid_min_dist", midMinDist < 1.5f, "midMinDist=" + midMinDist.ToString("F2"));
+            Check("mid_no_heart", heartCount == 0, "heartObjectCount=" + heartCount);
+            Check("mid_no_blocking_colliders", blockingColliders == 0, "midPathBlockingColliders=" + blockingColliders);
 
             L("REAL MATCH END");
             yield return Finish();

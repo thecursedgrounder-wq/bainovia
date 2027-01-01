@@ -271,3 +271,14 @@ Date: 2026-12-29.
 - Screenshots: verify_shots/phase85/shot_hero.png, shot_minions.png.
 - Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log no exceptions.
 - Files touched: HeroHealthBar.cs, LaneMinionUnit.cs, MobaHUDController.cs, MobaSelfTestProbe.cs, HANDOFF.md.
+
+## Phase 86 — mid flat lane, no bridge, no Heart (2027-01-01)
+
+- Removed mid bridge object and colliders from BainoviaSceneBuilder (MidBridge, ramps, rails, posts). Mid crosses the river as a plain flat lane at the same 8 m width and ground height as top/bottom lanes; no ramp, arch, narrow point or cover props on it.
+- Deleted Heart: no visual circle, marker ring, gameplay hook, camp/buff, HUD or minimap entry. Searched code and scene for "Heart" — no references remain (heartObjectCount=0).
+- Mid keeps three turrets per side at current spots (blue (-15,-15), (-30,-30), (-45,-45) and red mirrors). River stays visual only (shallow water/ice, no slowdown, wall or collider).
+- Kept 50/50 mirror rule and MobaMap.cs data unchanged; no combat number changes.
+- Probe extended: walks one blue mid minion wave down mid; prints midStuckFrames=0, midMinDist=0.00, heartObjectCount=0, midPathBlockingColliders=0, midMaxZ=29.7 (reached enemy side). Checks all PASS.
+- Screenshot: verify_shots/phase86/shot_mid_river.png.
+- Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log no exceptions.
+- Files touched: BainoviaSceneBuilder.cs, BainoviaPrototype.unity (scene regenerated), MobaSelfTestProbe.cs, HANDOFF.md.
