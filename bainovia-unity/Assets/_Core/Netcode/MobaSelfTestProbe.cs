@@ -2200,6 +2200,53 @@ namespace Bainovia.Netcode
                 winner = (finalMs.WinnerTeam == TeamId.NorthStormborn) ? "Blue" : "Red";
             }
 
+            // Hero health bar on-screen size at three zoom levels.
+            var rig = FindAnyObjectByType<MobaCameraRig>();
+            NetworkHeroMotor enemyHero = null;
+            var heroes = FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+            foreach (var h in heroes)
+            {
+                if (h == null || !h.IsAlive) continue;
+                if (_hero != null && h == _hero) continue;
+                if (_hero != null && h.Team == _hero.Team) continue;
+                enemyHero = h; break;
+            }
+            if (enemyHero == null && heroes.Length > 0)
+            {
+                foreach (var h in heroes) { if (h != null && h != _hero) { enemyHero = h; break; } }
+            }
+            HeroHealthBar enemyBar = enemyHero != null ? enemyHero.GetComponent<HeroHealthBar>() : null;
+            if (rig != null && enemyBar != null && enemyBar.BarRect != null)
+            {
+                foreach (float d in new float[] { rig.MinCameraDistance, 36f, rig.MaxCameraDistance })
+                {
+                    rig.SetCameraDistance(d);
+                    yield return new WaitForSecondsRealtime(0.6f);
+                    var rt = enemyBar.BarRect;
+                    if (rt == null) continue;
+                    Vector3[] c = new Vector3[4];
+                    rt.GetWorldCorners(c);
+                    Camera cam = Camera.main;
+                    if (cam == null) continue;
+                    float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector3 sp = cam.WorldToScreenPoint(c[i]);
+                        if (sp.x < minX) minX = sp.x;
+                        if (sp.x > maxX) maxX = sp.x;
+                        if (sp.y < minY) minY = sp.y;
+                        if (sp.y > maxY) maxY = sp.y;
+                    }
+                    L($"heroBarPx dist={d:F0} w={(maxX-minX):F1} h={(maxY-minY):F1}");
+                }
+            }
+            else
+            {
+                L("heroBarPx: no enemy hero bar found");
+            }
+            // restore default zoom
+            if (rig != null) rig.SetCameraDistance(36f);
+
             // Fog of war counts.
             int ssBlue = MobaFogOfWar.CountSources(TeamId.NorthStormborn);
             int ssRed = MobaFogOfWar.CountSources(TeamId.SouthSpikslia);

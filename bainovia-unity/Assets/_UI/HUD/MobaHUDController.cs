@@ -410,6 +410,7 @@ namespace Bainovia.UI
         void Update()
         {
             if (matchClock == null) BindHudRefs();
+            if (localHero != null) HeroHealthBar.LocalHero = localHero;
             // Refresh cached object lists periodically.
             _cacheTimer -= Time.deltaTime;
             if (_cacheTimer <= 0f || _cachedHeroes == null)

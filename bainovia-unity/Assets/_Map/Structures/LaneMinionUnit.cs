@@ -113,7 +113,19 @@ namespace Bainovia.Map
         {
             if (_healthCanvas == null) return;
             if (_healthCamera == null) _healthCamera = Camera.main;
-            if (_healthCamera != null) _healthCanvas.transform.rotation = _healthCamera.transform.rotation;
+            if (_healthCamera != null)
+            {
+                _healthCanvas.transform.rotation = _healthCamera.transform.rotation;
+                // Scale so on-screen width stays ~40 px.
+                float dist = Vector3.Distance(_healthCamera.transform.position, _healthCanvas.transform.position);
+                dist = Mathf.Max(1f, dist);
+                float halfFov = _healthCamera.fieldOfView * 0.5f * Mathf.Deg2Rad;
+                float pxPerMetre = (_healthCamera.pixelHeight * 0.5f) / (dist * Mathf.Tan(halfFov));
+                var mrt = _healthCanvas.GetComponent<RectTransform>();
+                float scale = 40f / Mathf.Max(1f, pxPerMetre * mrt.sizeDelta.x);
+                scale = Mathf.Clamp(scale, 0.003f, 0.03f);
+                _healthCanvas.transform.localScale = Vector3.one * scale;
+            }
             if (_healthFill != null)
             {
                 float hp = HealthNormalized;

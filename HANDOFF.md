@@ -261,3 +261,13 @@ Date: 2026-12-29.
 - Probe prints sightSourcesBlue/Red, enemyHeroHideCount, minimapFoggedEnemyDotHidden; Check()s all >0/true. Full match: sightSourcesBlue=24, sightSourcesRed=33, enemyHeroHideCount=33, minimapFoggedEnemyDotHidden=True, winner=Red, RETREATS=5, DEFENDS=16, GROUP_PUSHES=9, ULTS_ON_HEROES=9. Player.log no exceptions.
 - Build: BAINOVIA BUILD SUCCEEDED, 0 errors.
 - Files touched: MobaMap.cs, WardController.cs (new), MobaFogOfWar.cs (new), MobaCameraRig.cs, MobaHUDController.cs, MinimapCameraController.cs (new), MobaSelfTestProbe.cs, HANDOFF.md.
+
+## Phase 85 — enemy health bars fixed (2027-01-01)
+
+- HeroHealthBar rewritten: world-space canvas scaled by camera distance so on-screen width stays ~80 px (clamped 0.004-0.04 so it never gets tiny at max zoom); height ~16 px (1/5 of width); 1 px dark outline (fill inset 1); health green->red colour kept. Own hero bar always on; enemy hero bar faint (0.35 alpha) at full health, solid when damaged (League behaviour). Bar billboards only the canvas, not the hero model.
+- LaneMinionUnit health bar scaled similarly to ~40 px width.
+- MobaHUDController sets HeroHealthBar.LocalHero so enemy detection works.
+- Probe extended: prints heroBarPx at min/default/max camera distance (26/36/56) = 80.1x16.0 each (clamped at max zoom).
+- Screenshots: verify_shots/phase85/shot_hero.png, shot_minions.png.
+- Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log no exceptions.
+- Files touched: HeroHealthBar.cs, LaneMinionUnit.cs, MobaHUDController.cs, MobaSelfTestProbe.cs, HANDOFF.md.
