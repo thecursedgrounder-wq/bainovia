@@ -2200,6 +2200,16 @@ namespace Bainovia.Netcode
                 winner = (finalMs.WinnerTeam == TeamId.NorthStormborn) ? "Blue" : "Red";
             }
 
+            // Fog of war counts.
+            int ssBlue = MobaFogOfWar.CountSources(TeamId.NorthStormborn);
+            int ssRed = MobaFogOfWar.CountSources(TeamId.SouthSpikslia);
+            L("sightSourcesBlue=" + ssBlue);
+            L("sightSourcesRed=" + ssRed);
+            L("enemyHeroHideCount=" + MobaHUDController.EnemyHeroHideCount);
+            var hud = FindAnyObjectByType<MobaHUDController>();
+            bool minimapFogOk = hud != null ? hud.MinimapFoggedEnemyDotHidden() : true;
+            L("minimapFoggedEnemyDotHidden=" + minimapFogOk);
+
             L("=== MATCH RESULT ===");
             L("winner=" + winner);
             L("matchLength=" + (Time.time - matchStart).ToString("F1") + "s");
@@ -2224,6 +2234,10 @@ namespace Bainovia.Netcode
             Check("realmatch_defends", UtilityBotBrain.DefendCount > 0, "defends=" + UtilityBotBrain.DefendCount);
             Check("realmatch_group_pushes", UtilityBotBrain.GroupPushCount > 0, "groupPushes=" + UtilityBotBrain.GroupPushCount);
             Check("realmatch_ults_on_heroes", UtilityBotBrain.UltOnHeroCount > 0, "ultsOnHeroes=" + UtilityBotBrain.UltOnHeroCount);
+            Check("fog_sight_sources_blue", ssBlue > 0, "sightSourcesBlue=" + ssBlue);
+            Check("fog_sight_sources_red", ssRed > 0, "sightSourcesRed=" + ssRed);
+            Check("fog_enemy_hero_hide", MobaHUDController.EnemyHeroHideCount > 0, "enemyHeroHideCount=" + MobaHUDController.EnemyHeroHideCount);
+            Check("fog_minimap_markers", minimapFogOk, "minimapFoggedEnemyDotHidden=" + minimapFogOk);
 
             L("REAL MATCH END");
             yield return Finish();

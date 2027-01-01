@@ -44,9 +44,12 @@ namespace Bainovia.Netcode
         public void SetCameraDistance(float d) { _distance = Mathf.Clamp(d, _minDistance, _maxDistance); }
         public void ZoomByWheel(float wheel) { _distance = Mathf.Clamp(_distance - wheel * _zoomStep, _minDistance, _maxDistance); }
         public void ForceSpaceSnap() { if (_target != null) { _focus = _target.transform.position; ApplyPose(_focus, true); } }
+        public void PanTo(Vector3 worldPos, bool dragging) { _focus = worldPos; _minimapPanning = dragging; ApplyPose(_focus, true); }
+        public void EndMinimapPan() { _minimapPanning = false; }
         private GameObject _highlightRing;
         private readonly List<GameObject> _ringSegments = new List<GameObject>();
         private Vector3 _focus;
+        private bool _minimapPanning;
         private float _shakeTimer;
         public void TriggerCombatShake() { _shakeTimer = 0.25f; }
         private float _cullTimer;
@@ -184,6 +187,12 @@ namespace Bainovia.Netcode
                 Vector3 move = new Vector3(hh, 0f, vv) * 20f * Time.unscaledDeltaTime;
                 _focus += move;
                 ApplyPose(_focus, false);
+                return;
+            }
+
+            if (_minimapPanning)
+            {
+                ApplyPose(_focus, true);
                 return;
             }
 

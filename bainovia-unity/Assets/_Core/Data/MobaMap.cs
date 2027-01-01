@@ -103,6 +103,12 @@ namespace Bainovia.Data
         public const float HeroAttackRange = 3f;
         public const float HeroAttackFrontDot = 0.3f;
 
+        // Fog of war sight radii (one data place).
+        public const float HeroSightRadius = 14f;
+        public const float MinionSightRadius = 8f;
+        public const float StructureSightRadius = 12f;
+        public const float WardSightRadius = 12f;
+
         public static readonly LaneDef[] BlueLanes =
         {
             new LaneDef { Name = "Top", BluePoints = new[] { new Vector2(-90f, -55f), new Vector2(-90f, 90f), new Vector2(60f, 90f) } },

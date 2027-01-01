@@ -249,3 +249,15 @@ Date: 2026-12-29.
 - FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log shows no exceptions.
 - Real-match probe (Hard, 4x, 600 s): winner=Red, matchLength~592 s, blueKills 0-6, redKills 1, blueTowersFallen 8, redTowersFallen 5, RETREATS=6, DEFENDS=7, GROUP_PUSHES=9, ULTS_ON_HEROES=9. All > 0.
 - Files touched: UtilityBotBrain.cs, GameDifficulty.cs, MobaSelfTestProbe.cs, HANDOFF.md.
+
+## Phase 84 — fog of war and minimap camera control (2027-01-01)
+
+- Sight radii in MobaMap (Bainovia.Data): HeroSightRadius 14, MinionSightRadius 8, StructureSightRadius 12, WardSightRadius 12.
+- New static MobaFogOfWar: RebuildSight(team) collects friendly sight sources (own heroes, allied minions, own towers/inhibitors/crystal, own wards), IsVisible(pos), CountSources(team), LastSightSourceCount. Pre-allocated buffers; no per-frame allocation.
+- New minimal WardController (90 s lifetime, team field); no placement logic yet (wards count 0 until placement added).
+- MobaHUDController.UpdateFogOfWar hides enemy heroes/minions/camps/bosses renderers when not visible (cached renderers, last-state skip); fog overlay texture darkens unfogged areas; minimap markers hidden for fogged enemies and unseen enemy structures. Throttled to ~10 Hz.
+- Minimap click/drag moves camera: MinimapCameraController on MinimapPanel; MobaCameraRig.PanTo/EndMinimapPan; camera clamped to map.
+- MobaHUDController.EnemyHeroHideCount tracks visible->hidden transitions; MinimapFoggedEnemyDotHidden() verifies fogged enemy dots inactive.
+- Probe prints sightSourcesBlue/Red, enemyHeroHideCount, minimapFoggedEnemyDotHidden; Check()s all >0/true. Full match: sightSourcesBlue=24, sightSourcesRed=33, enemyHeroHideCount=33, minimapFoggedEnemyDotHidden=True, winner=Red, RETREATS=5, DEFENDS=16, GROUP_PUSHES=9, ULTS_ON_HEROES=9. Player.log no exceptions.
+- Build: BAINOVIA BUILD SUCCEEDED, 0 errors.
+- Files touched: MobaMap.cs, WardController.cs (new), MobaFogOfWar.cs (new), MobaCameraRig.cs, MobaHUDController.cs, MinimapCameraController.cs (new), MobaSelfTestProbe.cs, HANDOFF.md.

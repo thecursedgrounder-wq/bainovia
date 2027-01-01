@@ -50,6 +50,15 @@ namespace Bainovia.UI
         private Image[] crystalDots;
         private Image[] bossDots;
         private Image[] campDots;
+        private RawImage fogOverlay;
+        private Texture2D fogTexture;
+        private Color32[] fogPixels;
+        private float _fogUpdateTimer;
+        private float _fogSightTimer;
+        private float _fogFrameTimer;
+        private static readonly System.Collections.Generic.Dictionary<int, Renderer[]> _rendererCache = new System.Collections.Generic.Dictionary<int, Renderer[]>();
+        private static readonly System.Collections.Generic.Dictionary<int, bool> _lastEnemyHeroVisible = new System.Collections.Generic.Dictionary<int, bool>();
+        public static int EnemyHeroHideCount;
         private LineRenderer _rangeRing;
         private GameObject _targetMarker;
         // Cached object lists, refreshed periodically to avoid per-frame FindObjectsByType.
@@ -889,6 +898,7 @@ namespace Bainovia.UI
             // team frames
             UpdateTeamFrames(TeamId.NorthStormborn, blueHealth, blueLevel, blueRespawn, blueFrame, true);
             UpdateTeamFrames(TeamId.SouthSpikslia, redHealth, redLevel, redRespawn, redFrame, false);
+            UpdateFogOfWar();
             UpdateMinimapDots();
             UpdateCombatVisuals();
             // Minimap ping on G key: pick a spot via cursor raycast to ground.
@@ -1050,6 +1060,24 @@ namespace Bainovia.UI
         }
 
 
+        public bool MinimapFoggedEnemyDotHidden()
+        {
+            if (localHero == null || heroDots == null) return true;
+            var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+            int hi = 0;
+            foreach (var h in heroes)
+            {
+                if (hi >= heroDots.Length) break;
+                var dot = heroDots[hi++];
+                if (dot == null || h == null) continue;
+                if (localHero != null && h.Team != localHero.Team && !MobaFogOfWar.IsVisible(h.transform.position))
+                {
+                    if (dot.gameObject.activeSelf) return false;
+                }
+            }
+            return true;
+        }
+
         public int ActiveTowerDotCount
         {
             get
@@ -1074,6 +1102,22 @@ namespace Bainovia.UI
             if (mm == null) return;
             minimapRt = mm.GetComponent<RectTransform>();
             if (minimapRt == null) return;
+            // Fog overlay (drawn under markers).
+            var fogGo = new GameObject("MinimapFog", typeof(RectTransform), typeof(RawImage));
+            fogGo.transform.SetParent(minimapRt, false);
+            fogGo.transform.SetAsFirstSibling();
+            var fogRt = (RectTransform)fogGo.transform;
+            fogRt.anchorMin = Vector2.zero;
+            fogRt.anchorMax = Vector2.one;
+            fogRt.offsetMin = Vector2.zero;
+            fogRt.offsetMax = Vector2.zero;
+            fogOverlay = fogGo.GetComponent<RawImage>();
+            fogOverlay.raycastTarget = false;
+            fogTexture = new Texture2D(100, 100, TextureFormat.RGBA32, false);
+            fogTexture.filterMode = FilterMode.Bilinear;
+            fogTexture.wrapMode = TextureWrapMode.Clamp;
+            fogPixels = new Color32[100 * 100];
+            fogOverlay.texture = fogTexture;
             heroDot = MakeMinimapDot("MinimapHeroDot", new Color(1f, 0.92f, 0.55f, 1f), 8f);
             pingMarker = MakeMinimapDot("MinimapPing", new Color(1f, 0.3f, 0.3f, 1f), 10f);
             if (pingMarker != null) pingMarker.gameObject.SetActive(false);
@@ -1126,6 +1170,9 @@ namespace Bainovia.UI
             for (int i = 0; i < bossDots.Length; i++) bossDots[i] = MakeMinimapDot("MMBoss" + i, new Color(0.8f, 0.3f, 0.9f, 1f), 7f);
             campDots = new Image[12];
             for (int i = 0; i < campDots.Length; i++) campDots[i] = MakeMinimapDot("MMCamp" + i, new Color(0.5f, 0.9f, 0.5f, 1f), 4f);
+            // Minimap camera control.
+            if (minimapRt != null && minimapRt.GetComponent<MinimapCameraController>() == null)
+                minimapRt.gameObject.AddComponent<MinimapCameraController>();
         }
 
         private Image MakeMinimapDot(string dotName, Color col, float size)
@@ -1144,7 +1191,7 @@ namespace Bainovia.UI
             return img;
         }
 
-        private void UpdateStructureDots<T>(Image[] dots, T[] objs, System.Func<T, bool> alive, System.Func<T, Color> color, System.Func<T, Vector3> pos) where T : Component
+        private void UpdateStructureDots<T>(Image[] dots, T[] objs, System.Func<T, bool> alive, System.Func<T, Color> color, System.Func<T, Vector3> pos, System.Func<T, bool> visible = null) where T : Component
         {
             if (dots == null) return;
             int i = 0;
@@ -1155,6 +1202,7 @@ namespace Bainovia.UI
                 if (dot == null) continue;
                 if (o == null) { if (dot.gameObject.activeSelf) dot.gameObject.SetActive(false); continue; }
                 if (!alive(o)) { if (dot.gameObject.activeSelf) dot.gameObject.SetActive(false); continue; }
+                if (visible != null && !visible(o)) { if (dot.gameObject.activeSelf) dot.gameObject.SetActive(false); continue; }
                 if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
                 dot.rectTransform.anchoredPosition = new Vector2(pos(o).x, pos(o).z);
                 dot.color = color(o);
@@ -1249,6 +1297,89 @@ namespace Bainovia.UI
 
         private bool _printedRangeCheck;
 
+        private void UpdateFogOfWar()
+        {
+            if (localHero == null) return;
+            _fogFrameTimer -= Time.deltaTime;
+            if (_fogFrameTimer > 0f) return;
+            _fogFrameTimer = 0.1f;
+            // Throttle sight rebuild to ~10 Hz to keep it cheap.
+            _fogSightTimer -= Time.deltaTime;
+            if (_fogSightTimer <= 0f)
+            {
+                _fogSightTimer = 0.1f;
+                MobaFogOfWar.RebuildSight(localHero.Team);
+            }
+            // Own and enemy visibility.
+            var heroes = _cachedHeroes ?? FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None);
+            foreach (var h in heroes)
+            {
+                if (h == null) continue;
+                if (h == localHero || h.Team == localHero.Team) { SetRenderersVisible(h.gameObject, true); continue; }
+                bool vis = MobaFogOfWar.IsVisible(h.transform.position);
+                int hid = h.GetHashCode();
+                bool wasVis = _lastEnemyHeroVisible.TryGetValue(hid, out var wv) && wv;
+                if (wasVis && !vis) EnemyHeroHideCount++;
+                _lastEnemyHeroVisible[hid] = vis;
+                SetRenderersVisible(h.gameObject, vis);
+            }
+            var minions = _cachedMinions ?? FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None);
+            foreach (var m in minions)
+            {
+                if (m == null) continue;
+                if (m.Team == localHero.Team) { SetRenderersVisible(m.gameObject, true); continue; }
+                SetRenderersVisible(m.gameObject, MobaFogOfWar.IsVisible(m.transform.position));
+            }
+            var camps = _cachedCamps ?? FindObjectsByType<CampEnemy>(FindObjectsSortMode.None);
+            foreach (var c in camps)
+            {
+                if (c == null) continue;
+                SetRenderersVisible(c.gameObject, MobaFogOfWar.IsVisible(c.transform.position));
+            }
+            var bosses = _cachedBosses ?? FindObjectsByType<BossEnemy>(FindObjectsSortMode.None);
+            foreach (var b in bosses)
+            {
+                if (b == null) continue;
+                SetRenderersVisible(b.gameObject, MobaFogOfWar.IsVisible(b.transform.position));
+            }
+            // Fog texture (throttled).
+            _fogUpdateTimer -= Time.deltaTime;
+            if (_fogUpdateTimer <= 0f && fogTexture != null && fogPixels != null)
+            {
+                _fogUpdateTimer = 0.5f;
+                int w = fogTexture.width; int h = fogTexture.height;
+                for (int y = 0; y < h; y++)
+                {
+                    for (int x = 0; x < w; x++)
+                    {
+                        // world coords: pixel (x,y) -> world ( (x/(w-1))*200-100, (y/(h-1))*200-100 )
+                        float wx = (x / (float)(w - 1)) * 200f - 100f;
+                        float wz = (y / (float)(h - 1)) * 200f - 100f;
+                        bool vis = MobaFogOfWar.IsVisible(new Vector3(wx, 0f, wz));
+                        fogPixels[y * w + x] = vis ? new Color32(0, 0, 0, 0) : new Color32(0, 0, 0, 150);
+                    }
+                }
+                fogTexture.SetPixels32(fogPixels);
+                fogTexture.Apply(false);
+            }
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<int, bool> _lastVisibleState = new System.Collections.Generic.Dictionary<int, bool>();
+        private static void SetRenderersVisible(GameObject go, bool visible)
+        {
+            if (go == null) return;
+            int id = go.GetHashCode();
+            if (_lastVisibleState.TryGetValue(id, out var last) && last == visible) return;
+            _lastVisibleState[id] = visible;
+            if (!_rendererCache.TryGetValue(id, out var rends))
+            {
+                rends = go.GetComponentsInChildren<Renderer>(true);
+                _rendererCache[id] = rends;
+            }
+            for (int i = 0; i < rends.Length; i++)
+                if (rends[i] != null) rends[i].enabled = visible;
+        }
+
         private void UpdateMinimapDots()
         {
             // The HUD is hidden behind the play/menu screens at Start(), so the
@@ -1275,6 +1406,12 @@ namespace Bainovia.UI
                     if (hi >= heroDots.Length) break;
                     var dot = heroDots[hi++];
                     if (dot == null) continue;
+                    bool isEnemy = localHero != null && h.Team != localHero.Team;
+                    if (isEnemy && !MobaFogOfWar.IsVisible(h.transform.position))
+                    {
+                        if (dot.gameObject.activeSelf) dot.gameObject.SetActive(false);
+                        continue;
+                    }
                     if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
                     dot.rectTransform.anchoredPosition = new Vector2(h.transform.position.x, h.transform.position.z);
                     Color c = (h.Team == TeamId.NorthStormborn) ? BlueDotColor : RedDotColor;
@@ -1292,21 +1429,22 @@ namespace Bainovia.UI
                 if (cameraBox != null) cameraBox.rectTransform.anchoredPosition = new Vector2(camFocus.x, camFocus.z);
             }
             // Towers.
-            UpdateStructureDots(towerDots, _cachedTowers, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            UpdateStructureDots(towerDots, _cachedTowers, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position, (o) => o.Team == (localHero != null ? localHero.Team : TeamId.NorthStormborn) || MobaFogOfWar.IsVisible(o.transform.position));
             // Inhibitors.
-            UpdateStructureDots(inhibitorDots, _cachedInhibitors, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            UpdateStructureDots(inhibitorDots, _cachedInhibitors, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position, (o) => o.Team == (localHero != null ? localHero.Team : TeamId.NorthStormborn) || MobaFogOfWar.IsVisible(o.transform.position));
             // Crystals.
-            UpdateStructureDots(crystalDots, _cachedCrystals, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position);
+            UpdateStructureDots(crystalDots, _cachedCrystals, (o) => o.IsAlive, (o) => o.Team == TeamId.NorthStormborn ? BlueDotColor : RedDotColor, (o) => o.transform.position, (o) => o.Team == (localHero != null ? localHero.Team : TeamId.NorthStormborn) || MobaFogOfWar.IsVisible(o.transform.position));
             // Bosses.
-            UpdateStructureDots(bossDots, _cachedBosses, (o) => o.IsAlive, (o) => new Color(0.8f, 0.3f, 0.9f, 1f), (o) => o.transform.position);
+            UpdateStructureDots(bossDots, _cachedBosses, (o) => o.IsAlive, (o) => new Color(0.8f, 0.3f, 0.9f, 1f), (o) => o.transform.position, (o) => MobaFogOfWar.IsVisible(o.transform.position));
             // Camps.
-            UpdateStructureDots(campDots, _cachedCamps, (o) => o.IsAlive, (o) => new Color(0.5f, 0.9f, 0.5f, 1f), (o) => o.transform.position);
+            UpdateStructureDots(campDots, _cachedCamps, (o) => o.IsAlive, (o) => new Color(0.5f, 0.9f, 0.5f, 1f), (o) => o.transform.position, (o) => MobaFogOfWar.IsVisible(o.transform.position));
 
             int n = 0;
             foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
             {
                 if (n >= minionDots.Length) break;
                 if (m == null || !m.IsAlive) continue;
+                if (localHero != null && m.Team != localHero.Team && !MobaFogOfWar.IsVisible(m.transform.position)) continue;
                 Vector3 p = m.transform.position;
                 var dot = minionDots[n++];
                 if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
