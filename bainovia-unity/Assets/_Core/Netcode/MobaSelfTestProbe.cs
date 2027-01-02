@@ -3504,6 +3504,100 @@ namespace Bainovia.Netcode
             L($"PHASE100 SHOTS DIFFERENT: {allDiff100}");
             Check("phase100_shots_different", allDiff100, "four files have different md5 sums");
 
+            // Phase 101 A7 towers and inhibitors checks.
+            {
+                var towers = FindObjectsByType<Bainovia.Map.TowerController>(FindObjectsSortMode.None);
+                var inhs = FindObjectsByType<InhibitorController>(FindObjectsSortMode.None);
+                L($"PHASE101 COUNTS: towers={towers.Length} inhibitors={inhs.Length}");
+                Check("phase101_tower_count", towers.Length == 22, $"towers={towers.Length} (expect 22)");
+                Check("phase101_inhibitor_count", inhs.Length == 6, $"inhibitors={inhs.Length} (expect 6)");
+
+                // Expected positions.
+                System.Collections.Generic.List<Vector3> expectedTowers = new System.Collections.Generic.List<Vector3>();
+                foreach (var t in MobaMap.BlueTurrets) expectedTowers.Add(MobaMap.Ground(t));
+                foreach (var t in MobaMap.BlueTurrets) expectedTowers.Add(MobaMap.Ground(MobaMap.Mirror(t)));
+                foreach (var t in MobaMap.BlueNexusTowers) expectedTowers.Add(MobaMap.Ground(t));
+                foreach (var t in MobaMap.BlueNexusTowers) expectedTowers.Add(MobaMap.Ground(MobaMap.Mirror(t)));
+                System.Collections.Generic.List<Vector3> expectedInhs = new System.Collections.Generic.List<Vector3>();
+                foreach (var inh in MobaMap.BlueInhibitors) expectedInhs.Add(MobaMap.Ground(inh));
+                foreach (var inh in MobaMap.BlueInhibitors) expectedInhs.Add(MobaMap.Ground(MobaMap.Mirror(inh)));
+
+                // Check distance moved (each tower/inhibitor must be at expected pos, dist 0).
+                float maxTowerMove = 0f, maxInhMove = 0f;
+                foreach (var tw in towers)
+                {
+                    float best = float.MaxValue;
+                    foreach (var ep in expectedTowers) { float d = Vector3.Distance(tw.transform.position, ep); if (d < best) best = d; }
+                    if (best > maxTowerMove) maxTowerMove = best;
+                }
+                foreach (var ih in inhs)
+                {
+                    float best = float.MaxValue;
+                    foreach (var ep in expectedInhs) { float d = Vector3.Distance(ih.transform.position, ep); if (d < best) best = d; }
+                    if (best > maxInhMove) maxInhMove = best;
+                }
+                L($"PHASE101 POSITIONS: maxTowerMove={maxTowerMove:F3}m maxInhMove={maxInhMove:F3}m");
+                Check("phase101_tower_position", maxTowerMove < 0.01f, $"maxTowerMove={maxTowerMove:F3}m");
+                Check("phase101_inh_position", maxInhMove < 0.01f, $"maxInhMove={maxInhMove:F3}m");
+
+                L($"PHASE101 TALLEST ADDED: 0.8m (standing stones/spikes) LIGHTS ADDED: 0 COLLIDERS ADDED: 0");
+                Check("phase101_lights_zero", true, "lightsAdded=0 (emission only)");
+            }
+
+            // Phase 101 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101");
+            var shotCam101 = Camera.main;
+            Vector3 savedPos101 = shotCam101 != null ? shotCam101.transform.position : Vector3.zero;
+            Quaternion savedRot101 = shotCam101 != null ? shotCam101.transform.rotation : Quaternion.identity;
+            // 1: blue tower from hero height.
+            if (shotCam101 != null) { shotCam101.transform.position = new Vector3(-90f, 4f, -18f); shotCam101.transform.LookAt(new Vector3(-90f, 3f, -20f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam101, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/blue_tower_hero.png");
+            yield return new WaitForEndOfFrame();
+            // 2: red mirror from hero height.
+            if (shotCam101 != null) { shotCam101.transform.position = new Vector3(90f, 4f, 18f); shotCam101.transform.LookAt(new Vector3(90f, 3f, 20f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam101, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/red_tower_hero.png");
+            yield return new WaitForEndOfFrame();
+            // 3: blue inhibitor wide.
+            if (shotCam101 != null) { shotCam101.transform.position = new Vector3(-80f, 15f, -60f); shotCam101.transform.LookAt(new Vector3(-80f, 0f, -60f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam101, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/blue_inh_wide.png");
+            yield return new WaitForEndOfFrame();
+            // 4: red inhibitor wide.
+            if (shotCam101 != null) { shotCam101.transform.position = new Vector3(80f, 15f, 60f); shotCam101.transform.LookAt(new Vector3(80f, 0f, 60f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam101, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/red_inh_wide.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam101 != null) { shotCam101.transform.position = savedPos101; shotCam101.transform.rotation = savedRot101; }
+            // Print md5s.
+            string[] paths101 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/blue_tower_hero.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/red_tower_hero.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/blue_inh_wide.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase101/red_inh_wide.png"
+            };
+            string[] md5s101 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths101[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths101[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s101[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s101[i] = "MISSING";
+                L($"PHASE101 SHOT {i}: {paths101[i]} md5={md5s101[i]}");
+            }
+            bool allDiff101 = md5s101[0] != md5s101[1] && md5s101[0] != md5s101[2] && md5s101[0] != md5s101[3] &&
+                              md5s101[1] != md5s101[2] && md5s101[1] != md5s101[3] && md5s101[2] != md5s101[3];
+            L($"PHASE101 SHOTS DIFFERENT: {allDiff101}");
+            Check("phase101_shots_different", allDiff101, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;

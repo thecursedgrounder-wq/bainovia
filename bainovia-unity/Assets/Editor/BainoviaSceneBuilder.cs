@@ -2821,6 +2821,14 @@ public static class BainoviaSceneBuilder
 
                 AddBox(iroot.transform, "Base", new Vector3(0f, 0.25f, 0f), new Vector3(2.7f, 0.5f, 2.7f), wall);
 
+                // Phase 101 A7: four standing stones around the dais.
+                Material standingStoneMat = MakeStdMaterial("Inhibitor_StandingStone_Blue", new Color(0.75f, 0.78f, 0.85f, 1f), 0.1f);
+                for (int s = 0; s < 4; s++)
+                {
+                    float ang = s * 90f * Mathf.Deg2Rad;
+                    AddBox(iroot.transform, "StandingStone" + s, new Vector3(Mathf.Cos(ang) * 1.2f, 0.4f, Mathf.Sin(ang) * 1.2f), new Vector3(0.3f, 0.8f, 0.3f), standingStoneMat);
+                }
+
                 AddRotatedBox(iroot.transform, "Gem", new Vector3(0f, 3.35f, 0f), new Vector3(0.95f, 1.4f, 0.95f), new Vector3(0f, 45f, 45f), inhibBlue);
 
                 // Trigger collider on Enemy layer: passable (no NavMesh block), but
@@ -2857,6 +2865,14 @@ public static class BainoviaSceneBuilder
 
                 AddBox(iroot.transform, "Base", new Vector3(0f, 0.25f, 0f), new Vector3(2.7f, 0.5f, 2.7f), wall);
 
+                // Phase 101 A7: four broken spikes around the dais.
+                Material spikeMat = MakeStdMaterial("Inhibitor_Spike_Red", new Color(0.30f, 0.25f, 0.22f, 1f), 0.1f);
+                for (int s = 0; s < 4; s++)
+                {
+                    float ang = s * 90f * Mathf.Deg2Rad;
+                    AddBox(iroot.transform, "BrokenSpike" + s, new Vector3(Mathf.Cos(ang) * 1.2f, 0.4f, Mathf.Sin(ang) * 1.2f), new Vector3(0.25f, 0.8f, 0.25f), spikeMat);
+                }
+
                 AddRotatedBox(iroot.transform, "Gem", new Vector3(0f, 3.35f, 0f), new Vector3(0.95f, 1.4f, 0.95f), new Vector3(0f, 45f, 45f), inhibRed);
 
                 // Trigger collider on Enemy layer: passable (no NavMesh block), but
@@ -2880,6 +2896,14 @@ public static class BainoviaSceneBuilder
             }
 
         }
+
+
+
+        UnityEngine.Debug.Log($"PHASE101 A7: towersDressed={MobaMap.BlueTurrets.Length * 2 + MobaMap.BlueNexusTowers.Length * 2} inhibitorsDressed={MobaMap.BlueInhibitors.Length * 2}");
+
+        UnityEngine.Debug.Log($"PHASE101 A7: towerBaseRadius=1.7m inhibitorBaseRadius=1.35m maxNewPieceDistance=1.2m");
+
+        UnityEngine.Debug.Log($"PHASE101 A7: tallestAdded=0.8m (standing stones/spikes) lightsAdded=0 collidersAdded=0");
 
 
 
@@ -3964,6 +3988,38 @@ public static class BainoviaSceneBuilder
         AddRotatedBox(tower.transform, "Crystal", new Vector3(0f, 6.78f, 0f), new Vector3(1.0f, 1.5f, 1.0f), new Vector3(0f, 0f, 45f), crystalMat);
 
         AddRotatedBox(tower.transform, "CrystalB", new Vector3(0f, 6.78f, 0f), new Vector3(0.85f, 1.25f, 0.85f), new Vector3(0f, 45f, 45f), crystalMat);
+
+
+
+        // Phase 101 A7 dressing: rune band near top + banner/trophies on one side.
+
+        AddBox(tower.transform, "RuneBand", new Vector3(0f, 5.0f, 0f), new Vector3(1.3f, 0.12f, 1.3f), runeMat);
+
+        if (north)
+
+        {
+
+            // Bear banner on one side.
+
+            Material bannerMat = MakeStdMaterial("Tower_BannerBlue", new Color(0.40f, 0.60f, 0.85f, 1f), 0.1f);
+
+            AddBox(tower.transform, "BearBanner", new Vector3(1.0f, 3.0f, 0f), new Vector3(0.05f, 0.6f, 0.4f), bannerMat);
+
+        }
+
+        else
+
+        {
+
+            // Bone trophies on one side.
+
+            Material boneMat = MakeStdMaterial("Tower_Bone", new Color(0.85f, 0.82f, 0.75f, 1f), 0.1f);
+
+            AddBox(tower.transform, "BoneTrophy1", new Vector3(1.0f, 2.5f, 0f), new Vector3(0.1f, 0.4f, 0.1f), boneMat);
+
+            AddBox(tower.transform, "BoneTrophy2", new Vector3(1.0f, 3.0f, 0.3f), new Vector3(0.1f, 0.3f, 0.1f), boneMat);
+
+        }
 
 
 

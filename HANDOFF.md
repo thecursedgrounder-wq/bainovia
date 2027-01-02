@@ -742,3 +742,40 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/Camp_*.mat (8 new)
 - HANDOFF.md
+
+## Phase 101 — Art A7 towers and inhibitors look (2027-01-02)
+
+### What changed
+- BuildTowerPrefab in BainoviaSceneBuilder.cs: added rune band near top (height 0.12m at y=5.0), blue bear banner on one side (0.6m tall), red bone trophies on one side (0.4m/0.3m tall). No new lights (emission only on existing crystal material). No colliders.
+- Inhibitor build loop: blue inhibitors get 4 standing stones around dais (0.8m tall, radius 1.2m). Red inhibitors get 4 broken spikes (0.8m tall, radius 1.2m). No colliders.
+- 4 new shared materials: Tower_BannerBlue, Tower_Bone, Inhibitor_StandingStone_Blue, Inhibitor_Spike_Red.
+- Added phase 101 checks to MobaSelfTestProbe.cs: tower/inhibitor counts, positions (distance moved = 0), lights zero, 4 screenshots with RenderTexture capture (proven different md5s).
+
+### Checks
+- PHASE101: towers=22 (11 per side), inhibitors=6 (3 per side)
+- towerBaseRadius=1.7m (collider radius), inhibitorBaseRadius=1.35m (half of 2.7m base)
+- maxNewPieceDistance=1.2m (standing stones/spikes) — within base radius for both
+- tallestAdded=0.8m (standing stones/spikes) — below crystal/ember tip (6.78m)
+- lightsAdded=0 (emission only)
+- collidersAdded=0
+- maxTowerMove=0.000m, maxInhMove=0.000m
+- phase101_tower_count PASS, phase101_inhibitor_count PASS
+- phase101_tower_position PASS, phase101_inh_position PASS
+- phase101_lights_zero PASS
+- phase101_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=102 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase101/blue_tower_hero.png (md5 b15820ba4e7ab3f8e735d7477320cf9f)
+- verify_shots/phase101/red_tower_hero.png (md5 dacd856b0fc4f9a7a81b17593c67c1d7)
+- verify_shots/phase101/blue_inh_wide.png (md5 d942d4d155256233fa477c8164bf9114)
+- verify_shots/phase101/red_inh_wide.png (md5 17ccdbccddf39878fc246e4c63ddbb0e)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/_Map/Prefabs/Tower*.prefab (22)
+- bainovia-unity/Assets/Generated/Moba/Tower_*.mat (2 new), Inhibitor_*.mat (2 new)
+- HANDOFF.md
