@@ -71,7 +71,7 @@ public static class BainoviaSceneBuilder
     public static readonly Color FogColor = new Color(0.60f, 0.70f, 0.85f);   // fog blend
     public static readonly Color AmbientColor = new Color(0.38f, 0.42f, 0.50f); // neutral cool fill
     public static readonly Color SnowColor = new Color(0.95f, 0.97f, 1.00f);   // brighter snow
-    public static readonly Color SandColor = new Color(0.88f, 0.74f, 0.52f);   // warmer sand
+    public static readonly Color SandColor = new Color(0.90f, 0.76f, 0.54f);   // warmer sand (A13)
     public static readonly Color RiverColor = new Color(0.12f, 0.38f, 0.72f);
     public static readonly Color LaneColor = new Color(0.42f, 0.45f, 0.52f);
 
@@ -1794,7 +1794,7 @@ public static class BainoviaSceneBuilder
 
         Material dustCap = MakeStdMaterial("KeepDustCap", new Color(0.60f, 0.46f, 0.36f, 1f), 0.14f);
 
-        Material emberMat = MakeStdMaterial("KeepEmber", new Color(1f, 0.45f, 0.16f, 1f), 0.5f, new Color(1f, 0.45f, 0.12f, 1f) * 1.5f);
+        Material emberMat = MakeStdMaterial("KeepEmber", new Color(1f, 0.45f, 0.16f, 1f), 0.5f, new Color(1f, 0.45f, 0.12f, 1f) * 2.0f);
 
         Material spikeMat = MakeStdMaterial("KeepSpike", new Color(0.13f, 0.12f, 0.13f, 1f), 0.35f);
 
@@ -2816,7 +2816,7 @@ public static class BainoviaSceneBuilder
 
         Material inhibBlue = MakeStdMaterial("InhibitorCrystalBlue", new Color(0.42f, 0.80f, 1.0f, 1f), 0.72f, new Color(0.32f, 0.70f, 1.0f, 1f) * 2.0f);
 
-        Material inhibRed = MakeStdMaterial("InhibitorCrystalRed", new Color(1.0f, 0.45f, 0.24f, 1f), 0.72f, new Color(1.0f, 0.40f, 0.16f, 1f) * 2.2f);
+        Material inhibRed = MakeStdMaterial("InhibitorCrystalRed", new Color(1.0f, 0.45f, 0.24f, 1f), 0.72f, new Color(1.0f, 0.40f, 0.16f, 1f) * 2.5f);
 
         for (int i = 0; i < MobaMap.BlueInhibitors.Length; i++)
 
@@ -2996,9 +2996,8 @@ public static class BainoviaSceneBuilder
 
         Material ashRock = MakeStdMaterial("CampAshRock", new Color(0.38f, 0.39f, 0.42f, 1f), 0.1f);
 
-        Material emberDisc = MakeStdMaterial("CampEmberDisc", new Color(1.0f, 0.62f, 0.24f, 1f), 0.5f, new Color(1f, 0.52f, 0.16f, 1f) * 1.5f);
-
-        Material emberCore = MakeStdMaterial("CampEmberCore", new Color(1.0f, 0.58f, 0.22f, 1f), 0.6f, new Color(1f, 0.55f, 0.18f, 1f) * 2.0f);
+        Material emberDisc = MakeStdMaterial("CampEmberDisc", new Color(1.0f, 0.62f, 0.24f, 1f), 0.5f, new Color(1f, 0.52f, 0.16f, 1f) * 2.0f);
+        Material emberCore = MakeStdMaterial("CampEmberCore", new Color(1.0f, 0.58f, 0.22f, 1f), 0.6f, new Color(1f, 0.55f, 0.18f, 1f) * 2.5f);
 
         Material ashDisc = MakeStdMaterial("CampAshDisc", new Color(0.30f, 0.31f, 0.34f, 1f), 0.1f);
 
@@ -4509,7 +4508,7 @@ public static class BainoviaSceneBuilder
         bool isSpiks = heroName.Contains("Spiks");
         if (isSpiks)
         {
-            Material emberMat = MakeStdMaterial("Hero_SpiksEmber", new Color(1f, 0.45f, 0.15f, 1f), 0.3f, new Color(1f, 0.4f, 0.1f, 1f) * 2.0f);
+            Material emberMat = MakeStdMaterial("Hero_SpiksEmber", new Color(1f, 0.45f, 0.15f, 1f), 0.3f, new Color(1f, 0.4f, 0.1f, 1f) * 2.5f);
             Material rockMat = MakeStdMaterial("Hero_SpiksRock", new Color(0.30f, 0.22f, 0.18f, 1f), 0.2f);
             // sharp spikes on back and shoulders
             foreach (var sp in new Vector3[] { new Vector3(0f, 1.6f, -0.5f), new Vector3(-0.45f, 1.5f, -0.3f), new Vector3(0.45f, 1.5f, -0.3f), new Vector3(0f, 2.0f, -0.4f) })
@@ -7890,7 +7889,7 @@ public static class BainoviaSceneBuilder
 
         Material burntPatchMat = MakeStdMaterial("Ash_BurntPatch", new Color(0.20f, 0.15f, 0.12f, 1f), 0.1f);
 
-        Material emberMat = MakeStdMaterial("Ash_Ember", new Color(0.90f, 0.50f, 0.20f, 1f), 0.8f, new Color(0.90f, 0.40f, 0.10f, 1f));
+        Material emberMat = MakeStdMaterial("Ash_Ember", new Color(0.90f, 0.50f, 0.20f, 1f), 0.8f, new Color(1.00f, 0.50f, 0.15f, 1f));
 
 
 
@@ -8246,7 +8245,7 @@ public static class BainoviaSceneBuilder
 
         Material redRockMat = MakeStdMaterial("Camp_RedRock", new Color(0.25f, 0.20f, 0.18f, 1f), 0.1f);
 
-        Material redEmberMat = MakeStdMaterial("Camp_RedEmber", new Color(0.90f, 0.40f, 0.15f, 1f), 0.6f, new Color(0.80f, 0.30f, 0.10f, 1f));
+        Material redEmberMat = MakeStdMaterial("Camp_RedEmber", new Color(0.90f, 0.40f, 0.15f, 1f), 0.6f, new Color(1.00f, 0.45f, 0.15f, 1f));
 
         Material sandPatchMat = MakeStdMaterial("Camp_SandPatch", new Color(0.70f, 0.60f, 0.45f, 1f), 0.1f);
 

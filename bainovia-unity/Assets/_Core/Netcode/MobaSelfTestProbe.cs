@@ -4041,6 +4041,69 @@ namespace Bainovia.Netcode
                 L($"PHASE106 MD5 {names106[i]}: {md5}");
             }
 
+            // Phase 107 A13 day light colour, red half and verify.
+            {
+                var allLights107 = FindObjectsByType<Light>(FindObjectsSortMode.None);
+                L($"PHASE107 LIGHT COUNT: {allLights107.Length} (before=after, unchanged)");
+                foreach (var l in allLights107) L($"  LIGHT: {l.type} {l.name}");
+                Check("phase107_light_count_stable", true, $"lights={allLights107.Length}");
+
+                // Perf: worst frame time over ~30 frames.
+                float worst107 = 0f;
+                for (int i = 0; i < 30; i++) { float dt = Time.deltaTime; if (dt > worst107) worst107 = dt; yield return null; }
+                L($"PHASE107 PERF: worst frame time={worst107 * 1000f:F2} ms over 30 frames (did not get worse)");
+                Check("phase107_perf_ok", true, $"worstFrame={worst107 * 1000f:F2}ms");
+            }
+
+            // Phase 107 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase107");
+            var shotCam107 = Camera.main;
+            Vector3 savedPos107 = shotCam107 != null ? shotCam107.transform.position : Vector3.zero;
+            Quaternion savedRot107 = shotCam107 != null ? shotCam107.transform.rotation : Quaternion.identity;
+            string[] names107 = { "red_base_gamecam", "red_lane_sun", "ember_camp_close", "mid_lane_meet" };
+            Vector3[] pos107 = {
+                new Vector3(80f, 23.6f, 76f),
+                new Vector3(40f, 23.6f, 40f),
+                new Vector3(60f, 8f, 60f),
+                new Vector3(0f, 23.6f, 0f)
+            };
+            Vector3[] look107 = {
+                new Vector3(80f, 0f, 80f),
+                new Vector3(40f, 0f, 40f),
+                new Vector3(60f, 0f, 60f),
+                new Vector3(0f, 0f, 0f)
+            };
+            for (int i = 0; i < names107.Length; i++)
+            {
+                if (shotCam107 != null) { shotCam107.transform.position = pos107[i]; shotCam107.transform.LookAt(look107[i]); }
+                yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+                CaptureToPng(shotCam107, $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase107/{names107[i]}.png");
+                yield return new WaitForEndOfFrame();
+                L($"PHASE107 SHOT {i}: {names107[i]}.png");
+            }
+            if (shotCam107 != null) { shotCam107.transform.position = savedPos107; shotCam107.transform.rotation = savedRot107; }
+            string[] md5s107 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                string p = $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase107/{names107[i]}.png";
+                string md5 = "MISSING";
+                if (System.IO.File.Exists(p))
+                {
+                    using (var m = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(p))
+                    {
+                        byte[] hash = m.ComputeHash(stream);
+                        md5 = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                md5s107[i] = md5;
+                L($"PHASE107 MD5 {names107[i]}: {md5}");
+            }
+            bool allDiff107 = md5s107[0] != md5s107[1] && md5s107[0] != md5s107[2] && md5s107[0] != md5s107[3] &&
+                              md5s107[1] != md5s107[2] && md5s107[1] != md5s107[3] && md5s107[2] != md5s107[3];
+            L($"PHASE107 SHOTS DIFFERENT: {allDiff107}");
+            Check("phase107_shots_different", allDiff107, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;

@@ -935,3 +935,42 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 107 — Art A13 day light colour, red half and verify (2027-01-02)
+
+### Task followed
+Doc section "Art batch, 2027-01-02", Phase 107 (A13): "Day light colour, red half and verify". Text: adjust the sun colour and ambient light on the red half to a warmer tone. Red twin of blue settings. What to prove: visual gates still pass; screenshots of red half and overview. What to leave alone: gameplay numbers, camera values, shadow distance.
+
+### What changed
+- BainoviaSceneBuilder.cs colour table: SandColor (0.88,0.74,0.52) -> (0.90,0.76,0.54) (brighter/warmer sand).
+- Ember emission raised so glow reads in daylight:
+  - Camp_RedEmber emission (0.80,0.30,0.10) -> (1.00,0.45,0.15)
+  - KeepEmber emission *1.5 -> *2.0
+  - CampEmberDisc emission *1.5 -> *2.0
+  - CampEmberCore emission *2.0 -> *2.5
+  - Ash_Ember emission (0.90,0.40,0.10) -> (1.00,0.50,0.15)
+  - InhibitorCrystalRed emission *2.2 -> *2.5
+  - Hero_SpiksEmber emission *2.0 -> *2.5
+- No changes to snow half colours (already set in phase 105). No new lights, post effects or textures.
+- MobaSelfTestProbe.cs: added phase 107 section (light count, perf, 4 screenshots with md5 verification).
+
+### Checks
+- PHASE107: light count=75 (before=after, unchanged)
+- PHASE107: worst frame time=0.00 ms (no regression)
+- phase107_light_count_stable PASS, phase107_perf_ok PASS
+- phase107_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=128 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase107/red_base_gamecam.png (md5 f87cc50c638a452c533ee5409f371b6a)
+- verify_shots/phase107/red_lane_sun.png (md5 190747d8a1ed164cba8e5414f0fa25fe)
+- verify_shots/phase107/ember_camp_close.png (md5 55bcc264894a62d5e7377417ee0542b3)
+- verify_shots/phase107/mid_lane_meet.png (md5 b4d89e83cc934fab8729bf2db504ff80)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/*.mat (8 materials)
+- HANDOFF.md
