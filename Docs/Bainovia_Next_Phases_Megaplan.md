@@ -181,7 +181,7 @@ Gate: 14/14 gates PASS with the margins above; before/after frames of hero + min
 ### Phase 15 — Onboarding, settings & performance (P2, 1–2 passes)
 Goal: a first-time player understands the game and the build holds 60 fps.
 Tasks:
-1. **Controls / how-to-play** screen or first-match hint card (move WASD, aim mouse, Q/W/E/R/D/F, B shop, Shift dash, Esc pause), key labels read from one input map.
+1. **Controls / how-to-play** screen or first-match hint card (move WASD, aim mouse, Q/W/E/R/D/F, P shop, B recall, Shift dash, Esc pause), key labels read from one input map.
 2. **Settings**: MOBA Settings (master/sfx/ambience volumes, resolution/fullscreen/quality already in journal — surface them from main menu/pause), persist to `PlayerPrefs`/settings file; verify audio sliders change `AudioManager`.
 3. **Scoreboard**: Tab (or hold key) shows K/D/A/CS/gold/items for all 10 heroes + match time; replaces legacy journal in match.
 4. **Performance**: FPS/frame-time probe over 10 s of 10-hero + 3-lane fight at 1920×1080 (target avg ≥ 60 fps, 1 % low ≥ 45); reduce bot/sensor overhead if needed; build size and load time note.
@@ -340,7 +340,7 @@ Goal: complete the in-match HUD and screen flow so a first-time player can read 
 
 Tasks:
 1. **Tab scoreboard**: hold Tab to show K/D/A/CS/gold/items for all 10 heroes + match time; replaces the legacy journal while in a match (already gated in Phase 12).
-2. **Controls / how-to-play screen**: a first-match hint card (move WASD, aim mouse, Q/W/E/R/D/F, B shop, Shift dash, Esc pause), key labels read from one input map.
+2. **Controls / how-to-play screen**: a first-match hint card (move WASD, aim mouse, Q/W/E/R/D/F, P shop, B recall, Shift dash, Esc pause), key labels read from one input map.
 3. **Cursor lock/hide in play**: lock and hide the cursor during a match; free it on pause/menu.
 4. **Window title**: set the application window title to "Bainovia".
 5. **HUD anchors**: 16:9 + 16:10 HUD anchors; UI scale sanity frame at 1600×900.
@@ -479,7 +479,7 @@ Files: `GameScreensUI.cs`, `HeroSelectUI.cs`. Gate: `-menuprobe` (menu shows MOB
 Goal: a new player knows where to go and what to do in the first minute.
 
 Tasks:
-1. **Tutorial hint card**: on first match, show "Move WASD, attack auto, Q/W/E/R abilities, B shop, Esc pause" for 8 s; skip on subsequent matches via PlayerPrefs.
+1. **Tutorial hint card**: on first match, show "Move WASD, attack auto, Q/W/E/R abilities, P shop, B recall, Esc pause" for 8 s; skip on subsequent matches via PlayerPrefs.
 2. **Lane markers**: draw a small marker on the minimap for each lane midpoint; highlight the selected lane.
 3. **CS feedback**: show a small "+gold" popup on last hit.
 

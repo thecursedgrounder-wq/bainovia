@@ -2086,6 +2086,8 @@ namespace Bainovia.Netcode
             foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
             {
                 L("FOUND HERO: " + h.gameObject.name + " team=" + h.Team);
+                // Prefer the human hero (not a bot) for recall tests.
+                if (h.gameObject.name.Contains("Bot")) continue;
                 if (hero == null) hero = h;
             }
             if (hero == null)
@@ -2134,6 +2136,51 @@ namespace Bainovia.Netcode
             float midMinDist = float.MaxValue;
             float midMaxZ = float.MinValue;
             bool midTracked = false;
+
+            // Phase 87: recall tests on the local hero (at spawn, before match).
+            L("RECALL TEST START");
+            // Damage the hero first so recall restoration is visible.
+            var rDmgPkt = new DamagePacket { AttackerObjectId = 0u, TargetObjectId = hero.NetworkObjectId, RawAmount = 200f, Type = DamageType.Physical, TriggersTowerAggro = false };
+            hero.ApplyServerDamage(rDmgPkt, new StatContainer());
+            // Spend some mana.
+            hero.TrySpendMana(100f);
+            float rHpBefore = hero.CurrentHealth;
+            float rManaBefore = hero.Mana;
+            Vector3 rPosBefore = hero.transform.position;
+            bool rStarted = hero.StartRecall();
+            L("recall_started=" + rStarted);
+            yield return new WaitForSecondsRealtime(9f);
+            Vector3 rPosAfter = hero.transform.position;
+            float rHpAfter = hero.CurrentHealth;
+            float rManaAfter = hero.Mana;
+            Vector2 rSpawn2 = (hero.Team == TeamId.NorthStormborn) ? MobaMap.BlueSpawn : MobaMap.Mirror(MobaMap.BlueSpawn);
+            Vector3 rSpawn = MobaMap.Ground(rSpawn2);
+            float rDist = Vector3.Distance(rPosAfter, rSpawn);
+            L("recall_channel_seconds=" + 8f);
+            L("recall_result_dist_to_spawn=" + rDist.ToString("F2"));
+            L("recall_hp_before=" + rHpBefore.ToString("F1") + " after=" + rHpAfter.ToString("F1"));
+            L("recall_mana_before=" + rManaBefore.ToString("F1") + " after=" + rManaAfter.ToString("F1"));
+            Check("recall_finished_position", rDist < 1f, "dist=" + rDist.ToString("F2"));
+            Check("recall_full_hp", rHpAfter >= hero.MaxHealth - 0.1f, "hpAfter=" + rHpAfter.ToString("F1"));
+            Check("recall_full_mana", rManaAfter >= hero.MaxMana - 0.1f, "manaAfter=" + rManaAfter.ToString("F1"));
+
+            // Cancel by damage.
+            hero.StartRecall();
+            yield return new WaitForSecondsRealtime(0.3f);
+            var rPkt = new DamagePacket { AttackerObjectId = 0u, TargetObjectId = hero.NetworkObjectId, RawAmount = 50f, Type = DamageType.Physical, TriggersTowerAggro = false };
+            hero.ApplyServerDamage(rPkt, new StatContainer());
+            L("recall_cancelled_by_damage=" + !hero.IsRecalling);
+            Check("recall_cancel_on_damage", !hero.IsRecalling, "isRecalling=" + hero.IsRecalling);
+
+            // Cancel by move.
+            hero.StartRecall();
+            hero.AutoplayEnabled = true;
+            hero._autoplayMove = new Vector2(1f, 0f);
+            yield return new WaitForSecondsRealtime(0.3f);
+            L("recall_cancelled_by_move=" + !hero.IsRecalling);
+            Check("recall_cancel_on_move", !hero.IsRecalling, "isRecalling=" + hero.IsRecalling);
+            hero.AutoplayEnabled = false;
+            hero._autoplayMove = Vector2.zero;
 
             while (Time.time - matchStart < timeout && !matchOver)
             {

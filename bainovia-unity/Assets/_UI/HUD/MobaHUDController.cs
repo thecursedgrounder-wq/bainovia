@@ -482,7 +482,7 @@ namespace Bainovia.UI
                     tutorialHint.fontSize = 16;
                     tutorialHint.color = new Color(1f, 0.95f, 0.6f, 1f);
                     tutorialHint.alignment = TextAnchor.MiddleCenter;
-                    tutorialHint.text = $"Difficulty: {GameDifficulty.Current}. Follow the minions down a lane. Move WASD - attack auto - Q/E/R/F abilities, 1/2 spells - B shop - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
+                    tutorialHint.text = $"Difficulty: {GameDifficulty.Current}. Follow the minions down a lane. Move WASD - attack auto - Q/E/R/F abilities, 1/2 spells - P shop - B recall - Esc pause\nObjective: push towers, destroy inhibitors, break the enemy crystal";
                     if (PlayerPrefs.GetInt("bn.tutorialshown", 0) == 1)
                     {
                         tutorialHint.gameObject.SetActive(false);

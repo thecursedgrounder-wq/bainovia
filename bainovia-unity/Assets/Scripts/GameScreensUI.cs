@@ -816,7 +816,7 @@ public class GameScreensUI : MonoBehaviour
                 frt.fontSize = 13;
                 frt.color = new Color(1f, 0.95f, 0.6f, 1f);
                 frt.alignment = TextAnchor.MiddleCenter;
-                frt.text = "Welcome to Bainovia! Move WASD, attack auto, Q/E/R/F abilities, 1/2 spells, B shop, Esc pause.";
+                frt.text = "Welcome to Bainovia! Move WASD, attack auto, Q/E/R/F abilities, 1/2 spells, P shop, B recall, Esc pause.";
             }
             GameSaveSystem.MarkFirstRunDone();
         }

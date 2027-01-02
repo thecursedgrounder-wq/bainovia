@@ -23,7 +23,7 @@ public class ShopPanelUI : MonoBehaviour
 
     void Awake()
     {
-        KeyBindingRegistry.Register("Shop (toggle)", KeyCode.B);
+        KeyBindingRegistry.Register("Shop (toggle)", KeyCode.P);
         Instance = this;
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         Build();
@@ -208,8 +208,8 @@ public class ShopPanelUI : MonoBehaviour
         }
 
         bool near = hero != null && MobaMap.IsInShopRange(hero.position);
-        // B key toggles the shop panel manually.
-        if (Input.GetKeyDown(KeyCode.B) && panel != null)
+        // P key toggles the shop panel manually.
+        if (Input.GetKeyDown(KeyCode.P) && panel != null)
         {
             panel.SetActive(!panel.activeSelf);
             _manualToggle = panel.activeSelf;

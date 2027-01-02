@@ -14106,6 +14106,8 @@ public static class BainoviaSceneBuilder
 
         shopUI.panel = shopPanel.gameObject;
 
+        canvas.gameObject.AddComponent<RecallBarUI>();
+
         canvas.gameObject.AddComponent<ScoreboardUI>();
 
         canvas.gameObject.AddComponent<ControlsHintUI>();

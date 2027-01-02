@@ -147,6 +147,14 @@ namespace Bainovia.Heroes
         public bool IsStunnedOrRooted => _isRootedOrStunned;
         public bool IsSilenced => _silencedUntilTick != 0u && base.TimeManager != null && base.TimeManager.Tick < _silencedUntilTick;
         public bool HasWindSurgeCharge => _windSurgeUntilTick != 0u && base.TimeManager != null && base.TimeManager.Tick < _windSurgeUntilTick;
+        // Recall (Phase 87): B key channels 8 s back to spawn.
+        private bool _recallActive;
+        private float _recallStartTime;
+        private const float RecallChannelSeconds = 8f;
+        private float _recallCancelledUntil;
+        public bool IsRecalling => _recallActive;
+        public float RecallTimeLeft => _recallActive ? Mathf.Max(0f, RecallChannelSeconds - (Time.time - _recallStartTime)) : 0f;
+        public bool RecallCancelledVisible => Time.time < _recallCancelledUntil;
         public int WindSurgeConsumeCount { get; private set; }
 
         private void Awake()
@@ -182,6 +190,8 @@ namespace Bainovia.Heroes
         public void ApplyServerDamage(in DamagePacket packet, StatContainer attackerStats)
         {
             if (!IsAlive) return;
+            // Recall cancels instantly on damage.
+            if (_recallActive) CancelRecall();
 
             _lastAttackerObjectId = packet.AttackerObjectId;
             if (packet.AttackerObjectId != 0 && packet.AttackerObjectId != NetworkObjectId)
@@ -370,6 +380,54 @@ namespace Bainovia.Heroes
 
         public void SetControlLocked(bool locked) => _isRootedOrStunned = locked;
         public void SetTeam(TeamId team) => _team = team;
+
+        // Recall (Phase 87).
+        public bool StartRecall()
+        {
+            if (!IsAlive) return false;
+            if (_recallActive) return false;
+            _recallActive = true;
+            _recallStartTime = Time.time;
+            _isRootedOrStunned = true;
+            return true;
+        }
+
+        public void CancelRecall()
+        {
+            if (!_recallActive) return;
+            _recallActive = false;
+            _isRootedOrStunned = false;
+            _recallCancelledUntil = Time.time + 2f;
+        }
+
+        private void CompleteRecall()
+        {
+            if (!_recallActive) return;
+            _recallActive = false;
+            _isRootedOrStunned = false;
+            _verticalVelocity = 0f;
+            _dashRemainingTicks = 0;
+            Vector2 spawn2 = (_team == TeamId.NorthStormborn) ? MobaMap.BlueSpawn : MobaMap.Mirror(MobaMap.BlueSpawn);
+            Vector3 spawn = MobaMap.Ground(spawn2);
+            if (_controller != null) _controller.enabled = false;
+            transform.position = spawn;
+            if (_controller != null) _controller.enabled = true;
+            _currentHealth = _maxHealth;
+            _mana = MaxMana;
+        }
+
+        private void Update()
+        {
+            if (!base.IsServerInitialized) return;
+            if (!IsAlive) { if (_recallActive) CancelRecall(); return; }
+            if (!_recallActive) return;
+            Vector2 axes;
+            if (AutoplayEnabled) axes = _autoplayMove;
+            else axes = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            if (axes.sqrMagnitude > 0.01f) { CancelRecall(); return; }
+            if (Time.time - _recallStartTime >= RecallChannelSeconds)
+                CompleteRecall();
+        }
 
         private static uint SecondsToTicks(float seconds) => (uint)Mathf.Max(0, Mathf.CeilToInt(seconds * 60f));
 

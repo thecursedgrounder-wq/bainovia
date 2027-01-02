@@ -34,6 +34,7 @@ namespace Bainovia.Heroes
             KeyBindingRegistry.Register("F - Spirit Verdict", KeyCode.F);
             KeyBindingRegistry.Register("1 - Flash", KeyCode.Alpha1);
             KeyBindingRegistry.Register("2 - Cinder Brand", KeyCode.Alpha2);
+            KeyBindingRegistry.Register("Recall (channel 8s)", KeyCode.B);
         }
 
         private void Update()
@@ -52,6 +53,9 @@ namespace Bainovia.Heroes
             Camera cam = _cam != null ? _cam : (_cam = Camera.main);
             if (cam == null) return;
 
+            // B starts a recall (League-style).
+            if (Input.GetKeyDown(KeyCode.B)) _motor.StartRecall();
+
             TrySlot(KeyCode.Q, AbilitySlot.SkillQ, false, cam);
             TrySlot(KeyCode.E, AbilitySlot.SkillW, false, cam);
             TrySlot(KeyCode.R, AbilitySlot.SkillE, false, cam);
@@ -64,6 +68,8 @@ namespace Bainovia.Heroes
         private void TrySlot(KeyCode key, AbilitySlot slot, bool bodyPick, Camera cam)
         {
             if (!Input.GetKeyDown(key)) return;
+            // Casting a spell cancels an active recall.
+            if (_motor.IsRecalling) _motor.CancelRecall();
             bool picked = false;
             Vector3 pickedPos = Vector3.zero;
             Vector3 aim = bodyPick ? ResolveAimWithBody(cam, out picked, out pickedPos) : ResolveGroundAim(cam);

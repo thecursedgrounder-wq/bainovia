@@ -282,3 +282,34 @@ Date: 2026-12-29.
 - Screenshot: verify_shots/phase86/shot_mid_river.png.
 - Build: BAINOVIA BUILD SUCCEEDED, 0 errors; Player.log no exceptions.
 - Files touched: BainoviaSceneBuilder.cs, BainoviaPrototype.unity (scene regenerated), MobaSelfTestProbe.cs, HANDOFF.md.
+
+## Phase 87 — recall on B, shop moves to P (2027-01-02)
+
+### What changed
+- `NetworkHeroMotor`: added recall state (`_recallActive`, `_recallStartTime`, 8 s channel, cancel timer). `StartRecall` roots the hero; `CancelRecall` clears root and shows "Recall cancelled" for 2 s; `CompleteRecall` teleports to own spawn (blue -90,-90, red mirrored) and restores full health and mana. `Update` cancels on movement; `ApplyServerDamage` cancels on damage. No combat value changes.
+- `HeroAbilityInput`: B starts recall; casting Q/E/R/F/1/2 cancels an active recall; registered "Recall (channel 8s)" on B. No other key changes.
+- `ShopPanelUI`: shop toggle moved from B to P (registry + input).
+- `MobaHUDController`, `GameScreensUI`: HUD hints and welcome text updated (P shop, B recall).
+- `RecallBarUI` (new): channel bar titled "Recalling" with seconds left and cancelled line; wired in `BainoviaSceneBuilder`.
+- `MobaSelfTestProbe.RunRealMatch`: recall tests at match start (finish, cancel on hit, cancel on move); prints channel seconds, dist to spawn, HP/mana before/after. Hero selection skips bots.
+- Docs: megaplan key list updated (P shop, B recall).
+
+### What was checked
+- FullBuild: BAINOVIA BUILD SUCCEEDED, Total errors: 0.
+- Probe (realmatchprobe): recall_finished_position PASS dist=0.08, recall_full_hp PASS (400.0->600.0), recall_full_mana PASS (200.0->300.0), recall_cancel_on_damage PASS, recall_cancel_on_move PASS. recall_channel_seconds=8, recall_result_dist_to_spawn=0.08.
+- Screenshot: verify_shots/phase87/recall_bar.png.
+- No temporary debug code in Assets.
+
+### Files touched
+- bainovia-unity/Assets/_Heroes/Movement/NetworkHeroMotor.cs
+- bainovia-unity/Assets/_Heroes/Movement/HeroAbilityInput.cs
+- bainovia-unity/Assets/_UI/HUD/ShopPanelUI.cs
+- bainovia-unity/Assets/_UI/HUD/MobaHUDController.cs
+- bainovia-unity/Assets/_UI/HUD/RecallBarUI.cs (new)
+- bainovia-unity/Assets/_UI/HUD/RecallBarUI.cs.meta (new)
+- bainovia-unity/Assets/Scripts/GameScreensUI.cs
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- Docs/Bainovia_Next_Phases_Megaplan.md
+- verify_shots/phase87/recall_bar.png
