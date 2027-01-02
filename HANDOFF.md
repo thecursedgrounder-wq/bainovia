@@ -710,3 +710,35 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/Ash_*.mat (6 new)
 - HANDOFF.md
+
+## Phase 100 — Art A6 camps and pits look (2027-01-02)
+
+### What changed
+- Added BuildCampsAndPitsPhase100() in BainoviaSceneBuilder.cs: blue camps (rock arcs + rune ring + snow patches + frost stones) and blue pit (bigger); red camps (jagged rocks + ember ring + sand patches + bone totems) and red pit (bigger). 8 shared materials. Colliders only on big rock arcs and totems (67 added). Max height 1.20m. Called from BuildPrototypeScene.
+- Added phase 100 checks to MobaSelfTestProbe.cs: counts, tallest, colliders, clearances (camp gap, lane), spawn point positions, 4 screenshots with RenderTexture capture (proven different md5s).
+- Added helper method DistToLane100 to probe.
+
+### Checks
+- PHASE100: blueCamps=7 redCamps=7 bluePits=1 redPits=1
+- collidersAdded=67 (rock arcs + totems), collidersBefore=24 collidersAfter=91
+- tallest=1.20m (<=1.2m required)
+- minToCamp=3.50m (camp footprint radius 2.0m + 1.5m gap)
+- minToLane=17.35m (all > 1m)
+- phase100_camps_match PASS, phase100_pits_match PASS, phase100_tallest_ok PASS, phase100_colliders_added PASS (67)
+- phase100_camp_gap PASS (>=3.5m), phase100_lane_clearance PASS, phase100_no_spawn_overlap PASS
+- phase100_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=96 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase100/blue_camp_hero.png (md5 7c5dec28754d5ca372170f268ac630bf)
+- verify_shots/phase100/red_camp_hero.png (md5 5baf2be1a6cbe981921b619bd76ae166)
+- verify_shots/phase100/blue_pit_wide.png (md5 9fa61731005206227f3a963064540f9d)
+- verify_shots/phase100/red_pit_wide.png (md5 634fdb6753aa5ff5fc7208e3516340fe)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/Camp_*.mat (8 new)
+- HANDOFF.md

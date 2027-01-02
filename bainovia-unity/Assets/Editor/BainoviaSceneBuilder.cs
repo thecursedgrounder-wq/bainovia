@@ -455,6 +455,7 @@ public static class BainoviaSceneBuilder
         BuildRocksAndCliffsPhase97(); // Phase 97 A3 rocks and cliffs
         BuildIceAndWaterPhase98(); // Phase 98 A4 ice and water
         BuildEmberAndAshPhase99(); // Phase 99 A5 ember and ash
+        BuildCampsAndPitsPhase100(); // Phase 100 A6 camps and pits look
         CreateMobaCamera();        // MainCamera + BainoviaPostFX night grade
 
 
@@ -8128,6 +8129,446 @@ public static class BainoviaSceneBuilder
             float d = Vector2.Distance(mp, c.Point);
 
             if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static void BuildCampsAndPitsPhase100()
+
+    {
+
+        // Phase 100 A6: camps and pits dressing from MobaMap data.
+
+        // Blue: rock arcs + pale blue rune ring + snow patches + frost stones.
+
+        // Red: dark jagged stones + ember ring + sand patches + bone totems.
+
+        // Colliders only on big rock arcs and totems. Max height 1.2m.
+
+
+
+        float campFootprint = 2.0f;
+
+        float campGap = 1.5f;
+
+        float minDist = campFootprint + campGap; // 3.5m
+
+
+
+        Material blueRockMat = MakeStdMaterial("Camp_BlueRock", new Color(0.70f, 0.72f, 0.76f, 1f), 0.1f);
+
+        Material blueRuneMat = MakeStdMaterial("Camp_BlueRune", new Color(0.50f, 0.70f, 0.95f, 1f), 0.6f, new Color(0.30f, 0.50f, 0.90f, 1f));
+
+        Material snowPatchMat = MakeStdMaterial("Camp_SnowPatch", new Color(0.92f, 0.94f, 0.97f, 1f), 0.1f);
+
+        Material frostStoneMat = MakeStdMaterial("Camp_FrostStone", new Color(0.75f, 0.80f, 0.88f, 1f), 0.1f);
+
+        Material redRockMat = MakeStdMaterial("Camp_RedRock", new Color(0.25f, 0.20f, 0.18f, 1f), 0.1f);
+
+        Material redEmberMat = MakeStdMaterial("Camp_RedEmber", new Color(0.90f, 0.40f, 0.15f, 1f), 0.6f, new Color(0.80f, 0.30f, 0.10f, 1f));
+
+        Material sandPatchMat = MakeStdMaterial("Camp_SandPatch", new Color(0.70f, 0.60f, 0.45f, 1f), 0.1f);
+
+        Material totemMat = MakeStdMaterial("Camp_Totem", new Color(0.30f, 0.25f, 0.20f, 1f), 0.1f);
+
+
+
+        int collidersBefore = CountColliders();
+
+        int collidersAdded = 0;
+
+        int blueCampsDressed = 0, redCampsDressed = 0;
+
+        int bluePitsDressed = 0, redPitsDressed = 0;
+
+        float tallest = 0f;
+
+        float minToCamp = float.MaxValue, minToLane = float.MaxValue;
+
+
+
+        var root = new GameObject("CampsAndPitsPhase100");
+
+
+
+        // Helper: place rock arc + dressing around a camp centre.
+
+        // isPit = true -> bigger version.
+
+        // isBlue = true -> blue colours.
+
+        System.Action<Vector2, bool, bool> dressCamp = (centre, isBlue, isPit) =>
+
+        {
+
+            float radius = isPit ? 5.0f : 4.0f;
+
+            int rockCount = isPit ? 4 : 3;
+
+            // Rock arc pieces (collider).
+
+            for (int i = 0; i < rockCount; i++)
+
+            {
+
+                float angle = (360f / rockCount) * i;
+
+                float rad = angle * Mathf.Deg2Rad;
+
+                Vector2 pos = centre + new Vector2(Mathf.Cos(rad) * radius, Mathf.Sin(rad) * radius);
+
+                var rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+                rock.name = isBlue ? "BlueRockArc" : "RedRockArc";
+
+                rock.transform.position = new Vector3(pos.x, 0.6f, pos.y);
+
+                rock.transform.localRotation = Quaternion.Euler(0f, angle, 0f);
+
+                rock.transform.localScale = new Vector3(1.5f, 1.2f, 0.6f);
+
+                rock.GetComponent<MeshRenderer>().sharedMaterial = isBlue ? blueRockMat : redRockMat;
+
+                // Keep collider on big rock arcs.
+
+                collidersAdded++;
+
+                rock.isStatic = true;
+
+                rock.transform.SetParent(root.transform, false);
+
+                if (1.2f > tallest) tallest = 1.2f;
+
+                float dCamp = Vector2.Distance(pos, centre);
+
+                if (dCamp < minToCamp) minToCamp = dCamp;
+
+                float dLane = DistToLanePhase100(pos);
+
+                if (dLane < minToLane) minToLane = dLane;
+
+            }
+
+            // Rune ring / ember ring (ground disk, no collider).
+
+            {
+
+                var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+
+                ring.name = isBlue ? "BlueRuneRing" : "RedEmberRing";
+
+                ring.transform.position = new Vector3(centre.x, 0.01f, centre.y);
+
+                float ringScale = isPit ? 6.0f : 4.0f;
+
+                ring.transform.localScale = new Vector3(ringScale, 0.02f, ringScale);
+
+                ring.GetComponent<MeshRenderer>().sharedMaterial = isBlue ? blueRuneMat : redEmberMat;
+
+                Object.DestroyImmediate(ring.GetComponent<Collider>());
+
+                ring.isStatic = true;
+
+                ring.transform.SetParent(root.transform, false);
+
+                if (0.02f > tallest) tallest = 0.02f;
+
+            }
+
+            // Snow patches / sand patches (no collider).
+
+            int patchCount = isPit ? 3 : 2;
+
+            for (int i = 0; i < patchCount; i++)
+
+            {
+
+                float angle = (360f / patchCount) * i + 30f;
+
+                float rad = angle * Mathf.Deg2Rad;
+
+                float pr = radius - 0.5f;
+
+                Vector2 pos = centre + new Vector2(Mathf.Cos(rad) * pr, Mathf.Sin(rad) * pr);
+
+                var patch = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+                patch.name = isBlue ? "SnowPatch" : "SandPatch";
+
+                patch.transform.position = new Vector3(pos.x, 0.01f, pos.y);
+
+                patch.transform.localScale = new Vector3(1.5f, 0.02f, 1.5f);
+
+                patch.GetComponent<MeshRenderer>().sharedMaterial = isBlue ? snowPatchMat : sandPatchMat;
+
+                Object.DestroyImmediate(patch.GetComponent<Collider>());
+
+                patch.isStatic = true;
+
+                patch.transform.SetParent(root.transform, false);
+
+                if (0.02f > tallest) tallest = 0.02f;
+
+                float dCamp = Vector2.Distance(pos, centre);
+
+                if (dCamp < minToCamp) minToCamp = dCamp;
+
+                float dLane = DistToLanePhase100(pos);
+
+                if (dLane < minToLane) minToLane = dLane;
+
+            }
+
+            // Frost stones (blue) / bone totems (red).
+
+            if (isBlue)
+
+            {
+
+                int stoneCount = isPit ? 4 : 2;
+
+                for (int i = 0; i < stoneCount; i++)
+
+                {
+
+                    float angle = (360f / stoneCount) * i + 60f;
+
+                    float rad = angle * Mathf.Deg2Rad;
+
+                    float sr = radius - 0.3f;
+
+                    Vector2 pos = centre + new Vector2(Mathf.Cos(rad) * sr, Mathf.Sin(rad) * sr);
+
+                    var stone = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+                    stone.name = "FrostStone";
+
+                    stone.transform.position = new Vector3(pos.x, 0.25f, pos.y);
+
+                    stone.transform.localScale = new Vector3(0.4f, 0.5f, 0.4f);
+
+                    stone.GetComponent<MeshRenderer>().sharedMaterial = frostStoneMat;
+
+                    Object.DestroyImmediate(stone.GetComponent<Collider>());
+
+                    stone.isStatic = true;
+
+                    stone.transform.SetParent(root.transform, false);
+
+                    if (0.5f > tallest) tallest = 0.5f;
+
+                    float dCamp = Vector2.Distance(pos, centre);
+
+                    if (dCamp < minToCamp) minToCamp = dCamp;
+
+                    float dLane = DistToLanePhase100(pos);
+
+                    if (dLane < minToLane) minToLane = dLane;
+
+                }
+
+            }
+
+            else
+
+            {
+
+                int totemCount = isPit ? 3 : 2;
+
+                for (int i = 0; i < totemCount; i++)
+
+                {
+
+                    float angle = (360f / totemCount) * i + 45f;
+
+                    float rad = angle * Mathf.Deg2Rad;
+
+                    float tr = radius - 0.4f;
+
+                    Vector2 pos = centre + new Vector2(Mathf.Cos(rad) * tr, Mathf.Sin(rad) * tr);
+
+                    var totem = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+                    totem.name = "BoneTotem";
+
+                    totem.transform.position = new Vector3(pos.x, 0.6f, pos.y);
+
+                    totem.transform.localScale = new Vector3(0.3f, 1.2f, 0.3f);
+
+                    totem.GetComponent<MeshRenderer>().sharedMaterial = totemMat;
+
+                    // Collider on totems.
+
+                    collidersAdded++;
+
+                    totem.isStatic = true;
+
+                    totem.transform.SetParent(root.transform, false);
+
+                    if (1.2f > tallest) tallest = 1.2f;
+
+                    float dCamp = Vector2.Distance(pos, centre);
+
+                    if (dCamp < minToCamp) minToCamp = dCamp;
+
+                    float dLane = DistToLanePhase100(pos);
+
+                    if (dLane < minToLane) minToLane = dLane;
+
+                }
+
+            }
+
+        };
+
+
+
+        // Blue camps.
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            dressCamp(c.Point, true, false);
+
+            blueCampsDressed++;
+
+        }
+
+        // Blue pit (Ancient Spirit at (-48,24)).
+
+        foreach (var p in MobaMap.Pits)
+
+        {
+
+            if (p.Name == "AncientSpirit")
+
+            {
+
+                dressCamp(p.Point, true, true);
+
+                bluePitsDressed++;
+
+            }
+
+        }
+
+        // Red camps (mirror).
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            Vector2 mp = MobaMap.Mirror(c.Point);
+
+            dressCamp(mp, false, false);
+
+            redCampsDressed++;
+
+        }
+
+        // Red pit (Alpha Wolf at (48,-24)).
+
+        foreach (var p in MobaMap.Pits)
+
+        {
+
+            if (p.Name == "AlphaWolf")
+
+            {
+
+                dressCamp(p.Point, false, true);
+
+                redPitsDressed++;
+
+            }
+
+        }
+
+
+
+        int collidersAfter = CountColliders();
+
+
+
+        UnityEngine.Debug.Log($"PHASE100 A6: blueCamps={blueCampsDressed} redCamps={redCampsDressed} bluePits={bluePitsDressed} redPits={redPitsDressed}");
+
+        UnityEngine.Debug.Log($"PHASE100 A6: collidersAdded={collidersAdded} collidersBefore={collidersBefore} collidersAfter={collidersAfter}");
+
+        UnityEngine.Debug.Log($"PHASE100 A6: tallest={tallest:F2}m minToCamp={minToCamp:F2}m minToLane={minToLane:F2}m");
+
+        UnityEngine.Debug.Log($"PHASE100 A6: campFootprintRadius={campFootprint}m gap={campGap}m minRequired={minDist}m");
+
+    }
+
+
+
+    static float DistToLanePhase100(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(p, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(mp, closest);
+
+                if (d < best) best = d;
+
+            }
 
         }
 
