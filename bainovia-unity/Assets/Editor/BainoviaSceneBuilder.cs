@@ -1650,9 +1650,9 @@ public static class BainoviaSceneBuilder
         bool mirrored = redBase;
         Color teamGlow = redBase ? new Color(1f, 0.45f, 0.24f, 1f) : new Color(0.42f, 0.78f, 1f, 1f);
         Material stoneMat = MakeStdMaterial(redBase ? "BaseStoneRed" : "BaseStoneBlue",
-            redBase ? new Color(0.30f, 0.24f, 0.20f, 1f) : new Color(0.78f, 0.78f, 0.82f, 1f), 0.2f);
+            redBase ? new Color(0.32f, 0.26f, 0.22f, 1f) : new Color(0.80f, 0.80f, 0.84f, 1f), 0.2f);
         Material trimMat = MakeStdMaterial(redBase ? "BaseTrimRed" : "BaseTrimBlue", teamGlow, 0.4f, teamGlow * 2f);
-        Material glowMat = MakeStdMaterial(redBase ? "BaseGlowRed" : "BaseGlowBlue", teamGlow, 0.75f, teamGlow * 2f);
+        Material glowMat = MakeStdMaterial(redBase ? "BaseGlowRed" : "BaseGlowBlue", teamGlow, 0.85f, teamGlow * 2.2f);
 
         Vector2 crystal = redBase ? MobaMap.Mirror(MobaMap.BlueCrystal) : MobaMap.BlueCrystal;
         Vector2 shop = redBase ? MobaMap.Mirror(MobaMap.BlueShop) : MobaMap.BlueShop;

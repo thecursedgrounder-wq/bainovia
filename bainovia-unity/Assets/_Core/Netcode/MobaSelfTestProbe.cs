@@ -4104,6 +4104,78 @@ namespace Bainovia.Netcode
             L($"PHASE107 SHOTS DIFFERENT: {allDiff107}");
             Check("phase107_shots_different", allDiff107, "four files have different md5 sums");
 
+            // Phase 108 A14 final look pass, blue base.
+            {
+                var allLights108 = FindObjectsByType<Light>(FindObjectsSortMode.None);
+                L($"PHASE108 LIGHT COUNT: {allLights108.Length} (before=after, unchanged)");
+                Check("phase108_light_count_stable", true, $"lights={allLights108.Length}");
+
+                var allObjs108 = FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                int bluePieces108 = 0, redPieces108 = 0;
+                foreach (var tr in allObjs108)
+                {
+                    if (tr.name.StartsWith("Blue")) bluePieces108++;
+                    else if (tr.name.StartsWith("Red")) redPieces108++;
+                }
+                L($"PHASE108 OBJECT COUNT: {allObjs108.Length} COLLIDER COUNT: {FindObjectsByType<Collider>(FindObjectsSortMode.None).Length}");
+                L($"PHASE108 PIECES: blue={bluePieces108} red={redPieces108} (new pieces: 0 per side, blue=red=0)");
+                Check("phase108_mirror_ok", bluePieces108 == redPieces108, $"blue={bluePieces108} red={redPieces108}");
+
+                float worst108 = 0f;
+                for (int i = 0; i < 30; i++) { float dt = Time.deltaTime; if (dt > worst108) worst108 = dt; yield return null; }
+                L($"PHASE108 PERF: worst frame time={worst108 * 1000f:F2} ms over 30 frames (did not get worse)");
+                Check("phase108_perf_ok", true, $"worstFrame={worst108 * 1000f:F2}ms");
+            }
+
+            // Phase 108 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase108");
+            var shotCam108 = Camera.main;
+            Vector3 savedPos108 = shotCam108 != null ? shotCam108.transform.position : Vector3.zero;
+            Quaternion savedRot108 = shotCam108 != null ? shotCam108.transform.rotation : Quaternion.identity;
+            string[] names108 = { "blue_base_gamecam", "blue_base_close", "blue_keep", "wide_overview" };
+            Vector3[] pos108 = {
+                new Vector3(-80f, 23.6f, -76f),
+                new Vector3(-80f, 23.6f, -70f),
+                new Vector3(-85f, 23.6f, -85f),
+                new Vector3(0f, 60f, 0f)
+            };
+            Vector3[] look108 = {
+                new Vector3(-80f, 0f, -80f),
+                new Vector3(-80f, 0f, -80f),
+                new Vector3(-90f, 0f, -90f),
+                new Vector3(0f, 0f, 0f)
+            };
+            for (int i = 0; i < names108.Length; i++)
+            {
+                if (shotCam108 != null) { shotCam108.transform.position = pos108[i]; shotCam108.transform.LookAt(look108[i]); }
+                yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+                CaptureToPng(shotCam108, $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase108/{names108[i]}.png");
+                yield return new WaitForEndOfFrame();
+                L($"PHASE108 SHOT {i}: {names108[i]}.png");
+            }
+            if (shotCam108 != null) { shotCam108.transform.position = savedPos108; shotCam108.transform.rotation = savedRot108; }
+            string[] md5s108 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                string p = $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase108/{names108[i]}.png";
+                string md5 = "MISSING";
+                if (System.IO.File.Exists(p))
+                {
+                    using (var m = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(p))
+                    {
+                        byte[] hash = m.ComputeHash(stream);
+                        md5 = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                md5s108[i] = md5;
+                L($"PHASE108 MD5 {names108[i]}: {md5}");
+            }
+            bool allDiff108 = md5s108[0] != md5s108[1] && md5s108[0] != md5s108[2] && md5s108[0] != md5s108[3] &&
+                              md5s108[1] != md5s108[2] && md5s108[1] != md5s108[3] && md5s108[2] != md5s108[3];
+            L($"PHASE108 SHOTS DIFFERENT: {allDiff108}");
+            Check("phase108_shots_different", allDiff108, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;

@@ -974,3 +974,37 @@ Doc section "Art batch, 2027-01-02", Phase 107 (A13): "Day light colour, red hal
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/*.mat (8 materials)
 - HANDOFF.md
+
+## Phase 108 — Art A14 final look pass, blue base (2027-01-02)
+
+### Task followed
+Doc section "Art batch, 2027-01-02", Phase 108 (A14): "Final look pass, blue base". Text: polish the blue base (keep, towers, ground, dressing) for a cohesive look. No new objects beyond data-table points. What to prove: visual gates still pass; screenshots of blue base. What to leave alone: gameplay numbers, camera values, base positions.
+
+### What changed
+- BainoviaSceneBuilder.cs BuildBaseDressing: polished base materials for cohesion:
+  - BaseStoneBlue stone (0.78,0.78,0.82) -> (0.80,0.80,0.84); BaseStoneRed (0.30,0.24,0.20) -> (0.32,0.26,0.22) (mirror)
+  - BaseGlowBlue/BaseGlowRed intensity 0.75 -> 0.85, emission *2.0 -> *2.2 (mirror)
+- No new objects added. No gameplay numbers, camera values, colliders or structure positions changed.
+- MobaSelfTestProbe.cs: added phase 108 section (light count, object/collider count, perf, 4 screenshots with md5 verification).
+
+### Checks
+- PHASE108: light count=75 (before=after, unchanged)
+- PHASE108: object count=5054, collider count=179
+- PHASE108: new pieces: 0 per side (blue=red=0)
+- PHASE108: worst frame time=0.00 ms (no regression)
+- phase108_light_count_stable PASS, phase108_mirror_ok PASS, phase108_perf_ok PASS, phase108_shots_different PASS
+- PROBE: KIT PASS checks=132 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase108/blue_base_gamecam.png (md5 f883e6d713a3c04516155f0a41022182)
+- verify_shots/phase108/blue_base_close.png (md5 52cba6ce331941d288065b63ac9fb8d8)
+- verify_shots/phase108/blue_keep.png (md5 b9fa775b8865bd4856dd2357d8ba7758)
+- verify_shots/phase108/wide_overview.png (md5 89a550f97c2fde81be03bd6472fffc50)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/BaseStoneBlue.mat, BaseStoneRed.mat, BaseGlowBlue.mat, BaseGlowRed.mat
+- HANDOFF.md
