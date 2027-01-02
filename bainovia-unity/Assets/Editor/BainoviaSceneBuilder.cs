@@ -452,6 +452,7 @@ public static class BainoviaSceneBuilder
         CreateMobaArena();         // MobaMap, hero/minion/spawner/tower prefabs, NetworkManager
         BuildGroundDetailPhase95(); // Phase 95 A1 ground detail (cliff edges, rock groups, ice/cracked)
         BuildTreesAndBushesPhase96(); // Phase 96 A2 trees and bushes
+        BuildRocksAndCliffsPhase97(); // Phase 97 A3 rocks and cliffs
         CreateMobaCamera();        // MainCamera + BainoviaPostFX night grade
 
 
@@ -6927,6 +6928,544 @@ public static class BainoviaSceneBuilder
         if (p.x >= MobaMap.KeepMin && p.x <= MobaMap.KeepMax && p.y >= MobaMap.KeepMin && p.y <= MobaMap.KeepMax)
 
         {
+
+            return Mathf.Min(xDist, zDist);
+
+        }
+
+        float dx = Mathf.Max(MobaMap.KeepMin - p.x, 0f, p.x - MobaMap.KeepMax);
+
+        float dz = Mathf.Max(MobaMap.KeepMin - p.y, 0f, p.y - MobaMap.KeepMax);
+
+        return Mathf.Sqrt(dx * dx + dz * dz);
+
+    }
+
+
+
+    static void BuildRocksAndCliffsPhase97()
+
+    {
+
+        // Phase 97 A3: rocks and cliffs from data table in MobaMap.
+
+        // Blue: pale stone boulders (blue ice face) + stepped ledges + cliff faces.
+
+        // Red: jagged dark rock (rust tint) + ledges + cliff faces.
+
+        // One shared material per kind. No colliders. Red twin = Mirror.
+
+
+
+        Material boulderMat = MakeStdMaterial("Rock_Boulder", new Color(0.72f, 0.74f, 0.78f, 1f), 0.1f);
+
+        Material iceFaceMat = MakeStdMaterial("Rock_IceFace", new Color(0.60f, 0.75f, 0.90f, 1f), 0.6f);
+
+        Material ledgeMat = MakeStdMaterial("Rock_Ledge", new Color(0.60f, 0.62f, 0.66f, 1f), 0.1f);
+
+        Material jaggedMat = MakeStdMaterial("Rock_Jagged", new Color(0.25f, 0.22f, 0.20f, 1f), 0.1f);
+
+        Material rustMat = MakeStdMaterial("Rock_Rust", new Color(0.55f, 0.30f, 0.20f, 1f), 0.1f);
+
+        Material cliffMat = MakeStdMaterial("Rock_CliffFace", new Color(0.40f, 0.40f, 0.42f, 1f), 0.1f);
+
+
+
+        int collidersBefore = CountColliders();
+
+        int blueBoulders = 0, redBoulders = 0;
+
+        int blueLedges = 0, redLedges = 0;
+
+        int blueCliffs = 0, redCliffs = 0;
+
+        float minLane = float.MaxValue, minCamp = float.MaxValue;
+
+        float minPit = float.MaxValue, minGate = float.MaxValue, minBase = float.MaxValue;
+
+
+
+        var root = new GameObject("RocksAndCliffsPhase97");
+
+
+
+        // Boulders.
+
+        foreach (var pt in MobaMap.BlueBoulders)
+
+        {
+
+            // Blue: pale stone boulder with blue ice face.
+
+            var bRoot = new GameObject("Boulder");
+
+            bRoot.transform.SetParent(root.transform, false);
+
+            bRoot.transform.position = new Vector3(pt.x, 0f, pt.y);
+
+            // Main body (stretched cube).
+
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            body.name = "Body";
+
+            body.transform.SetParent(bRoot.transform, false);
+
+            body.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+
+            body.transform.localRotation = Quaternion.Euler(0f, pt.x * 7f, 0f);
+
+            body.transform.localScale = new Vector3(2.5f, 1.2f, 2.0f);
+
+            body.GetComponent<MeshRenderer>().sharedMaterial = boulderMat;
+
+            Object.DestroyImmediate(body.GetComponent<Collider>());
+
+            // Ice face (small cube on one side).
+
+            var ice = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            ice.name = "IceFace";
+
+            ice.transform.SetParent(bRoot.transform, false);
+
+            ice.transform.localPosition = new Vector3(1.0f, 0.6f, 0f);
+
+            ice.transform.localScale = new Vector3(0.3f, 1.0f, 1.8f);
+
+            ice.GetComponent<MeshRenderer>().sharedMaterial = iceFaceMat;
+
+            Object.DestroyImmediate(ice.GetComponent<Collider>());
+
+            bRoot.isStatic = true;
+
+            blueBoulders++;
+
+            // Red twin: jagged dark rock with rust tint.
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var rRoot = new GameObject("JaggedRock");
+
+            rRoot.transform.SetParent(root.transform, false);
+
+            rRoot.transform.position = new Vector3(mp.x, 0f, mp.y);
+
+            var rBody = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            rBody.name = "Body";
+
+            rBody.transform.SetParent(rRoot.transform, false);
+
+            rBody.transform.localPosition = new Vector3(0f, 0.7f, 0f);
+
+            rBody.transform.localRotation = Quaternion.Euler(15f, mp.x * 5f, -10f);
+
+            rBody.transform.localScale = new Vector3(2.0f, 1.4f, 1.6f);
+
+            rBody.GetComponent<MeshRenderer>().sharedMaterial = jaggedMat;
+
+            Object.DestroyImmediate(rBody.GetComponent<Collider>());
+
+            // Rust face.
+
+            var rust = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            rust.name = "RustFace";
+
+            rust.transform.SetParent(rRoot.transform, false);
+
+            rust.transform.localPosition = new Vector3(-0.8f, 0.7f, 0.3f);
+
+            rust.transform.localScale = new Vector3(0.3f, 1.2f, 1.2f);
+
+            rust.GetComponent<MeshRenderer>().sharedMaterial = rustMat;
+
+            Object.DestroyImmediate(rust.GetComponent<Collider>());
+
+            rRoot.isStatic = true;
+
+            redBoulders++;
+
+            // Clearance (blue side).
+
+            float lc = DistToLanePhase97(pt);
+
+            float cc = DistToCampPhase97(pt);
+
+            float pc = DistToPitPhase97(pt);
+
+            float gc = DistToGatePhase97(pt);
+
+            float bc = DistToBaseEdgePhase97(pt);
+
+            TrackMin(ref minLane, lc); TrackMin(ref minCamp, cc); TrackMin(ref minPit, pc); TrackMin(ref minGate, gc); TrackMin(ref minBase, bc);
+
+        }
+
+
+
+        // Ledges.
+
+        foreach (var pt in MobaMap.BlueLedges)
+
+        {
+
+            // Blue: stepped stone ledge.
+
+            var ledgeRoot = new GameObject("Ledge");
+
+            ledgeRoot.transform.SetParent(root.transform, false);
+
+            ledgeRoot.transform.position = new Vector3(pt.x, 0f, pt.y);
+
+            for (int s = 0; s < 2; s++)
+
+            {
+
+                var step = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+                step.name = "Step" + s;
+
+                step.transform.SetParent(ledgeRoot.transform, false);
+
+                step.transform.localPosition = new Vector3(0f, 0.15f + s * 0.2f, s * 0.6f);
+
+                step.transform.localScale = new Vector3(2.0f - s * 0.3f, 0.3f, 1.2f - s * 0.2f);
+
+                step.GetComponent<MeshRenderer>().sharedMaterial = ledgeMat;
+
+                Object.DestroyImmediate(step.GetComponent<Collider>());
+
+            }
+
+            ledgeRoot.isStatic = true;
+
+            blueLedges++;
+
+            // Red twin: stepped ledge (same shape, rust-tinted).
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var rLedgeRoot = new GameObject("LedgeRed");
+
+            rLedgeRoot.transform.SetParent(root.transform, false);
+
+            rLedgeRoot.transform.position = new Vector3(mp.x, 0f, mp.y);
+
+            for (int s = 0; s < 2; s++)
+
+            {
+
+                var step = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+                step.name = "Step" + s;
+
+                step.transform.SetParent(rLedgeRoot.transform, false);
+
+                step.transform.localPosition = new Vector3(0f, 0.15f + s * 0.2f, s * 0.6f);
+
+                step.transform.localScale = new Vector3(2.0f - s * 0.3f, 0.3f, 1.2f - s * 0.2f);
+
+                step.GetComponent<MeshRenderer>().sharedMaterial = rustMat;
+
+                Object.DestroyImmediate(step.GetComponent<Collider>());
+
+            }
+
+            rLedgeRoot.isStatic = true;
+
+            redLedges++;
+
+            float lc = DistToLanePhase97(pt);
+
+            float cc = DistToCampPhase97(pt);
+
+            float pc = DistToPitPhase97(pt);
+
+            float gc = DistToGatePhase97(pt);
+
+            float bc = DistToBaseEdgePhase97(pt);
+
+            TrackMin(ref minLane, lc); TrackMin(ref minCamp, cc); TrackMin(ref minPit, pc); TrackMin(ref minGate, gc); TrackMin(ref minBase, bc);
+
+        }
+
+
+
+        // Cliff faces along outer jungle boundary.
+
+        foreach (var pt in MobaMap.BlueCliffFaces)
+
+        {
+
+            // Blue: tall cliff face.
+
+            var cliff = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            cliff.name = "CliffFace";
+
+            cliff.transform.position = new Vector3(pt.x, 1.5f, pt.y);
+
+            cliff.transform.localScale = new Vector3(1.0f, 3.0f, 4.0f);
+
+            cliff.GetComponent<MeshRenderer>().sharedMaterial = cliffMat;
+
+            Object.DestroyImmediate(cliff.GetComponent<Collider>());
+
+            cliff.isStatic = true;
+
+            cliff.transform.SetParent(root.transform, false);
+
+            blueCliffs++;
+
+            // Red twin.
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var rCliff = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            rCliff.name = "CliffFaceRed";
+
+            rCliff.transform.position = new Vector3(mp.x, 1.5f, mp.y);
+
+            rCliff.transform.localScale = new Vector3(1.0f, 3.0f, 4.0f);
+
+            rCliff.GetComponent<MeshRenderer>().sharedMaterial = cliffMat;
+
+            Object.DestroyImmediate(rCliff.GetComponent<Collider>());
+
+            rCliff.isStatic = true;
+
+            rCliff.transform.SetParent(root.transform, false);
+
+            redCliffs++;
+
+            float lc = DistToLanePhase97(pt);
+
+            float cc = DistToCampPhase97(pt);
+
+            float pc = DistToPitPhase97(pt);
+
+            float gc = DistToGatePhase97(pt);
+
+            float bc = DistToBaseEdgePhase97(pt);
+
+            TrackMin(ref minLane, lc); TrackMin(ref minCamp, cc); TrackMin(ref minPit, pc); TrackMin(ref minGate, gc); TrackMin(ref minBase, bc);
+
+        }
+
+
+
+        int collidersAfter = CountColliders();
+
+
+
+        UnityEngine.Debug.Log($"PHASE97 A3: blueBoulders={blueBoulders} redBoulders={redBoulders} blueLedges={blueLedges} redLedges={redLedges} blueCliffs={blueCliffs} redCliffs={redCliffs}");
+
+        UnityEngine.Debug.Log($"PHASE97 A3: minLane={minLane:F2}m minCamp={minCamp:F2}m minPit={minPit:F2}m minGate={minGate:F2}m minBase={minBase:F2}m");
+
+        UnityEngine.Debug.Log($"PHASE97 A3: collidersBefore={collidersBefore} collidersAfter={collidersAfter} unchanged={collidersBefore == collidersAfter}");
+
+        UnityEngine.Debug.Log($"PHASE97 A3: totalAdded={blueBoulders + redBoulders + blueLedges + redLedges + blueCliffs + redCliffs}");
+
+    }
+
+
+
+    static void TrackMin(ref float current, float val)
+
+    {
+
+        if (val < current) current = val;
+
+    }
+
+
+
+    static float DistToLanePhase97(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(p, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(mp, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToCampPhase97(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(p, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(mp, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToPitPhase97(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var pit in MobaMap.Pits)
+
+        {
+
+            float d = Vector2.Distance(p, pit.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var pit in MobaMap.Pits)
+
+        {
+
+            float d = Vector2.Distance(mp, pit.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToGatePhase97(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var g in MobaMap.BlueGates)
+
+        {
+
+            float d = Vector2.Distance(p, g);
+
+            if (d < best) best = d;
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var g in MobaMap.BlueGates)
+
+        {
+
+            float d = Vector2.Distance(mp, g);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToBaseEdgePhase97(Vector2 p)
+
+    {
+
+        if (p.x >= MobaMap.KeepMin && p.x <= MobaMap.KeepMax && p.y >= MobaMap.KeepMin && p.y <= MobaMap.KeepMax)
+
+        {
+
+            float xDist = Mathf.Min(Mathf.Abs(p.x - MobaMap.KeepMin), Mathf.Abs(p.x - MobaMap.KeepMax));
+
+            float zDist = Mathf.Min(Mathf.Abs(p.y - MobaMap.KeepMin), Mathf.Abs(p.y - MobaMap.KeepMax));
 
             return Mathf.Min(xDist, zDist);
 

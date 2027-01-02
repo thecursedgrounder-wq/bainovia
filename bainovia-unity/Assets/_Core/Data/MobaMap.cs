@@ -222,6 +222,36 @@ namespace Bainovia.Data
             new Vector2(-10f, -55f)
         };
 
+        // Phase 97 A3 rocks and cliffs (blue half only; red twin = Mirror).
+        // Pale stone boulders with blue ice face (blue) / jagged dark rock with rust tint (red).
+        public static readonly Vector2[] BlueBoulders =
+        {
+            new Vector2(-72f, -28f),
+            new Vector2(-58f, -42f),
+            new Vector2(-45f, -55f),
+            new Vector2(-30f, -35f),
+            new Vector2(-15f, -60f),
+            new Vector2(5f, -48f)
+        };
+
+        // Low stepped stone ledges near wood edges.
+        public static readonly Vector2[] BlueLedges =
+        {
+            new Vector2(-68f, -12f),
+            new Vector2(-48f, -30f),
+            new Vector2(-28f, -50f),
+            new Vector2(-8f, -40f)
+        };
+
+        // Taller cliff faces along outer jungle boundary.
+        public static readonly Vector2[] BlueCliffFaces =
+        {
+            new Vector2(-92f, -30f),
+            new Vector2(-92f, 10f),
+            new Vector2(-60f, -92f),
+            new Vector2(-30f, -92f)
+        };
+
         public static Vector2 Mirror(Vector2 p) => new Vector2(-p.x, -p.y);
 
         public static bool IsInShopRange(Vector3 pos)

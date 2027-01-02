@@ -3067,6 +3067,112 @@ namespace Bainovia.Netcode
             L($"PHASE96 SHOTS DIFFERENT: {allDiff96}");
             Check("phase96_shots_different", allDiff96, "four files have different md5 sums");
 
+            // Phase 97 A3 rocks and cliffs checks.
+            {
+                var rc = GameObject.Find("RocksAndCliffsPhase97");
+                int blueBoulders = 0, redBoulders = 0, blueLedges = 0, redLedges = 0, blueCliffs = 0, redCliffs = 0;
+                if (rc != null)
+                {
+                    foreach (Transform t in rc.transform)
+                    {
+                        if (t.name == "Boulder") blueBoulders++;
+                        else if (t.name == "JaggedRock") redBoulders++;
+                        else if (t.name == "Ledge") blueLedges++;
+                        else if (t.name == "LedgeRed") redLedges++;
+                        else if (t.name == "CliffFace") blueCliffs++;
+                        else if (t.name == "CliffFaceRed") redCliffs++;
+                    }
+                }
+                L($"PHASE97 COUNTS: blueBoulders={blueBoulders} redBoulders={redBoulders} blueLedges={blueLedges} redLedges={redLedges} blueCliffs={blueCliffs} redCliffs={redCliffs}");
+                Check("phase97_boulders_match", blueBoulders == redBoulders && blueBoulders > 0, $"blue={blueBoulders} red={redBoulders}");
+                Check("phase97_ledges_match", blueLedges == redLedges && blueLedges > 0, $"blue={blueLedges} red={redLedges}");
+                Check("phase97_cliffs_match", blueCliffs == redCliffs && blueCliffs > 0, $"blue={blueCliffs} red={redCliffs}");
+
+                float minLane = float.MaxValue, minCamp = float.MaxValue, minPit = float.MaxValue, minGate = float.MaxValue, minBase = float.MaxValue;
+                foreach (var pt in MobaMap.BlueBoulders)
+                {
+                    float lc = DistToLane97(pt), cc = DistToCamp97(pt), pc = DistToPit97(pt), gc = DistToGate97(pt), bc = DistToBaseEdge97(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc; if (pc < minPit) minPit = pc; if (gc < minGate) minGate = gc; if (bc < minBase) minBase = bc;
+                }
+                foreach (var pt in MobaMap.BlueLedges)
+                {
+                    float lc = DistToLane97(pt), cc = DistToCamp97(pt), pc = DistToPit97(pt), gc = DistToGate97(pt), bc = DistToBaseEdge97(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc; if (pc < minPit) minPit = pc; if (gc < minGate) minGate = gc; if (bc < minBase) minBase = bc;
+                }
+                foreach (var pt in MobaMap.BlueCliffFaces)
+                {
+                    float lc = DistToLane97(pt), cc = DistToCamp97(pt), pc = DistToPit97(pt), gc = DistToGate97(pt), bc = DistToBaseEdge97(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc; if (pc < minPit) minPit = pc; if (gc < minGate) minGate = gc; if (bc < minBase) minBase = bc;
+                }
+                L($"PHASE97 CLEARANCE: minLane={minLane:F2}m minCamp={minCamp:F2}m minPit={minPit:F2}m minGate={minGate:F2}m minBase={minBase:F2}m");
+                Check("phase97_lane_clearance", minLane > 1f, $"minLane={minLane:F2}m");
+                Check("phase97_camp_clearance", minCamp > 1f, $"minCamp={minCamp:F2}m");
+                Check("phase97_pit_clearance", minPit > 1f, $"minPit={minPit:F2}m");
+                Check("phase97_gate_clearance", minGate > 1f, $"minGate={minGate:F2}m");
+                Check("phase97_base_clearance", minBase > 1f, $"minBase={minBase:F2}m");
+
+                int rcColliders = (rc != null) ? rc.GetComponentsInChildren<Collider>().Length : 0;
+                L($"PHASE97 COLLIDERS: {rcColliders}");
+                Check("phase97_no_colliders", rcColliders == 0, $"colliders={rcColliders}");
+
+                int totalAdded = blueBoulders + redBoulders + blueLedges + redLedges + blueCliffs + redCliffs;
+                L($"PHASE97 TOTAL ADDED: {totalAdded}");
+            }
+
+            // Phase 97 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97");
+            var shotCam97 = Camera.main;
+            Vector3 savedPos97 = shotCam97 != null ? shotCam97.transform.position : Vector3.zero;
+            Quaternion savedRot97 = shotCam97 != null ? shotCam97.transform.rotation : Quaternion.identity;
+            // 1: blue rock group from above.
+            if (shotCam97 != null) { shotCam97.transform.position = new Vector3(-60f, 40f, -40f); shotCam97.transform.LookAt(new Vector3(-60f, 0f, -40f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam97, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/blue_rock.png");
+            yield return new WaitForEndOfFrame();
+            // 2: red rock group from above.
+            if (shotCam97 != null) { shotCam97.transform.position = new Vector3(60f, 40f, 40f); shotCam97.transform.LookAt(new Vector3(60f, 0f, 40f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam97, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/red_rock.png");
+            yield return new WaitForEndOfFrame();
+            // 3: cliff line view from hero camera.
+            if (shotCam97 != null) { shotCam97.transform.position = new Vector3(-80f, 5f, -20f); shotCam97.transform.LookAt(new Vector3(-90f, 1.5f, -30f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam97, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/cliff_line.png");
+            yield return new WaitForEndOfFrame();
+            // 4: top view of whole jungle.
+            if (shotCam97 != null) { shotCam97.transform.position = new Vector3(0f, 80f, 0f); shotCam97.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam97, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/jungle_top.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam97 != null) { shotCam97.transform.position = savedPos97; shotCam97.transform.rotation = savedRot97; }
+            // Print md5s.
+            string[] paths97 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/blue_rock.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/red_rock.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/cliff_line.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase97/jungle_top.png"
+            };
+            string[] md5s97 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths97[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths97[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s97[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s97[i] = "MISSING";
+                L($"PHASE97 SHOT {i}: {paths97[i]} md5={md5s97[i]}");
+            }
+            bool allDiff97 = md5s97[0] != md5s97[1] && md5s97[0] != md5s97[2] && md5s97[0] != md5s97[3] &&
+                             md5s97[1] != md5s97[2] && md5s97[1] != md5s97[3] && md5s97[2] != md5s97[3];
+            L($"PHASE97 SHOTS DIFFERENT: {allDiff97}");
+            Check("phase97_shots_different", allDiff97, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
@@ -3376,6 +3482,105 @@ namespace Bainovia.Netcode
         }
 
         static float DistToBaseEdge96(Vector2 p)
+        {
+            if (p.x >= MobaMap.KeepMin && p.x <= MobaMap.KeepMax && p.y >= MobaMap.KeepMin && p.y <= MobaMap.KeepMax)
+            {
+                float xDist = Mathf.Min(Mathf.Abs(p.x - MobaMap.KeepMin), Mathf.Abs(p.x - MobaMap.KeepMax));
+                float zDist = Mathf.Min(Mathf.Abs(p.y - MobaMap.KeepMin), Mathf.Abs(p.y - MobaMap.KeepMax));
+                return Mathf.Min(xDist, zDist);
+            }
+            float dx = Mathf.Max(MobaMap.KeepMin - p.x, 0f, p.x - MobaMap.KeepMax);
+            float dz = Mathf.Max(MobaMap.KeepMin - p.y, 0f, p.y - MobaMap.KeepMax);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        static float DistToLane97(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var lane in MobaMap.BlueLanes)
+            {
+                Vector2[] pts = lane.BluePoints;
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    Vector2 a = pts[i], b = pts[i + 1];
+                    Vector2 ab = b - a;
+                    float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+                    t = Mathf.Clamp01(t);
+                    Vector2 closest = a + ab * t;
+                    float d = Vector2.Distance(p, closest);
+                    if (d < best) best = d;
+                }
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var lane in MobaMap.BlueLanes)
+            {
+                Vector2[] pts = lane.BluePoints;
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    Vector2 a = pts[i], b = pts[i + 1];
+                    Vector2 ab = b - a;
+                    float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+                    t = Mathf.Clamp01(t);
+                    Vector2 closest = a + ab * t;
+                    float d = Vector2.Distance(mp, closest);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        }
+
+        static float DistToCamp97(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(p, c.Point);
+                if (d < best) best = d;
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(mp, c.Point);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        static float DistToPit97(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var pit in MobaMap.Pits)
+            {
+                float d = Vector2.Distance(p, pit.Point);
+                if (d < best) best = d;
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var pit in MobaMap.Pits)
+            {
+                float d = Vector2.Distance(mp, pit.Point);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        static float DistToGate97(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var g in MobaMap.BlueGates)
+            {
+                float d = Vector2.Distance(p, g);
+                if (d < best) best = d;
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var g in MobaMap.BlueGates)
+            {
+                float d = Vector2.Distance(mp, g);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        static float DistToBaseEdge97(Vector2 p)
         {
             if (p.x >= MobaMap.KeepMin && p.x <= MobaMap.KeepMax && p.y >= MobaMap.KeepMin && p.y <= MobaMap.KeepMax)
             {

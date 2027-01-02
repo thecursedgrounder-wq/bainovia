@@ -615,3 +615,34 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/Tree_*.mat (7 new)
 - HANDOFF.md
+
+## Phase 97 — Art A3 rocks and cliffs (2027-01-02)
+
+### What changed
+- Added data tables to MobaMap.cs: BlueBoulders (6), BlueLedges (4), BlueCliffFaces (4). Red twins computed via Mirror.
+- Added BuildRocksAndCliffsPhase97() in BainoviaSceneBuilder.cs: pale stone boulders with blue ice face (blue) / jagged dark rock with rust tint (red); stepped stone ledges (blue) / rust-tinted ledges (red); tall cliff faces along jungle boundary. 6 shared materials. No colliders. Called from BuildPrototypeScene.
+- Added phase 97 checks to MobaSelfTestProbe.cs: counts, clearances (lane/camp/pit/gate/base), colliders, 4 screenshots with RenderTexture capture (proven different md5s).
+- Added helper methods DistToLane97, DistToCamp97, DistToPit97, DistToGate97, DistToBaseEdge97 to both builder and probe.
+
+### Checks
+- PHASE97: blueBoulders=6 redBoulders=6 blueLedges=4 redLedges=4 blueCliffs=4 redCliffs=4 (total 28)
+- minLane=2.00m minCamp=10.63m minPit=41.18m minGate=5.39m minBase=5.00m (all > 1m)
+- collidersBefore=24 collidersAfter=24 unchanged=True
+- phase97_boulders/ledges/cliffs_match PASS, phase97_lane/camp/pit/gate/base_clearance PASS, phase97_no_colliders PASS
+- phase97_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=69 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase97/blue_rock.png (md5 fc83a2f9f7ac7a4fe0a4395a74d703f0)
+- verify_shots/phase97/red_rock.png (md5 219499e16f0756d4de762c6b35fd797a)
+- verify_shots/phase97/cliff_line.png (md5 baf4c6369e4c6f337f19428f2b16699a)
+- verify_shots/phase97/jungle_top.png (md5 239726300b1f474e75cfa0dffd8c8bcf)
+
+### Files touched
+- bainovia-unity/Assets/_Core/Data/MobaMap.cs
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/Rock_*.mat (6 new)
+- HANDOFF.md
