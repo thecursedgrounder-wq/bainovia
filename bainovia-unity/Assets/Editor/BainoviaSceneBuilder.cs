@@ -13699,9 +13699,9 @@ public static class BainoviaSceneBuilder
 
 
 
-        // ---------------- bottom right: minimap + items under minimap ----------------
+        // ---------------- top right: minimap (League style) ----------------
 
-        var brPanel = MakeImage(rt, "BottomRightPanel", new Color(0,0,0,0f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-127, 177), new Vector2(230, 330));
+        var brPanel = MakeImage(rt, "BottomRightPanel", new Color(0,0,0,0f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-127, -127), new Vector2(230, 230));
 
         // minimap on top (square, bottom-right with a 12 px margin)
 
@@ -13715,9 +13715,9 @@ public static class BainoviaSceneBuilder
 
         BuildMinimap(minimap);
 
-        // items under minimap
+        // items + gold at top left (League style)
 
-        var itemsPanel = MakeImage((RectTransform)brPanel.transform, "ItemsPanel", new Color(0,0,0,0f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-115, 46), new Vector2(230, 92));
+        var itemsPanel = MakeImage(rt, "ItemsPanel", new Color(0,0,0,0f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(127, -60), new Vector2(260, 92));
 
         for (int i = 0; i < 6; i++)
 
@@ -13731,21 +13731,27 @@ public static class BainoviaSceneBuilder
 
             StylePanel(slot, new Color(0.5f, 0.6f, 0.8f, 0.6f));
 
+            var iname = MakeText((RectTransform)slot.transform, "ItemName" + i, "", 8, labelColor, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+
+            AddTextOutline(iname, 0.5f);
+
         }
 
         var ward = MakeImage((RectTransform)itemsPanel.transform, "WardSlot", new Color(0.06f, 0.08f, 0.14f, 0.95f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-30, 24), new Vector2(40, 40));
 
         StylePanel(ward, new Color(0.5f, 0.6f, 0.8f, 0.6f));
 
-        var goldTxt = MakeText((RectTransform)brPanel.transform, "GoldCount", "0 g", 14, new Color(1f, 0.85f, 0.3f, 1f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-57, 106), new Vector2(90, 20), TextAnchor.MiddleRight);
+        var goldTxt = MakeText((RectTransform)itemsPanel.transform, "GoldCount", "0 g", 14, new Color(1f, 0.85f, 0.3f, 1f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-30, -20), new Vector2(90, 20), TextAnchor.MiddleRight);
 
         AddTextOutline(goldTxt, 0.8f);
+
+        var shopKey = MakeText((RectTransform)itemsPanel.transform, "ShopKey", "P: Shop", 11, labelColor, new Vector2(0, 0), new Vector2(0, 0), new Vector2(60, 16), new Vector2(80, 16), TextAnchor.MiddleCenter);
 
 
 
         // ---------------- bottom left: hero bar ----------------
 
-        var heroBar = MakeImage(rt, "HeroBar", panelBg, new Vector2(0, 0), new Vector2(0, 0), new Vector2(242, 92), new Vector2(460, 160));
+        var heroBar = MakeImage(rt, "HeroBar", panelBg, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 120), new Vector2(460, 160));
 
         StylePanel(heroBar, gold);
 
@@ -13823,6 +13829,10 @@ public static class BainoviaSceneBuilder
 
             AddTextOutline(key, 0.8f);
 
+            var aname = MakeText((RectTransform)slot.transform, "AbilityName" + i, "", 9, labelColor, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -4), new Vector2(58, 14), TextAnchor.UpperCenter);
+
+            AddTextOutline(aname, 0.6f);
+
             var lvl = MakeText((RectTransform)slot.transform, "Level" + i, "1", 10, labelColor, new Vector2(1,1), new Vector2(1,1), new Vector2(-12, -10), new Vector2(16, 14), TextAnchor.MiddleCenter);
 
             AddTextOutline(lvl, 0.8f);
@@ -13851,9 +13861,13 @@ public static class BainoviaSceneBuilder
 
             StylePanel(slot, new Color(0.5f, 0.6f, 0.8f, 0.6f));
 
-            var key = MakeText((RectTransform)slot.transform, "SpellKey" + i, (i==0?"D":"F"), 13, gold, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
+            var key = MakeText((RectTransform)slot.transform, "SpellKey" + i, (i==0?"1":"2"), 13, gold, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, TextAnchor.MiddleCenter);
 
             AddTextOutline(key, 0.8f);
+
+            var sname = MakeText((RectTransform)slot.transform, "SpellName" + i, (i==0?"Flash":"Cinder"), 9, labelColor, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(50, 14), TextAnchor.LowerCenter);
+
+            AddTextOutline(sname, 0.6f);
 
             var cd = MakeImage((RectTransform)slot.transform, "SpellCD" + i, new Color(0,0,0,0.65f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 

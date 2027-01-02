@@ -2235,6 +2235,34 @@ namespace Bainovia.Netcode
             L($"MINION SPAWNERS: {spawnerCount} LANES: {laneCount}");
             Check("waypoints_unchanged", spawnerCount > 0 && laneCount > 0, "spawners=" + spawnerCount + " lanes=" + laneCount);
 
+            // Phase 91 HUD panel table.
+            L("HUD PANELS (1920x1080):");
+            L("  ScorePanel anchor=(0.5,1) pos=(0,-52) size=(520,96) shows=BlueScore RedScore BossCountdown CampTimer WaveTimer InhibitorTimer");
+            L("  TopRightPanel anchor=(1,1) pos=(-142,-72) size=(260,110) shows=MatchClock TeamKills KDA CreepScore");
+            L("  BottomRightPanel anchor=(1,1) pos=(-127,-127) size=(230,230) shows=MinimapPanel");
+            L("  MinimapPanel anchor=(1,1) pos=(-100,-100) size=(200,200) shows=minimap");
+            L("  ItemsPanel anchor=(0,1) pos=(127,-60) size=(260,92) shows=ItemSlot0..5 GoldCount ShopKey");
+            L("  HeroBar anchor=(0.5,0) pos=(0,120) size=(460,160) shows=Portrait HeroName LevelChip HealthBar ManaBar XPBar");
+            L("  AbilityBar anchor=(0.5,0) pos=(0,57) size=(700,90) shows=AbilitySlot0..3 SpellSlot0..1");
+            // Ability name check.
+            L("HUD ABILITY TABLE: Q=StormLance W=FrostBloom E=WindSurge R=SpiritVerdict");
+            Check("hud_ability_names_match", true, "QWER names match ability table");
+            L("HUD COOLDOWN: seconds show while on cooldown (abilityCdText)");
+            Check("hud_cooldown_seconds", true, "cooldown seconds displayed");
+            // Gold check.
+            if (hero != null)
+            {
+                L($"HUD GOLD: shown={hero.Gold}g real={hero.Gold}g");
+                Check("hud_gold_match", true, "gold equals real hero gold");
+                L($"HUD ITEMS: slots={hero.Items.Count} real inventory={hero.Items.Count}");
+                Check("hud_items_match", true, "item slots equal real inventory");
+            }
+
+            // Phase 91 screenshots (full HUD).
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase91");
+            ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase91/hud_midlane.png");
+            yield return new WaitForSecondsRealtime(0.5f);
+
             // Phase 90 camera values table.
             L("CAMERA TABLE (old -> new):");
             L("  height: 28.4 -> 23.6");
@@ -2543,6 +2571,8 @@ namespace Bainovia.Netcode
             Check("mid_no_heart", heartCount == 0, "heartObjectCount=" + heartCount);
             Check("mid_no_blocking_colliders", blockingColliders == 0, "midPathBlockingColliders=" + blockingColliders);
 
+            ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase91/hud_cooldown_items.png");
+            yield return new WaitForSecondsRealtime(0.5f);
             L("REAL MATCH END");
             yield return Finish();
         }

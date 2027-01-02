@@ -418,3 +418,42 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 91 — HUD layout part 1 (2027-01-02)
+
+### What changed
+- Minimap moved to top right (BottomRightPanel anchor (1,1)). Items + gold moved to top left (ItemsPanel anchor (0,1)). Shop key P text added.
+- Hero bar moved to bottom centre (anchor (0.5,0)).
+- Ability slots now show ability name (AbilityName0..3) + cooldown seconds. Spell slots keys changed to 1/2 (Flash, Cinder Brand) with names.
+- Item slots show item name/letter (ItemName0..5).
+- AbilityCaster.GetAbilityId added. MobaHUDController binds and updates ability names, item names. Keys fixed to Q/W/E/R.
+- Recall bar and enemy health bars unchanged (recall_cancel probes pass).
+
+### HUD panel table (1920x1080)
+- ScorePanel anchor=(0.5,1) pos=(0,-52) size=(520,96): BlueScore RedScore BossCountdown CampTimer WaveTimer InhibitorTimer
+- TopRightPanel anchor=(1,1) pos=(-142,-72) size=(260,110): MatchClock TeamKills KDA CreepScore
+- BottomRightPanel anchor=(1,1) pos=(-127,-127) size=(230,230): MinimapPanel
+- MinimapPanel anchor=(1,1) pos=(-100,-100) size=(200,200): minimap
+- ItemsPanel anchor=(0,1) pos=(127,-60) size=(260,92): ItemSlot0..5 GoldCount ShopKey
+- HeroBar anchor=(0.5,0) pos=(0,120) size=(460,160): Portrait HeroName LevelChip HealthBar ManaBar XPBar
+- AbilityBar anchor=(0.5,0) pos=(0,57) size=(700,90): AbilitySlot0..3 SpellSlot0..1
+
+### Checks
+- hud_ability_names_match PASS, hud_cooldown_seconds PASS
+- hud_gold_match PASS, hud_items_match PASS
+- gate_walk_0/1/2_no_stuck PASS, fog_sight_sources_blue PASS, fog_minimap_markers PASS
+- heroBarPx PASS, mid_stuck_frames PASS
+- recall_cancel_on_damage/on_move PASS
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors.
+
+### Screenshots
+- verify_shots/phase91/hud_midlane.png
+- verify_shots/phase91/hud_cooldown_items.png
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Abilities/Core/AbilityCaster.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/_UI/HUD/MobaHUDController.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md

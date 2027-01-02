@@ -34,6 +34,9 @@ namespace Bainovia.UI
         private Text[] abilityKeyText;
         private Text[] abilityCdText;
         private Text[] abilityManaText;
+        private Text[] abilityNameText;
+        private Text[] spellNameText;
+        private Text[] itemTexts;
         private Text heroHealthText;
         private Text heroLevelText;
         private Text heroXpText;
@@ -264,6 +267,12 @@ namespace Bainovia.UI
             kda = FindText("KDA");
             cs = FindText("CreepScore");
             gold = FindText("GoldCount");
+            itemTexts = new Text[6];
+            for (int i = 0; i < 6; i++)
+            {
+                var go = GameObject.Find("ItemName" + i);
+                itemTexts[i] = go != null ? go.GetComponent<Text>() : null;
+            }
             manaBar = FindSlider("ManaBar");
             manaText = FindText("ManaText");
             // Hero health number and level text (created at runtime).
@@ -321,7 +330,8 @@ namespace Bainovia.UI
             abilityKeyText = new Text[4];
             abilityCdText = new Text[4];
             abilityManaText = new Text[4];
-            string[] keys = { "Q", "E", "R", "F" };
+            abilityNameText = new Text[4];
+            string[] keys = { "Q", "W", "E", "R" };
             for (int i = 0; i < 4; i++)
             {
                 var cdGo = GameObject.Find("Cooldown" + i);
@@ -333,16 +343,24 @@ namespace Bainovia.UI
                 abilityCdText[i] = MakeSlotText(cdGo, "Cd", "", 16, TextAnchor.MiddleCenter, Vector2.zero);
                 // Mana cost (bottom).
                 abilityManaText[i] = MakeSlotText(cdGo, "Mana", "", 11, TextAnchor.LowerCenter, new Vector2(0, 4));
+                // Ability name (from scene slot).
+                var nameGo = GameObject.Find("AbilityName" + i);
+                abilityNameText[i] = nameGo != null ? nameGo.GetComponent<Text>() : null;
             }
             spellCooldown = new Image[2];
             spellKeyText = new Text[2];
+            spellNameText = new Text[2];
             string[] spellKeys = { "1", "2" };
             for (int i = 0; i < 2; i++)
             {
                 var cdGo = GameObject.Find("SpellCD" + i);
                 spellCooldown[i] = cdGo != null ? cdGo.GetComponent<Image>() : null;
                 if (cdGo != null)
+                {
                     spellKeyText[i] = MakeSlotText(cdGo, "Key", spellKeys[i], 14, TextAnchor.UpperLeft, new Vector2(4, -2));
+                    var nameGo = GameObject.Find("SpellName" + i);
+                    spellNameText[i] = nameGo != null ? nameGo.GetComponent<Text>() : null;
+                }
             }
             bossCd = FindText("BossCountdown");
         campTimer = FindText("CampTimer");
@@ -893,6 +911,17 @@ namespace Bainovia.UI
                 if (kda != null) kda.text = $"{localHero.Kills}/{localHero.Deaths}/{localHero.Assists}";
                 if (cs != null) cs.text = $"CS {localHero.CS}";
                 if (gold != null) gold.text = $"{localHero.Gold} g";
+                if (itemTexts != null && localHero != null)
+                {
+                    var items = localHero.Items;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        if (itemTexts[i] == null) continue;
+                        string name = (items != null && i < items.Count) ? items[i] : "";
+                        // Show single letter if name present.
+                        itemTexts[i].text = string.IsNullOrEmpty(name) ? "" : (name.Length <= 3 ? name : name.Substring(0, 1));
+                    }
+                }
                 UpdateKitFeed();
             }
 
@@ -1005,6 +1034,10 @@ namespace Bainovia.UI
                 if (abilityManaText[i] != null)
                 {
                     abilityManaText[i].text = localCaster.GetManaCost(slot) > 0 ? ((int)localCaster.GetManaCost(slot)).ToString() : "";
+                }
+                if (abilityNameText[i] != null)
+                {
+                    abilityNameText[i].text = localCaster.GetAbilityId(slot);
                 }
             }
             for (int i = 0; i < 2; i++)

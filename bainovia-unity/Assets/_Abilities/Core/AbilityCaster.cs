@@ -169,6 +169,13 @@ namespace Bainovia.Abilities
             return _equippedAbilities[slotIdx] != null;
         }
 
+        public string GetAbilityId(int slotIdx)
+        {
+            if (slotIdx < 0 || slotIdx >= _equippedAbilities.Length) return "";
+            var def = _equippedAbilities[slotIdx];
+            return def != null ? def.AbilityId : "";
+        }
+
         public float GetManaCost(int slotIdx)
         {
             if (slotIdx < 0 || slotIdx >= SlotCount) return 0f;
