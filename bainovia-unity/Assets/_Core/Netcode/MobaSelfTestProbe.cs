@@ -2235,6 +2235,30 @@ namespace Bainovia.Netcode
             L($"MINION SPAWNERS: {spawnerCount} LANES: {laneCount}");
             Check("waypoints_unchanged", spawnerCount > 0 && laneCount > 0, "spawners=" + spawnerCount + " lanes=" + laneCount);
 
+            // Phase 90 camera values table.
+            L("CAMERA TABLE (old -> new):");
+            L("  height: 28.4 -> 23.6");
+            L("  pitch: 52 -> 65");
+            L("  fov: 45 -> 50");
+            L("  followOffset: (0,0,0) -> (0,0,4)");
+
+            // Phase 90 screenshots (new camera) on blue half.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase90");
+            Vector3 camOff = new Vector3(0f, 23.6f, -11.0f);
+            Vector3 fOff = new Vector3(0f, 0f, 4f);
+            // base gate
+            Vector2 bg = MobaMap.BlueGates[0];
+            Vector3 baseGate = MobaMap.Ground(bg);
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase90/base_gate.png", baseGate + fOff + camOff, new Vector3(65f, 0f, 0f));
+            // mid lane near (0,0)
+            Vector3 midPt = MobaMap.Ground(new Vector2(0f, 0f));
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase90/mid_lane.png", midPt + fOff + camOff, new Vector3(65f, 0f, 0f));
+            // jungle between camps (blue side)
+            Vector3 junglePt = new Vector3(-30f, 0f, -10f);
+            junglePt = MobaMap.Ground(new Vector2(junglePt.x, junglePt.z));
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase90/jungle.png", junglePt + fOff + camOff, new Vector3(65f, 0f, 0f));
+            L("PHASE90 SHOTS: 3 captured");
+
             // Phase 89 probe camera screenshots.
             CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase89/blue_base_top.png", new Vector3(-90f, 60f, -90f), new Vector3(90f, 0f, 0f));
             CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase89/red_base_top.png", new Vector3(90f, 60f, 90f), new Vector3(90f, 0f, 0f));
@@ -2532,7 +2556,7 @@ namespace Bainovia.Netcode
                 var cam = go.AddComponent<Camera>();
                 cam.transform.position = pos;
                 cam.transform.rotation = Quaternion.Euler(euler);
-                cam.fieldOfView = 60f;
+                cam.fieldOfView = 50f;
                 cam.nearClipPlane = 0.1f;
                 cam.farClipPlane = 500f;
                 cam.clearFlags = CameraClearFlags.SolidColor;

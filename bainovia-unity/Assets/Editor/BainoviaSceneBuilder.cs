@@ -611,8 +611,6 @@ public static class BainoviaSceneBuilder
 
         var cam = camObj.AddComponent<Camera>();
 
-        cam.fieldOfView = 45f;
-
         cam.nearClipPlane = 0.1f;
 
         cam.farClipPlane = 600f;
@@ -622,6 +620,8 @@ public static class BainoviaSceneBuilder
         cam.allowMSAA = true;
 
         cam.clearFlags = CameraClearFlags.SolidColor;
+
+        cam.fieldOfView = 50f;
 
         // Storm-blue night sky instead of near-black void (the league camera
 

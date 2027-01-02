@@ -386,3 +386,35 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Generated/Moba/MapSnow.mat, MapSand.mat, MapRiver.mat
 - bainovia-unity/ProjectSettings/QualitySettings.asset
 - HANDOFF.md
+
+## Phase 90 — camera feel pass (2027-01-02)
+
+### What changed
+- MobaCameraRig: pitch 52->65, distance 36->26, minDistance 26->20, maxDistance 56->36, followSharpness 11->8, followOffset (0,0,0)->(0,0,4) (hero in lower middle, more floor above). FOV 45->50 (CreateMobaCamera).
+- No gameplay numbers changed. No world objects moved.
+
+### Camera table (old -> new)
+- Height: 28.4 -> 23.6 m
+- Pitch: 52 -> 65 deg
+- FOV: 45 -> 50 deg
+- Follow offset: (0,0,0) -> (0,0,4)
+
+### Checks
+- base_counts_match PASS
+- gate_walk_0/1/2_no_stuck PASS (stuck=0)
+- fog_sight_sources_blue/red PASS, fog_minimap_markers PASS
+- heroBarPx printed (enemy bars visible)
+- mid_stuck_frames PASS (0)
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors.
+
+### Screenshots
+- verify_shots/phase90/base_gate.png
+- verify_shots/phase90/mid_lane.png
+- verify_shots/phase90/jungle.png
+
+### Files touched
+- bainovia-unity/Assets/_Core/Netcode/MobaCameraRig.cs
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md

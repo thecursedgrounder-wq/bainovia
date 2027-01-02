@@ -19,13 +19,14 @@ namespace Bainovia.Netcode
     /// </summary>
     public sealed class MobaCameraRig : MonoBehaviour
     {
-        [SerializeField] private float _pitchDegrees = 52f;
-        [SerializeField] private float _distance = 36f;
-        [SerializeField] private float _minDistance = 26f;
-        [SerializeField] private float _maxDistance = 56f;
+        [SerializeField] private float _pitchDegrees = 65f;
+        [SerializeField] private float _distance = 26f;
+        [SerializeField] private float _minDistance = 20f;
+        [SerializeField] private float _maxDistance = 36f;
         [SerializeField] private float _zoomStep = 3f;
         [SerializeField] private float _minHeight = 10f;
-        [SerializeField] private float _followSharpness = 11f;
+        [SerializeField] private float _followSharpness = 8f;
+        [SerializeField] private Vector3 _followOffset = new Vector3(0f, 0f, 4f);
         [SerializeField] private float _yawDegrees = 0f;
         [SerializeField] private float _orbitSensitivity = 2f;
         private float _minPitch = 15f;
@@ -43,7 +44,7 @@ namespace Bainovia.Netcode
         public Vector3 CameraFocus => _focus;
         public void SetCameraDistance(float d) { _distance = Mathf.Clamp(d, _minDistance, _maxDistance); }
         public void ZoomByWheel(float wheel) { _distance = Mathf.Clamp(_distance - wheel * _zoomStep, _minDistance, _maxDistance); }
-        public void ForceSpaceSnap() { if (_target != null) { _focus = _target.transform.position; ApplyPose(_focus, true); } }
+        public void ForceSpaceSnap() { if (_target != null) { _focus = _target.transform.position + _followOffset; ApplyPose(_focus, true); } }
         public void PanTo(Vector3 worldPos, bool dragging) { _focus = worldPos; _minimapPanning = dragging; ApplyPose(_focus, true); }
         public void EndMinimapPan() { _minimapPanning = false; }
         private GameObject _highlightRing;
@@ -201,7 +202,7 @@ namespace Bainovia.Netcode
                 // First frame of play: snap so the camera does not sweep in
                 // from the menu overview across the map.
                 _following = true;
-                _focus = _target.transform.position;
+                _focus = _target.transform.position + _followOffset;
                 ApplyPose(_focus, true);
                 return;
             }
@@ -226,7 +227,7 @@ namespace Bainovia.Netcode
             }
             if (spaceHeld && _target != null)
             {
-                _focus = _target.transform.position;
+                _focus = _target.transform.position + _followOffset;
                 ApplyPose(_focus, true);
                 // Skip the follow lerp below.
                 _cullTimer -= Time.unscaledDeltaTime;
@@ -237,7 +238,7 @@ namespace Bainovia.Netcode
                 return;
             }
 
-            Vector3 desired = _target.transform.position;
+            Vector3 desired = _target.transform.position + _followOffset;
             float k = 1f - Mathf.Exp(-_followSharpness * Time.unscaledDeltaTime);
             _focus = Vector3.Lerp(_focus, desired, k);
             ApplyPose(_focus, false);
