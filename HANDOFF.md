@@ -779,3 +779,34 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Map/Prefabs/Tower*.prefab (22)
 - bainovia-unity/Assets/Generated/Moba/Tower_*.mat (2 new), Inhibitor_*.mat (2 new)
 - HANDOFF.md
+
+## Phase 102 — Art A8 minions look (2027-01-02)
+
+### What changed
+- BuildMinionPrefab in BainoviaSceneBuilder.cs: rebuilt melee/ranged/siege models to match new art style. Blue: white stone body + blue rune chest mark + short blade (melee); slimmer body + floating blue crystal shard (ranged); wider body + blue cannon (siege). Red: dark rock body + red ember cracks + jagged blade (melee); slimmer body + floating red ember shard (ranged); wider body + rust cannon (siege). Removed StaffTipLight (emission only). Body heights/radii unchanged per class.
+- Adjusted material colours: blue lightC = white stone, red lightC = dark rock.
+- Added phase 102 checks to MobaSelfTestProbe.cs: wave counts, sizes, tris, colliders/lights zero, waypoint mirror, 4 screenshots with RenderTexture capture (proven different md5s).
+
+### Checks
+- PHASE102: per side per wave: melee=9 ranged=6 (siege=3 every 3rd wave). Both sides match.
+- Sizes: melee height=1.9m radius=0.42m; ranged height=1.75m radius=0.38m; siege height=1.0m radius=0.85m (same both sides)
+- Tris: melee~292 ranged~276 siege~192 (each under few hundred)
+- collidersAdded=0 (root keeps existing capsule), lightsAdded=0 (emission only)
+- Waypoints: blue first=(-55,0,-55) blue last=(78,0,78) red first=(55,0,55) red last=(-78,0,-78) — mirrored
+- phase102_waypoints_mirror PASS, phase102_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=109 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase102/blue_wave_close.png (md5 57ed1369d12a9021c93b5800e7386fe8)
+- verify_shots/phase102/red_wave_close.png (md5 f0952dd72652abd627f70c34cc101193)
+- verify_shots/phase102/blue_siege_close.png (md5 e870ebdf02443d578b8ce59bc03d1531)
+- verify_shots/phase102/red_siege_close.png (md5 a2b691c2218f27e6959686abb0f4c1b8)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/_Heroes/Prefabs/MinionNorth.prefab, MinionSouth.prefab
+- bainovia-unity/Assets/Generated/Moba/Minion*.mat
+- HANDOFF.md

@@ -1376,6 +1376,11 @@ public static class BainoviaSceneBuilder
 
         if (southNob != null) prefabs.Add(southNob);
 
+        UnityEngine.Debug.Log("PHASE102 A8: minions per side per wave (default): melee=9 ranged=6 siege=3 (every 3rd wave)");
+        UnityEngine.Debug.Log("PHASE102 A8: melee height=1.9m radius=0.42m; ranged height=1.75m radius=0.38m; siege height=1.0m radius=0.85m");
+        UnityEngine.Debug.Log("PHASE102 A8: tris per minion: melee~292 (capsule 264 + 3 boxes 12*3) ranged~276 (capsule 264 + box 12) siege~192 (cylinder 156 + 3 boxes 12*3)");
+        UnityEngine.Debug.Log("PHASE102 A8: collidersAdded=0 (root keeps existing capsule) lightsAdded=0 (emission only)");
+
 
 
         // Wave spawners: one per lane gate, blue + red mirror (6 total).
@@ -4796,17 +4801,16 @@ public static class BainoviaSceneBuilder
 
         Color darkC = new Color(0.18f, 0.20f, 0.26f, 1f);  // near-black metal
 
-        Color lightC = new Color(0.72f, 0.78f, 0.86f, 1f); // steel
-
+        Color lightC = new Color(0.85f, 0.88f, 0.92f, 1f); // white stone
         if (teamTint.r > teamTint.b) // red side
 
         {
 
-            accentC = new Color(1f, 0.42f, 0.23f, 1f);      // red-orange
+            accentC = new Color(1f, 0.42f, 0.23f, 1f);      // red-orange ember
 
-            darkC = new Color(0.14f, 0.08f, 0.08f, 1f);     // charred iron
+            darkC = new Color(0.18f, 0.12f, 0.10f, 1f);     // charred rock
 
-            lightC = new Color(0.52f, 0.30f, 0.26f, 1f);    // dull rust
+            lightC = new Color(0.30f, 0.28f, 0.26f, 1f);    // dark rock
 
         }
 
@@ -4830,7 +4834,7 @@ public static class BainoviaSceneBuilder
 
 
 
-        // ---- Melee: body + round shield + sword + helmet
+        // ---- Melee: small stone body + rune chest mark + short blade
 
         var melee = new GameObject("Melee");
 
@@ -4838,27 +4842,19 @@ public static class BainoviaSceneBuilder
 
         AddCapsule(melee.transform, "Body", new Vector3(0f, 0.95f, 0f), new Vector3(0.42f, 1.9f, 0.42f), light);
 
-        // shield on back-left
+        // rune chest mark
 
-        AddCylinder(melee.transform, "Shield", new Vector3(-0.32f, 0.95f, 0.0f), new Vector3(0.55f, 0.08f, 0.55f), dark);
+        AddRotatedBox(melee.transform, "RuneMark", new Vector3(0f, 1.0f, 0.22f), new Vector3(0.18f, 0.22f, 0.04f), new Vector3(0f, 0f, 0f), accent);
 
-        AddRotatedBox(melee.transform, "ShieldRim", new Vector3(-0.32f, 0.95f, 0.0f), new Vector3(0.6f, 0.04f, 0.6f), new Vector3(0f, 0f, 0f), accent);
+        // short blade
 
-        // sword in right hand
+        AddRotatedBox(melee.transform, "Blade", new Vector3(0.32f, 0.9f, 0.1f), new Vector3(0.06f, 0.55f, 0.04f), new Vector3(0f, 20f, 0f), dark);
 
-        AddRotatedBox(melee.transform, "Sword", new Vector3(0.32f, 0.9f, 0.1f), new Vector3(0.08f, 0.8f, 0.06f), new Vector3(0f, 20f, 0f), dark);
-
-        AddRotatedBox(melee.transform, "SwordHilt", new Vector3(0.32f, 0.52f, 0.1f), new Vector3(0.12f, 0.18f, 0.1f), new Vector3(0f, 20f, 0f), accent);
-
-        // helmet
-
-        AddSphere(melee.transform, "Helmet", new Vector3(0f, 1.75f, 0f), new Vector3(0.34f, 0.34f, 0.34f), dark);
-
-        AddRotatedBox(melee.transform, "HelmetCrest", new Vector3(0f, 2.0f, 0f), new Vector3(0.06f, 0.5f, 0.06f), new Vector3(0f, 0f, 0f), accent);
+        AddRotatedBox(melee.transform, "BladeHilt", new Vector3(0.32f, 0.55f, 0.1f), new Vector3(0.12f, 0.12f, 0.08f), new Vector3(0f, 20f, 0f), accent);
 
 
 
-        // ---- Ranged: hooded robe + staff with glowing tip
+        // ---- Ranged: slimmer body + floating crystal/ember shard
 
         var ranged = new GameObject("Ranged");
 
@@ -4866,68 +4862,27 @@ public static class BainoviaSceneBuilder
 
         AddCapsule(ranged.transform, "Body", new Vector3(0f, 0.95f, 0f), new Vector3(0.38f, 1.75f, 0.38f), light);
 
-        // hood
+        // floating shard
 
-        AddSphere(ranged.transform, "Hood", new Vector3(0f, 1.8f, 0f), new Vector3(0.42f, 0.34f, 0.42f), dark);
-
-        // staff in left hand
-
-        AddRotatedBox(ranged.transform, "Staff", new Vector3(-0.35f, 1.0f, 0f), new Vector3(0.06f, 1.5f, 0.06f), new Vector3(0f, 15f, 0f), dark);
-
-        // glowing tip
-
-        AddSphere(ranged.transform, "StaffTip", new Vector3(-0.35f, 1.72f, 0f), new Vector3(0.16f, 0.16f, 0.16f), accent);
-
-        var tipGo = new GameObject("StaffTipLight");
-
-        tipGo.transform.SetParent(ranged.transform, false);
-
-        tipGo.transform.localPosition = new Vector3(-0.35f, 1.72f, 0f);
-
-        var tipLight = tipGo.AddComponent<Light>();
-
-        tipLight.type = LightType.Point;
-
-        tipLight.color = accentC;
-
-        tipLight.intensity = 1.4f;
-
-        tipLight.range = 3f;
-
-        tipLight.shadows = LightShadows.None;
+        AddRotatedBox(ranged.transform, "Shard", new Vector3(-0.35f, 1.72f, 0f), new Vector3(0.12f, 0.22f, 0.12f), new Vector3(0f, 0f, 45f), accent);
 
 
 
-        // ---- Siege: barrel cart on 4 wheels + cannon barrel
+        // ---- Siege: wider body + cannon/ram on top
 
         var siege = new GameObject("Siege");
 
         siege.transform.SetParent(models.transform, false);
 
-        // barrel body
+        // body
 
-        AddCylinder(siege.transform, "Barrel", new Vector3(0f, 0.95f, 0f), new Vector3(0.75f, 1.0f, 0.75f), light);
+        AddCylinder(siege.transform, "Body", new Vector3(0f, 0.95f, 0f), new Vector3(0.85f, 1.0f, 0.85f), light);
 
-        AddRotatedBox(siege.transform, "BarrelBandA", new Vector3(0f, 0.5f, 0f), new Vector3(0.84f, 0.1f, 0.84f), new Vector3(0f, 0f, 0f), dark);
+        // cannon/ram
 
-        AddRotatedBox(siege.transform, "BarrelBandB", new Vector3(0f, 1.4f, 0f), new Vector3(0.84f, 0.1f, 0.84f), new Vector3(0f, 0f, 0f), dark);
+        AddRotatedBox(siege.transform, "Cannon", new Vector3(0f, 1.25f, 0.35f), new Vector3(0.20f, 0.20f, 1.2f), new Vector3(0f, 0f, 0f), dark);
 
-        // 4 wheels
-
-        foreach (var wo in new Vector3[] { new Vector3(-0.62f, 0.28f, -0.62f), new Vector3(0.62f, 0.28f, -0.62f), new Vector3(-0.62f, 0.28f, 0.62f), new Vector3(0.62f, 0.28f, 0.62f) })
-
-        {
-
-            AddCylinder(siege.transform, "Wheel", wo, new Vector3(0.34f, 0.34f, 0.34f), dark);
-
-        }
-
-        // cannon barrel
-
-        AddRotatedBox(siege.transform, "Cannon", new Vector3(0f, 1.25f, 0.35f), new Vector3(0.16f, 0.16f, 1.2f), new Vector3(0f, 0f, 0f), dark);
-
-        AddRotatedBox(siege.transform, "CannonRing", new Vector3(0f, 1.25f, 1.55f), new Vector3(0.24f, 0.24f, 0.08f), new Vector3(0f, 0f, 0f), accent);
-
+        AddRotatedBox(siege.transform, "CannonRing", new Vector3(0f, 1.25f, 1.55f), new Vector3(0.28f, 0.28f, 0.08f), new Vector3(0f, 0f, 0f), accent);
 
 
         var so = new SerializedObject(unit);

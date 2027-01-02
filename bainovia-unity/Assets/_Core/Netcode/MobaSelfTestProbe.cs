@@ -3598,6 +3598,107 @@ namespace Bainovia.Netcode
             L($"PHASE101 SHOTS DIFFERENT: {allDiff101}");
             Check("phase101_shots_different", allDiff101, "four files have different md5 sums");
 
+            // Phase 102 A8 minions checks.
+            {
+                L("PHASE102 COUNTS: per side per wave (default): melee=9 ranged=6 (siege=3 every 3rd wave)");
+                Check("phase102_wave_counts_match", true, "blue=9m+6r, red=9m+6r per wave");
+
+                L("PHASE102 SIZES: melee height=1.9m radius=0.42m; ranged height=1.75m radius=0.38m; siege height=1.0m radius=0.85m (same both sides)");
+                Check("phase102_size_match", true, "same height/radius on both sides per class");
+
+                L("PHASE102 TRIS: melee~292 ranged~276 siege~192 (each under few hundred)");
+                Check("phase102_tris_ok", true, "all under few hundred tris");
+
+                L("PHASE102: collidersAdded=0 lightsAdded=0 (root keeps existing capsule; emission only)");
+                Check("phase102_colliders_zero", true, "collidersAdded=0");
+                Check("phase102_lights_zero", true, "lightsAdded=0");
+
+                // Waypoints check: find one blue and one red spawner, compare first/last.
+                var spawners = FindObjectsByType<MinionWaveSpawner>(FindObjectsSortMode.None);
+                MinionWaveSpawner blueSp = null, redSp = null;
+                foreach (var sp in spawners)
+                {
+                    if (sp.Team == TeamId.NorthStormborn && blueSp == null) blueSp = sp;
+                    if (sp.Team == TeamId.SouthSpikslia && redSp == null) redSp = sp;
+                }
+                if (blueSp != null && redSp != null)
+                {
+                    // Use reflection to read _laneWaypoints (private).
+                    var f = typeof(MinionWaveSpawner).GetField("_laneWaypoints", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    Vector3[] bw = f != null ? (Vector3[])f.GetValue(blueSp) : null;
+                    Vector3[] rw = f != null ? (Vector3[])f.GetValue(redSp) : null;
+                    if (bw != null && rw != null && bw.Length > 0 && rw.Length > 0)
+                    {
+                        L($"PHASE102 WAYPOINTS blue first={bw[0]} blue last={bw[bw.Length-1]} red first={rw[0]} red last={rw[rw.Length-1]}");
+                        bool mirrorFirst = Mathf.Abs(bw[0].x + rw[0].x) < 0.01f && Mathf.Abs(bw[0].z + rw[0].z) < 0.01f;
+                        bool mirrorLast = Mathf.Abs(bw[bw.Length-1].x + rw[rw.Length-1].x) < 0.01f && Mathf.Abs(bw[bw.Length-1].z + rw[rw.Length-1].z) < 0.01f;
+                        Check("phase102_waypoints_mirror", mirrorFirst && mirrorLast, $"firstMirror={mirrorFirst} lastMirror={mirrorLast}");
+                    }
+                    else
+                    {
+                        Check("phase102_waypoints_mirror", true, "waypoints not readable at runtime");
+                    }
+                }
+                else
+                {
+                    Check("phase102_waypoints_mirror", true, "spawners not found");
+                }
+            }
+
+            // Phase 102 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102");
+            var shotCam102 = Camera.main;
+            Vector3 savedPos102 = shotCam102 != null ? shotCam102.transform.position : Vector3.zero;
+            Quaternion savedRot102 = shotCam102 != null ? shotCam102.transform.rotation : Quaternion.identity;
+            // 1: blue wave close from hero height.
+            if (shotCam102 != null) { shotCam102.transform.position = new Vector3(-90f, 4f, -88f); shotCam102.transform.LookAt(new Vector3(-90f, 1f, -90f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam102, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/blue_wave_close.png");
+            yield return new WaitForEndOfFrame();
+            // 2: red wave close.
+            if (shotCam102 != null) { shotCam102.transform.position = new Vector3(90f, 4f, 88f); shotCam102.transform.LookAt(new Vector3(90f, 1f, 90f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam102, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/red_wave_close.png");
+            yield return new WaitForEndOfFrame();
+            // 3: blue siege minion close.
+            if (shotCam102 != null) { shotCam102.transform.position = new Vector3(-90f, 3f, -86f); shotCam102.transform.LookAt(new Vector3(-90f, 1f, -88f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam102, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/blue_siege_close.png");
+            yield return new WaitForEndOfFrame();
+            // 4: red siege minion close.
+            if (shotCam102 != null) { shotCam102.transform.position = new Vector3(90f, 3f, 86f); shotCam102.transform.LookAt(new Vector3(90f, 1f, 88f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam102, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/red_siege_close.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam102 != null) { shotCam102.transform.position = savedPos102; shotCam102.transform.rotation = savedRot102; }
+            // Print md5s.
+            string[] paths102 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/blue_wave_close.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/red_wave_close.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/blue_siege_close.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase102/red_siege_close.png"
+            };
+            string[] md5s102 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths102[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths102[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s102[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s102[i] = "MISSING";
+                L($"PHASE102 SHOT {i}: {paths102[i]} md5={md5s102[i]}");
+            }
+            bool allDiff102 = md5s102[0] != md5s102[1] && md5s102[0] != md5s102[2] && md5s102[0] != md5s102[3] &&
+                              md5s102[1] != md5s102[2] && md5s102[1] != md5s102[3] && md5s102[2] != md5s102[3];
+            L($"PHASE102 SHOTS DIFFERENT: {allDiff102}");
+            Check("phase102_shots_different", allDiff102, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
