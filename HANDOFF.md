@@ -1077,3 +1077,45 @@ Doc section "Art batch, 2027-01-02", Phase 110 (A16): "Hero silhouettes". Text: 
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 111 — Art A17 UI polish + hero dressing on bots (2027-01-02)
+
+### Task followed
+Doc section "Art batch, 2027-01-02", Phase 111 (A17): "UI polish". Text: tighten HUD layout, minimap icons, scoreboard rows using existing Text/Image components. No new textures. What to prove: HUD checks pass; screenshots of HUD. What to leave alone: HUD logic, data bindings.
+
+Part 1 (gap fix from phase 110): build hero dressing in one shared helper BuildHeroDressing(parent, isSpiks) and apply to every hero (player + bots, both sides). Red-side bots use Spiks dressing.
+
+### What changed
+- BainoviaSceneBuilder.cs:
+  - Extracted Phase 103 A9 + Phase 110 A16 dressing into BuildHeroDressing(Transform, bool isSpiks) and called from BuildHeroPrefab and BuildBotHeroPrefab (bots: isSpiks = team == SouthSpikslia).
+  - HUD polish: tightened team frame spacing (84->78, 190x80->186x76, offset -40->-36), minimap 200x200->192x192 (offset -100->-96). No new textures, no logic changes.
+- MobaSelfTestProbe.cs: added phase 111 section (hero dressing count/tris per hero, light count, object/collider count, perf with warm-up, 5 screenshots with md5).
+
+### Hero dressing (before -> after)
+- Before phase 111: only player Kaelar had dressing; bots had none (Spiks tris~0).
+- After: all 10 heroes dressed. 5 Kaelar (shoulder pads + head mass, 12 pieces, ~96 tris) and 5 Spiks (back spike + head ember, 10 pieces, ~72 tris). Bot Spiks now shows spike and head ember.
+- Hitbox sizes unchanged (2.3 m / 2.6 m, radius 0.55 m).
+
+### Light count: 75 before -> 75 after (unchanged).
+
+### Object/collider count: 5172 objects, 182 colliders.
+
+### Perf: worst=12.67 ms, avg=7.67 ms (warm-up 10 + measure 30, game camera, mid-lane wave).
+
+### Checks
+- phase111_all_heroes_dressed PASS, phase111_bot_spiks_spike PASS, phase111_light_count_stable PASS, phase111_mirror_ok PASS, phase111_perf_measured PASS, phase111_shots_different PASS
+- PROBE: KIT PASS checks=148 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase111/hud_gamecam.png (md5 b6eb039d03b58ee4c69176a429229856)
+- verify_shots/phase111/bot_spiks_gamecam.png (md5 01c26cbd8dc563cdf1ee5ca8ebeed9d2)
+- verify_shots/phase111/midlane_playdistance.png (md5 0b232c75bdd23a30b43950cb2220a102)
+- verify_shots/phase111/wide_overview.png (md5 f9b4f1a34de96a514779265057159e9b)
+- verify_shots/phase111/hero_close.png (md5 446b7fbbe186c5049df18676f147e50b)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md

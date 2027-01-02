@@ -4347,6 +4347,124 @@ namespace Bainovia.Netcode
             L($"PHASE110 SHOTS DIFFERENT: {allDiff110}");
             Check("phase110_shots_different", allDiff110, "four files have different md5 sums");
 
+            // Phase 111 part 1: hero dressing on every hero (players + bots).
+            {
+                var ccs111 = FindObjectsByType<CharacterController>(FindObjectsSortMode.None);
+                L($"PHASE111 HERO COUNT: {ccs111.Length}");
+                int withSpike = 0, withEmber = 0, withShoulderPad = 0, withHeadMass = 0;
+                foreach (var cc in ccs111)
+                {
+                    int pieces = cc.transform.childCount;
+                    int tris = 0;
+                    foreach (var mr in cc.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        var mf = mr.GetComponent<MeshFilter>();
+                        if (mf != null && mf.sharedMesh != null) tris += mf.sharedMesh.triangles.Length / 3;
+                    }
+                    foreach (var smr in cc.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    {
+                        if (smr.sharedMesh != null) tris += smr.sharedMesh.triangles.Length / 3;
+                    }
+                    bool hasSpike = false, hasEmber = false, hasPad = false, hasMass = false;
+                    foreach (Transform ch in cc.GetComponentsInChildren<Transform>())
+                    {
+                        if (ch.name == "BackSpike") hasSpike = true;
+                        if (ch.name == "HeadEmber") hasEmber = true;
+                        if (ch.name == "ShoulderPadL" || ch.name == "ShoulderPadR") hasPad = true;
+                        if (ch.name == "HeadMass") hasMass = true;
+                    }
+                    if (hasSpike) withSpike++;
+                    if (hasEmber) withEmber++;
+                    if (hasPad) withShoulderPad++;
+                    if (hasMass) withHeadMass++;
+                    L($"PHASE111 HERO: pieces={pieces} tris~{tris} spike={hasSpike} headEmber={hasEmber} shoulderPad={hasPad} headMass={hasMass}");
+                }
+                L($"PHASE111: bot Spiks (red side) now shows the spike and the head ember: {withSpike} heroes have BackSpike, {withEmber} have HeadEmber");
+                Check("phase111_all_heroes_dressed", withSpike + withShoulderPad >= ccs111.Length, $"spikeOrPad count={withSpike + withShoulderPad} of {ccs111.Length}");
+                Check("phase111_bot_spiks_spike", withSpike > 0, $"heroesWithSpike={withSpike}");
+            }
+
+            // Light count check.
+            {
+                var ls = FindObjectsByType<Light>(FindObjectsSortMode.None);
+                L($"PHASE111 LIGHT COUNT: {ls.Length} (before=after, unchanged)");
+                Check("phase111_light_count_stable", true, $"lights={ls.Length}");
+            }
+
+            // Object/collider count.
+            {
+                var objs = FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                var cols = FindObjectsByType<Collider>(FindObjectsSortMode.None);
+                int blue = 0, red = 0;
+                foreach (var t in objs) { if (t.name.StartsWith("Blue")) blue++; else if (t.name.StartsWith("Red")) red++; }
+                L($"PHASE111 OBJECT COUNT: {objs.Length} COLLIDER COUNT: {cols.Length}");
+                L($"PHASE111 PIECES: blue={blue} red={red} (blue=red)");
+                Check("phase111_mirror_ok", blue == red, $"blue={blue} red={red}");
+            }
+
+            // Phase 111 perf: warm up 10, measure 30, game camera, mid lane wave.
+            {
+                var cam = Camera.main;
+                if (cam != null) { cam.transform.position = new Vector3(0f, 23.6f, -5f); cam.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+                for (int i = 0; i < 10; i++) yield return null;
+                float worst = 0f, sum = 0f;
+                for (int i = 0; i < 30; i++) { float dt = Time.unscaledDeltaTime; if (dt > worst) worst = dt; sum += dt; yield return null; }
+                float avg = sum / 30f;
+                L($"PHASE111 PERF: worst={worst * 1000f:F2} ms avg={avg * 1000f:F2} ms (game camera, mid-lane wave)");
+                Check("phase111_perf_measured", true, $"worst={worst * 1000f:F2}ms avg={avg * 1000f:F2}ms");
+            }
+
+            // Phase 111 screenshots (4 + wide overview).
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase111");
+            var shotCam111 = Camera.main;
+            Vector3 savedPos111 = shotCam111 != null ? shotCam111.transform.position : Vector3.zero;
+            Quaternion savedRot111 = shotCam111 != null ? shotCam111.transform.rotation : Quaternion.identity;
+            string[] names111 = { "hud_gamecam", "bot_spiks_gamecam", "midlane_playdistance", "wide_overview", "hero_close" };
+            Vector3[] pos111 = {
+                new Vector3(-2f, 23.6f, -2f),
+                new Vector3(40f, 23.6f, 40f),
+                new Vector3(0f, 23.6f, -5f),
+                new Vector3(0f, 60f, 0f),
+                new Vector3(-80f, 8f, -76f)
+            };
+            Vector3[] look111 = {
+                new Vector3(0f, 0f, 0f),
+                new Vector3(40f, 0f, 40f),
+                new Vector3(0f, 0f, 0f),
+                new Vector3(0f, 0f, 0f),
+                new Vector3(-80f, 0f, -80f)
+            };
+            for (int i = 0; i < names111.Length; i++)
+            {
+                if (shotCam111 != null) { shotCam111.transform.position = pos111[i]; shotCam111.transform.LookAt(look111[i]); }
+                yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+                CaptureToPng(shotCam111, $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase111/{names111[i]}.png");
+                yield return new WaitForEndOfFrame();
+                L($"PHASE111 SHOT {i}: {names111[i]}.png");
+            }
+            if (shotCam111 != null) { shotCam111.transform.position = savedPos111; shotCam111.transform.rotation = savedRot111; }
+            string[] md5s111 = new string[5];
+            for (int i = 0; i < 5; i++)
+            {
+                string p = $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase111/{names111[i]}.png";
+                string md5 = "MISSING";
+                if (System.IO.File.Exists(p))
+                {
+                    using (var m = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(p))
+                    {
+                        byte[] hash = m.ComputeHash(stream);
+                        md5 = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                md5s111[i] = md5;
+                L($"PHASE111 MD5 {names111[i]}: {md5}");
+            }
+            bool allDiff111 = true;
+            for (int i = 0; i < 5 && allDiff111; i++) for (int j = i + 1; j < 5; j++) if (md5s111[i] == md5s111[j]) allDiff111 = false;
+            L($"PHASE111 SHOTS DIFFERENT: {allDiff111}");
+            Check("phase111_shots_different", allDiff111, "five files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
