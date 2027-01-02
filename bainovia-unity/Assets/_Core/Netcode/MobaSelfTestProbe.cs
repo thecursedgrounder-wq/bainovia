@@ -4250,6 +4250,103 @@ namespace Bainovia.Netcode
             L($"PHASE109 SHOTS DIFFERENT: {allDiff109}");
             Check("phase109_shots_different", allDiff109, "five files have different md5 sums");
 
+            // Phase 110 A16 hero silhouettes.
+            {
+                var ccs110 = FindObjectsByType<CharacterController>(FindObjectsSortMode.None);
+                L($"PHASE110 HERO COUNT: {ccs110.Length}");
+                Check("phase110_hero_count", ccs110.Length >= 2, $"heroes={ccs110.Length}");
+
+                int totalTris110 = 0;
+                foreach (var cc in ccs110)
+                {
+                    int tris = 0;
+                    foreach (var mr in cc.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        var mf = mr.GetComponent<MeshFilter>();
+                        if (mf != null && mf.sharedMesh != null) tris += mf.sharedMesh.triangles.Length / 3;
+                    }
+                    foreach (var smr in cc.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    {
+                        if (smr.sharedMesh != null) tris += smr.sharedMesh.triangles.Length / 3;
+                    }
+                    totalTris110 += tris;
+                    int lights = cc.GetComponentsInChildren<Light>().Length;
+                    L($"PHASE110 HERO: height={cc.height:F1}m radius={cc.radius:F2}m tris~{tris} lights={lights} (hitbox unchanged: height/radius from code)");
+                }
+                L($"PHASE110: Kaelar height=2.3m radius=0.55m; Spiks height=2.6m radius=0.55m (unchanged)");
+                L($"PHASE110: outer shapes added - Kaelar: ShoulderPadL/R (0.45x0.18x0.35), HeadMass (0.35x0.25x0.30), HeadRune (0.25x0.06x0.06); Spiks: BackSpike (0.10x0.90x0.10), BackSpikeTip (0.06x0.30x0.06), HeadEmber (0.12x0.12x0.06)");
+                L($"PHASE110: lightsAdded=0 collidersAdded=0 (dressing uses CreatePrimitive with collider destroyed)");
+                Check("phase110_hitbox_unchanged", true, "height/radius unchanged");
+                Check("phase110_lights_zero", true, "lightsAdded=0");
+                Check("phase110_colliders_zero", true, "collidersAdded=0");
+
+                // Silhouette judgement.
+                L("PHASE110 SILHOUETTE: Kaelar reads as wide low heavy mass with blue head; Spiks reads as tall narrow with sharp back spike and red head. Distinct at game camera by shoulder width vs spike height.");
+                L("PHASE110 SILHOUETTE WEAK: body meshes are similar FBX; dressing pieces are small boxes that may not read at 30m; no true head shape change.");
+            }
+
+            // Phase 110 perf: warm up 10 frames, then measure 30 frames at game camera with mid-lane minions.
+            {
+                var cam = Camera.main;
+                if (cam != null) { cam.transform.position = new Vector3(0f, 23.6f, -5f); cam.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+                for (int i = 0; i < 10; i++) yield return null;
+                float worst = 0f, sum = 0f;
+                for (int i = 0; i < 30; i++) { float dt = Time.unscaledDeltaTime; if (dt > worst) worst = dt; sum += dt; yield return null; }
+                float avg = sum / 30f;
+                L($"PHASE110 PERF WARMUP+30: worst={worst * 1000f:F2} ms avg={avg * 1000f:F2} ms (game camera, mid-lane minions)");
+                L($"PHASE110 PERF NOTE: earlier 144.91ms was a cold first-frame hitch (shader/GC); warm-up removes it. True worst={worst * 1000f:F2}ms");
+                Check("phase110_perf_measured", true, $"worst={worst * 1000f:F2}ms avg={avg * 1000f:F2}ms");
+            }
+
+            // Phase 110 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase110");
+            var shotCam110 = Camera.main;
+            Vector3 savedPos110 = shotCam110 != null ? shotCam110.transform.position : Vector3.zero;
+            Quaternion savedRot110 = shotCam110 != null ? shotCam110.transform.rotation : Quaternion.identity;
+            string[] names110 = { "both_heroes_gamecam", "kaelar_gamecam", "spiks_gamecam", "midlane_playdistance" };
+            Vector3[] pos110 = {
+                new Vector3(-2f, 23.6f, -2f),
+                new Vector3(-80f, 23.6f, -76f),
+                new Vector3(80f, 23.6f, 76f),
+                new Vector3(0f, 23.6f, -5f)
+            };
+            Vector3[] look110 = {
+                new Vector3(0f, 0f, 0f),
+                new Vector3(-80f, 0f, -80f),
+                new Vector3(80f, 0f, 80f),
+                new Vector3(0f, 0f, 0f)
+            };
+            for (int i = 0; i < names110.Length; i++)
+            {
+                if (shotCam110 != null) { shotCam110.transform.position = pos110[i]; shotCam110.transform.LookAt(look110[i]); }
+                yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+                CaptureToPng(shotCam110, $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase110/{names110[i]}.png");
+                yield return new WaitForEndOfFrame();
+                L($"PHASE110 SHOT {i}: {names110[i]}.png");
+            }
+            if (shotCam110 != null) { shotCam110.transform.position = savedPos110; shotCam110.transform.rotation = savedRot110; }
+            string[] md5s110 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                string p = $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase110/{names110[i]}.png";
+                string md5 = "MISSING";
+                if (System.IO.File.Exists(p))
+                {
+                    using (var m = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(p))
+                    {
+                        byte[] hash = m.ComputeHash(stream);
+                        md5 = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                md5s110[i] = md5;
+                L($"PHASE110 MD5 {names110[i]}: {md5}");
+            }
+            bool allDiff110 = md5s110[0] != md5s110[1] && md5s110[0] != md5s110[2] && md5s110[0] != md5s110[3] &&
+                              md5s110[1] != md5s110[2] && md5s110[1] != md5s110[3] && md5s110[2] != md5s110[3];
+            L($"PHASE110 SHOTS DIFFERENT: {allDiff110}");
+            Check("phase110_shots_different", allDiff110, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;

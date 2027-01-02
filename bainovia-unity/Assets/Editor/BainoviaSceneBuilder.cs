@@ -4510,24 +4510,32 @@ public static class BainoviaSceneBuilder
         {
             Material emberMat = MakeStdMaterial("Hero_SpiksEmber", new Color(1f, 0.45f, 0.15f, 1f), 0.3f, new Color(1f, 0.4f, 0.1f, 1f) * 2.5f);
             Material rockMat = MakeStdMaterial("Hero_SpiksRock", new Color(0.30f, 0.22f, 0.18f, 1f), 0.2f);
-            // sharp spikes on back and shoulders
-            foreach (var sp in new Vector3[] { new Vector3(0f, 1.6f, -0.5f), new Vector3(-0.45f, 1.5f, -0.3f), new Vector3(0.45f, 1.5f, -0.3f), new Vector3(0f, 2.0f, -0.4f) })
-            {
-                AddRotatedBox(root.transform, "Spike", sp, new Vector3(0.12f, 0.4f, 0.12f), new Vector3(10f, 0f, 0f), rockMat);
-            }
-            // ember cracks on chest
+            // tall sharp back spike (outer silhouette, hitbox unchanged)
+            AddRotatedBox(root.transform, "BackSpike", new Vector3(0f, 1.9f, -0.45f), new Vector3(0.10f, 0.9f, 0.10f), new Vector3(15f, 0f, 0f), rockMat);
+            AddRotatedBox(root.transform, "BackSpikeTip", new Vector3(0f, 2.35f, -0.55f), new Vector3(0.06f, 0.3f, 0.06f), new Vector3(25f, 0f, 0f), rockMat);
+            // thin shoulder nubs (keep shoulders narrow)
+            AddRotatedBox(root.transform, "ShoulderNubL", new Vector3(-0.35f, 1.5f, 0f), new Vector3(0.12f, 0.12f, 0.12f), new Vector3(0f, 0f, 0f), rockMat);
+            AddRotatedBox(root.transform, "ShoulderNubR", new Vector3(0.35f, 1.5f, 0f), new Vector3(0.12f, 0.12f, 0.12f), new Vector3(0f, 0f, 0f), rockMat);
+            // ember cracks on chest + strong red on head
             AddRotatedBox(root.transform, "EmberCrack", new Vector3(0f, 1.2f, 0.45f), new Vector3(0.06f, 0.5f, 0.04f), new Vector3(0f, 0f, 0f), emberMat);
+            AddRotatedBox(root.transform, "HeadEmber", new Vector3(0f, 2.2f, 0.3f), new Vector3(0.12f, 0.12f, 0.06f), new Vector3(0f, 0f, 0f), emberMat);
         }
         else
         {
             Material runeMat = MakeStdMaterial("Hero_KaelarRune", new Color(0.42f, 0.78f, 1f, 1f), 0.3f, new Color(0.34f, 0.66f, 1f, 1f) * 2.2f);
             Material stoneMat = MakeStdMaterial("Hero_KaelarStone", new Color(0.55f, 0.58f, 0.66f, 1f), 0.15f);
-            // blue rune marks on chest and arms
+            // broad heavy shoulders (outer silhouette, hitbox unchanged)
+            AddRotatedBox(root.transform, "ShoulderPadL", new Vector3(-0.45f, 1.45f, 0f), new Vector3(0.45f, 0.18f, 0.35f), new Vector3(0f, 0f, 0f), stoneMat);
+            AddRotatedBox(root.transform, "ShoulderPadR", new Vector3(0.45f, 1.45f, 0f), new Vector3(0.45f, 0.18f, 0.35f), new Vector3(0f, 0f, 0f), stoneMat);
+            // low broad head mass
+            AddRotatedBox(root.transform, "HeadMass", new Vector3(0f, 2.05f, 0.15f), new Vector3(0.35f, 0.25f, 0.3f), new Vector3(0f, 0f, 0f), stoneMat);
+            // blue rune marks on chest and arms + strong blue on head
             AddRotatedBox(root.transform, "RuneChest", new Vector3(0f, 1.2f, 0.4f), new Vector3(0.3f, 0.12f, 0.04f), new Vector3(0f, 0f, 0f), runeMat);
             AddRotatedBox(root.transform, "RuneArmL", new Vector3(-0.35f, 1.0f, 0.2f), new Vector3(0.08f, 0.3f, 0.04f), new Vector3(0f, 0f, 0f), runeMat);
             AddRotatedBox(root.transform, "RuneArmR", new Vector3(0.35f, 1.0f, 0.2f), new Vector3(0.08f, 0.3f, 0.04f), new Vector3(0f, 0f, 0f), runeMat);
-            // bear head crystal eye
-            AddRotatedBox(root.transform, "CrystalEye", new Vector3(0f, 2.0f, 0.35f), new Vector3(0.08f, 0.08f, 0.06f), new Vector3(0f, 0f, 0f), runeMat);
+            // bear head crystal eye (strong blue on head)
+            AddRotatedBox(root.transform, "CrystalEye", new Vector3(0f, 2.0f, 0.35f), new Vector3(0.10f, 0.10f, 0.08f), new Vector3(0f, 0f, 0f), runeMat);
+            AddRotatedBox(root.transform, "HeadRune", new Vector3(0f, 2.15f, 0.3f), new Vector3(0.25f, 0.06f, 0.06f), new Vector3(0f, 0f, 0f), runeMat);
         }
 
 

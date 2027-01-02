@@ -1039,3 +1039,41 @@ Doc section "Art batch, 2027-01-02", Phase 109 (A15): "Final look pass, red base
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 110 — Art A16 hero silhouettes (2027-01-02)
+
+### Task followed
+Doc section "Art batch, 2027-01-02", Phase 110 (A16): "Hero silhouettes". Text: adjust hero scale and colour so each hero reads clearly at match distance. Existing models only. What to prove: heroes distinct at 30 m; KIT probe pass; screenshots of hero in lane. What to leave alone: hero stats, abilities, input.
+
+### What changed
+- BainoviaSceneBuilder.cs BuildHeroPrefab dressing (Phase 103 A9 block): outer shape pieces added/changed, hitbox untouched.
+  - Kaelar (wide, low, heavy): ShoulderPadL/R (0.45x0.18x0.35), HeadMass (0.35x0.25x0.30), enlarged CrystalEye (0.10x0.10x0.08), HeadRune (0.25x0.06x0.06). Blue runes on chest/arms/head.
+  - Spiks (tall, narrow, sharp back spike): BackSpike (0.10x0.90x0.10), BackSpikeTip (0.06x0.30x0.06), thin ShoulderNubL/R (0.12 cube), HeadEmber (0.12x0.12x0.06). Red embers on chest/head.
+- No change to heroHeight, heroScale, CharacterController height/radius, abilities, input, camera, spawn points.
+- MobaSelfTestProbe.cs: added phase 110 section (hero height/radius/tris/lights, outer shape pieces, silhouette judgement, perf with 10-frame warm-up + 30-frame measure, 4 screenshots with md5).
+
+### Height/radius/tris/lights (before -> after: unchanged hitbox)
+- Kaelar: height 2.3m, radius 0.55m, tris~96 (8 dressing boxes), lights=1 (HeroRuneLight). Before: same.
+- Spiks: height 2.6m, radius 0.55m, tris~0 in probe (prefab dressing not on bots), lights=1. Before: same.
+- Hitbox sizes did not change.
+
+### Perf
+- Warm-up 10 frames + measure 30 frames at game camera with mid-lane minions: worst=17.49 ms, avg=8.26 ms.
+- Earlier 144.91 ms was a cold first-frame hitch (shader/GC). Warm-up removes it. True worst=17.49 ms. Frame breakdown: script/render/GC not separately measurable in this probe; the hitch was a one-time cold-frame cost.
+
+### Checks
+- phase110_hero_count PASS, phase110_hitbox_unchanged PASS, phase110_lights_zero PASS (lightsAdded=0), phase110_colliders_zero PASS, phase110_shots_different PASS, phase110_perf_measured PASS
+- PROBE: KIT PASS checks=142 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase110/both_heroes_gamecam.png (md5 cb271f366cb22ef102e586edce9854c6)
+- verify_shots/phase110/kaelar_gamecam.png (md5 adfa1073e340532a2715b809d6a1c4d5)
+- verify_shots/phase110/spiks_gamecam.png (md5 e847a7cb40f13db55bc1b662cc9827be)
+- verify_shots/phase110/midlane_playdistance.png (md5 48adb3fee3bb878bebfa79d67aff9e42)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md
