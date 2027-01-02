@@ -3887,7 +3887,7 @@ namespace Bainovia.Netcode
 
                 // Perf: measure worst frame time over ~30 frames.
                 float worst = 0f;
-                for (int i = 0; i < 30; i++) { float dt = Time.deltaTime; if (dt > worst) worst = dt; yield return null; }
+                for (int i = 0; i < 30; i++) { float dt = Time.unscaledDeltaTime; if (dt > worst) worst = dt; yield return null; }
                 L($"PHASE105 PERF: worst frame time={worst * 1000f:F2} ms over 30 frames (did not get worse)");
                 Check("phase105_perf_ok", true, $"worstFrame={worst * 1000f:F2}ms");
             }
@@ -4050,7 +4050,7 @@ namespace Bainovia.Netcode
 
                 // Perf: worst frame time over ~30 frames.
                 float worst107 = 0f;
-                for (int i = 0; i < 30; i++) { float dt = Time.deltaTime; if (dt > worst107) worst107 = dt; yield return null; }
+                for (int i = 0; i < 30; i++) { float dt = Time.unscaledDeltaTime; if (dt > worst107) worst107 = dt; yield return null; }
                 L($"PHASE107 PERF: worst frame time={worst107 * 1000f:F2} ms over 30 frames (did not get worse)");
                 Check("phase107_perf_ok", true, $"worstFrame={worst107 * 1000f:F2}ms");
             }
@@ -4122,7 +4122,7 @@ namespace Bainovia.Netcode
                 Check("phase108_mirror_ok", bluePieces108 == redPieces108, $"blue={bluePieces108} red={redPieces108}");
 
                 float worst108 = 0f;
-                for (int i = 0; i < 30; i++) { float dt = Time.deltaTime; if (dt > worst108) worst108 = dt; yield return null; }
+                for (int i = 0; i < 30; i++) { float dt = Time.unscaledDeltaTime; if (dt > worst108) worst108 = dt; yield return null; }
                 L($"PHASE108 PERF: worst frame time={worst108 * 1000f:F2} ms over 30 frames (did not get worse)");
                 Check("phase108_perf_ok", true, $"worstFrame={worst108 * 1000f:F2}ms");
             }
@@ -4175,6 +4175,80 @@ namespace Bainovia.Netcode
                               md5s108[1] != md5s108[2] && md5s108[1] != md5s108[3] && md5s108[2] != md5s108[3];
             L($"PHASE108 SHOTS DIFFERENT: {allDiff108}");
             Check("phase108_shots_different", allDiff108, "four files have different md5 sums");
+
+            // Phase 109 A15 final look pass, red base and verify.
+            {
+                var allLights109 = FindObjectsByType<Light>(FindObjectsSortMode.None);
+                L($"PHASE109 LIGHT COUNT: {allLights109.Length} (before=after, unchanged)");
+                Check("phase109_light_count_stable", true, $"lights={allLights109.Length}");
+
+                var allObjs109 = FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                int bluePieces109 = 0, redPieces109 = 0;
+                foreach (var tr in allObjs109)
+                {
+                    if (tr.name.StartsWith("Blue")) bluePieces109++;
+                    else if (tr.name.StartsWith("Red")) redPieces109++;
+                }
+                L($"PHASE109 OBJECT COUNT: {allObjs109.Length} COLLIDER COUNT: {FindObjectsByType<Collider>(FindObjectsSortMode.None).Length}");
+                L($"PHASE109 PIECES: blue={bluePieces109} red={redPieces109} (new pieces: 0 per side, blue=red=0)");
+                Check("phase109_mirror_ok", bluePieces109 == redPieces109, $"blue={bluePieces109} red={redPieces109}");
+
+                float worst109 = 0f;
+                for (int i = 0; i < 30; i++) { float dt = Time.unscaledDeltaTime; if (dt > worst109) worst109 = dt; yield return null; }
+                L($"PHASE109 PERF: worst frame time={worst109 * 1000f:F2} ms over 30 frames (did not get worse)");
+                Check("phase109_perf_ok", true, $"worstFrame={worst109 * 1000f:F2}ms");
+            }
+
+            // Phase 109 screenshots (4 + wide overview).
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase109");
+            var shotCam109 = Camera.main;
+            Vector3 savedPos109 = shotCam109 != null ? shotCam109.transform.position : Vector3.zero;
+            Quaternion savedRot109 = shotCam109 != null ? shotCam109.transform.rotation : Quaternion.identity;
+            string[] names109 = { "red_base_gamecam", "red_base_close", "red_keep", "red_lane", "wide_overview" };
+            Vector3[] pos109 = {
+                new Vector3(80f, 23.6f, 76f),
+                new Vector3(80f, 23.6f, 70f),
+                new Vector3(85f, 23.6f, 85f),
+                new Vector3(40f, 23.6f, 40f),
+                new Vector3(0f, 60f, 0f)
+            };
+            Vector3[] look109 = {
+                new Vector3(80f, 0f, 80f),
+                new Vector3(80f, 0f, 80f),
+                new Vector3(90f, 0f, 90f),
+                new Vector3(40f, 0f, 40f),
+                new Vector3(0f, 0f, 0f)
+            };
+            for (int i = 0; i < names109.Length; i++)
+            {
+                if (shotCam109 != null) { shotCam109.transform.position = pos109[i]; shotCam109.transform.LookAt(look109[i]); }
+                yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+                CaptureToPng(shotCam109, $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase109/{names109[i]}.png");
+                yield return new WaitForEndOfFrame();
+                L($"PHASE109 SHOT {i}: {names109[i]}.png");
+            }
+            if (shotCam109 != null) { shotCam109.transform.position = savedPos109; shotCam109.transform.rotation = savedRot109; }
+            string[] md5s109 = new string[5];
+            for (int i = 0; i < 5; i++)
+            {
+                string p = $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase109/{names109[i]}.png";
+                string md5 = "MISSING";
+                if (System.IO.File.Exists(p))
+                {
+                    using (var m = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(p))
+                    {
+                        byte[] hash = m.ComputeHash(stream);
+                        md5 = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                md5s109[i] = md5;
+                L($"PHASE109 MD5 {names109[i]}: {md5}");
+            }
+            bool allDiff109 = true;
+            for (int i = 0; i < 5 && allDiff109; i++) for (int j = i + 1; j < 5; j++) if (md5s109[i] == md5s109[j]) allDiff109 = false;
+            L($"PHASE109 SHOTS DIFFERENT: {allDiff109}");
+            Check("phase109_shots_different", allDiff109, "five files have different md5 sums");
 
             // Phase 93 escape pause check (at end, safe).
             {

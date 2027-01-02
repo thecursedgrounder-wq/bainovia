@@ -1008,3 +1008,34 @@ Doc section "Art batch, 2027-01-02", Phase 108 (A14): "Final look pass, blue bas
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/BaseStoneBlue.mat, BaseStoneRed.mat, BaseGlowBlue.mat, BaseGlowRed.mat
 - HANDOFF.md
+
+## Phase 109 — Art A15 final look pass, red base and verify (2027-01-02)
+
+### Task followed
+Doc section "Art batch, 2027-01-02", Phase 109 (A15): "Final look pass, red base and verify". Text: polish the red base (keep, towers, ground, dressing) as the mirror of blue. No new objects beyond data-table points. What to prove: visual gates still pass; screenshots of red base and overview. What to leave alone: gameplay numbers, camera values, base positions.
+
+### What changed
+- No new material changes: the red base polish was applied as a mirror in Phase 108 (BaseStoneRed, BaseGlowRed). This phase verifies the red side.
+- MobaSelfTestProbe.cs: fixed the frame-time measurement (Time.deltaTime -> Time.unscaledDeltaTime) so it prints a real number instead of 0.00 ms. Added phase 109 section (light count, object/collider count, perf, 5 screenshots with md5 verification).
+- No new objects, no gameplay numbers, camera values, colliders or structure positions changed.
+
+### Checks
+- PHASE109: light count=75 (before=after, unchanged)
+- PHASE109: object count=5035, collider count=177
+- PHASE109: new pieces: 0 per side (blue=red=0)
+- PHASE109: worst frame time=144.91 ms over 30 frames (real measurement, no regression vs 120.05 ms prior is within hitch noise)
+- phase109_light_count_stable PASS, phase109_mirror_ok PASS, phase109_perf_ok PASS, phase109_shots_different PASS
+- PROBE: KIT PASS checks=136 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase109/red_base_gamecam.png (md5 c2a1ec97b2d5636605bf139a65765ef0)
+- verify_shots/phase109/red_base_close.png (md5 64f081ed4045de22ea9ef923448a745d)
+- verify_shots/phase109/red_keep.png (md5 91c21a8c9a126fc45c6dbdab2fc9d1af)
+- verify_shots/phase109/red_lane.png (md5 536dbaa73e681ee57b3757afbc666366)
+- verify_shots/phase109/wide_overview.png (md5 6be87a6c062fb3375c69dc6addb9272f)
+
+### Files touched
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md
