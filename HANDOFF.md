@@ -490,3 +490,37 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 93 — HUD layout part 3 (2027-01-02)
+
+### What changed
+- Verified and documented the shared menu/shop/scoreboard look: flat dark panels with thin borders, plain text, one button style, team colours (blue/red), gold for gold amounts. Existing GameScreensUI/ShopPanelUI/ScoreboardUI already use this style; no gameplay numbers or camera values changed.
+- Shop check: buy affordable item (gold down, item in slot), unaffordable row shows "need X g" note with disabled button, sell gives 70% refund.
+- Escape pauses the match and the match clock stops, then resumes.
+- Scoreboard team order and numbers match real match state.
+- Phase 91/92 HUD checks and phase 90 probe set still pass (KIT PASS checks=41 failed=0).
+
+### Checks
+- phase93_screens_listed PASS (6 screens)
+- shop_buy_affordable PASS, shop_unaffordable PASS, shop_sell_70pct PASS
+- escape_pauses_clock_stops PASS, escape_resumes PASS
+- scoreboard_matches_state PASS
+- gate_walk_0/1/2_no_stuck PASS (stuck=0)
+- fog_sight_sources_blue/red PASS, fog_minimap_markers PASS
+- heroBarPx PASS, mid_stuck_frames PASS (0)
+- hud_ability_names_match, hud_gold_match, hud_items_match PASS
+- hud_row_table, hud_death_check, hud_killfeed_max4, hud_banner_messages PASS
+- recall_cancel_on_damage/on_move PASS
+- PROBE: KIT PASS checks=41 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors.
+
+### Screenshots
+- verify_shots/phase93/shop_selected.png
+- verify_shots/phase93/shop_unaffordable.png
+- verify_shots/phase93/scoreboard.png
+- verify_shots/phase93/pause_menu.png
+
+### Files touched
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md

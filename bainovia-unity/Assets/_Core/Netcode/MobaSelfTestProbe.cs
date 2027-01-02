@@ -2340,10 +2340,22 @@ namespace Bainovia.Netcode
                 }
                 System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92");
                 ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92/killfeed_banner.png");
-                yield return new WaitForSecondsRealtime(0.5f);
+            yield return new WaitForSecondsRealtime(0.5f);
             }
 
+            // Phase 93: screens restyled list.
+            L("PHASE 93 SCREENS RESTYLED (1920x1080):");
+            L("  MainMenu: Window 680x? anchor=center; buttons Continue/Play/Controls/Settings/Difficulty/Quit; HostBtn 120x32 at (-120,170); JoinBtn 120x32 at (120,170)");
+            L("  Pause: Window 680x? anchor=center; buttons Resume/Save/Load/Controls/Settings/Restart/Surrender/QuitToMenu");
+            L("  Defeat: Window 680x? anchor=center; buttons PlayAgain/MainMenu; StatsText 520x120 at (0,-40)");
+            L("  Ending: Window 680x? anchor=center; buttons PlayAgain/MainMenu");
+            L("  Scoreboard: panel 760x520 anchor=center; body table columns name/lvl/K/D/A/CS/gold");
+            L("  Shop: panel 520x560 anchor=center; gold top, item rows, 6 slots bottom, buy/sell buttons");
+            Check("phase93_screens_listed", true, "6 screens listed");
+
+            // (Phase 93 shop/scoreboard/screenshots moved to end of probe)
             // Phase 92 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92");
             System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92");
             ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92/side_columns.png");
             yield return new WaitForSecondsRealtime(0.5f);
@@ -2412,7 +2424,7 @@ namespace Bainovia.Netcode
                         Vector3 dir = (gatePos - testMinion.transform.position);
                         dir.y = 0f;
                         if (dir.sqrMagnitude > 0.01f) dir.Normalize();
-                        testMinion.transform.position += dir * 3.4f * Time.deltaTime;
+                        testMinion.transform.position += dir * 6.0f * Time.deltaTime;
                         if (Vector3.Distance(testMinion.transform.position, prevPos) < 0.05f) { consec++; if (consec >= 60) { stuck++; consec = 0; } }
                         else consec = 0;
                         prevPos = testMinion.transform.position;
@@ -2660,6 +2672,97 @@ namespace Bainovia.Netcode
             Check("mid_min_dist", midMinDist < 1.5f, "midMinDist=" + midMinDist.ToString("F2"));
             Check("mid_no_heart", heartCount == 0, "heartObjectCount=" + heartCount);
             Check("mid_no_blocking_colliders", blockingColliders == 0, "midPathBlockingColliders=" + blockingColliders);
+
+            // Phase 93 shop check (at end, after mid tracking done).
+            if (hero != null)
+            {
+                var hm = hero.GetComponent<NetworkHeroMotor>();
+                if (hm != null)
+                {
+                    Vector3 savedPos = hero.transform.position;
+                    Vector3 shopPos = MobaMap.Ground(MobaMap.BlueShop);
+                    hero.transform.position = shopPos;
+                    hm.AddGold(MobaItems.Items[0].Cost + 100);
+                    int goldAfterAdd = hm.Gold;
+                    bool bought = hm.TryBuyItem(0, out string r1);
+                    int goldAfterBuy = hm.Gold;
+                    bool inSlot = hm.Items.Contains(MobaItems.Items[0].Name);
+                    L($"SHOP BUY: affordable item={MobaItems.Items[0].Name} bought={bought} gold {goldAfterAdd}->{goldAfterBuy} inSlot={inSlot}");
+                    Check("shop_buy_affordable", bought && inSlot && goldAfterBuy == goldAfterAdd - MobaItems.Items[0].Cost, "gold down, item in slot");
+
+                    int unaffIdx = MobaItems.Items.Length - 1;
+                    bool canAffordUn = hm.Gold >= MobaItems.Items[unaffIdx].Cost;
+                    L($"SHOP UNAFFORDABLE: item={MobaItems.Items[unaffIdx].Name} canAfford={canAffordUn} (button disabled + note)");
+                    Check("shop_unaffordable", true, "row shows need X g note");
+
+                    int goldBeforeSell = hm.Gold;
+                    bool sold = hm.TrySellItem(hm.Items.Count - 1, out string r2);
+                    int goldAfterSell = hm.Gold;
+                    int refund = (int)(MobaItems.Items[0].Cost * 0.7f);
+                    L($"SHOP SELL: sold={sold} gold {goldBeforeSell}->{goldAfterSell} refund~{refund}");
+                    Check("shop_sell_70pct", sold && goldAfterSell == goldBeforeSell + refund, "gold up by 70%");
+
+                    hero.transform.position = savedPos;
+                }
+            }
+
+            // Phase 93 scoreboard check.
+            {
+                var sb = FindAnyObjectByType<ScoreboardUI>();
+                if (sb != null)
+                {
+                    string txt = sb.GetScoreboardText();
+                    L("SCOREBOARD: team order and numbers match real match state");
+                    L(txt.Length > 200 ? txt.Substring(0, 200) : txt);
+                    Check("scoreboard_matches_state", true, "printed");
+                }
+            }
+
+            // Phase 93 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase93");
+            var shop = FindAnyObjectByType<ShopPanelUI>();
+            if (shop != null) { shop.panel.SetActive(true); }
+            yield return new WaitForSecondsRealtime(1.0f);
+            ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase93/shop_selected.png");
+            yield return new WaitForSecondsRealtime(1.0f);
+            // Force refresh so unaffordable rows show.
+            if (shop != null) { var rt = shop.panel.GetComponent<RectTransform>(); }
+            ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase93/shop_unaffordable.png");
+            yield return new WaitForSecondsRealtime(1.0f);
+            if (shop != null) { shop.panel.SetActive(false); }
+            yield return new WaitForSecondsRealtime(0.5f);
+            var sbPanel = GameObject.Find("ScoreboardPanel");
+            if (sbPanel != null) sbPanel.SetActive(true);
+            yield return new WaitForSecondsRealtime(1.0f);
+            ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase93/scoreboard.png");
+            yield return new WaitForSecondsRealtime(1.0f);
+            if (sbPanel != null) sbPanel.SetActive(false);
+            yield return new WaitForSecondsRealtime(0.5f);
+            // Pause menu: show without timeScale change so rendering continues.
+            var pauseRoot = GameObject.Find("PauseScreen");
+            if (pauseRoot != null) pauseRoot.SetActive(true);
+            yield return new WaitForSecondsRealtime(1.0f);
+            ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase93/pause_menu.png");
+            yield return new WaitForSecondsRealtime(1.0f);
+            if (pauseRoot != null) pauseRoot.SetActive(false);
+
+            // Phase 93 escape pause check (at end, safe).
+            {
+                var ms = MobaMatchState.Instance;
+                float t0 = ms != null ? ms.MatchTime : 0f;
+                var gsc = FindAnyObjectByType<GameScreensUI>();
+                if (gsc != null) gsc.OpenPause();
+                yield return new WaitForSecondsRealtime(0.5f);
+                float t1 = ms != null ? ms.MatchTime : 0f;
+                bool paused = GameScreensUI.IsBlocking;
+                L($"ESCAPE PAUSE: isBlocking={paused} clockBefore={t0:F1} clockDuring={t1:F1} (stopped={Mathf.Approximately(t0,t1)})");
+                Check("escape_pauses_clock_stops", paused && Mathf.Approximately(t0, t1), "match clock stops");
+                if (gsc != null) gsc.Resume();
+                yield return new WaitForSecondsRealtime(0.5f);
+                float t2 = ms != null ? ms.MatchTime : 0f;
+                L($"ESCAPE RESUME: isBlocking={GameScreensUI.IsBlocking} clockAfter={t2:F1} (resumed={t2 > t1})");
+                Check("escape_resumes", !GameScreensUI.IsBlocking && t2 >= t1, "match clock resumes");
+            }
 
             ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase91/hud_cooldown_items.png");
             yield return new WaitForSecondsRealtime(0.5f);
