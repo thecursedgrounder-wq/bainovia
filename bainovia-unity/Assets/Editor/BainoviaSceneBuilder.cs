@@ -454,6 +454,7 @@ public static class BainoviaSceneBuilder
         BuildTreesAndBushesPhase96(); // Phase 96 A2 trees and bushes
         BuildRocksAndCliffsPhase97(); // Phase 97 A3 rocks and cliffs
         BuildIceAndWaterPhase98(); // Phase 98 A4 ice and water
+        BuildEmberAndAshPhase99(); // Phase 99 A5 ember and ash
         CreateMobaCamera();        // MainCamera + BainoviaPostFX night grade
 
 
@@ -7755,6 +7756,354 @@ public static class BainoviaSceneBuilder
 
 
     static float DistToCamp98(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(p, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(mp, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static void BuildEmberAndAshPhase99()
+
+    {
+
+        // Phase 99 A5: ember and ash from data table in MobaMap.
+
+        // Blue: frost drifts, frozen patches, ice glints (blue glow, emission).
+
+        // Red: ash drifts, burnt patches, ember specks (orange glow, emission).
+
+        // One shared material per kind. No colliders. No lights. Max height 0.2m.
+
+
+
+        Material frostDriftMat = MakeStdMaterial("Ash_FrostDrift", new Color(0.80f, 0.85f, 0.92f, 1f), 0.1f);
+
+        Material frozenPatchMat = MakeStdMaterial("Ash_FrozenPatch", new Color(0.60f, 0.70f, 0.80f, 1f), 0.1f);
+
+        Material iceGlintMat = MakeStdMaterial("Ash_IceGlint", new Color(0.70f, 0.80f, 0.95f, 1f), 0.8f, new Color(0.30f, 0.50f, 0.90f, 1f));
+
+        Material ashDriftMat = MakeStdMaterial("Ash_AshDrift", new Color(0.40f, 0.40f, 0.42f, 1f), 0.1f);
+
+        Material burntPatchMat = MakeStdMaterial("Ash_BurntPatch", new Color(0.20f, 0.15f, 0.12f, 1f), 0.1f);
+
+        Material emberMat = MakeStdMaterial("Ash_Ember", new Color(0.90f, 0.50f, 0.20f, 1f), 0.8f, new Color(0.90f, 0.40f, 0.10f, 1f));
+
+
+
+        int collidersBefore = CountColliders();
+
+        int frostDrifts = 0, frozenPatches = 0, iceGlints = 0;
+
+        int ashDrifts = 0, burntPatches = 0, embers = 0;
+
+        float tallest = 0f;
+
+        float minLane = float.MaxValue, minCamp = float.MaxValue;
+
+
+
+        var root = new GameObject("EmberAndAshPhase99");
+
+
+
+        // Frost drifts (blue) / ash drifts (red).
+
+        foreach (var pt in MobaMap.BlueFrostDrifts)
+
+        {
+
+            // Blue: frost drift.
+
+            var frost = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            frost.name = "FrostDrift";
+
+            frost.transform.position = new Vector3(pt.x, 0.025f, pt.y);
+
+            frost.transform.localRotation = Quaternion.Euler(0f, pt.x * 9f, 0f);
+
+            frost.transform.localScale = new Vector3(2.5f, 0.05f, 1.5f);
+
+            frost.GetComponent<MeshRenderer>().sharedMaterial = frostDriftMat;
+
+            Object.DestroyImmediate(frost.GetComponent<Collider>());
+
+            frost.isStatic = true;
+
+            frost.transform.SetParent(root.transform, false);
+
+            frostDrifts++;
+
+            if (0.05f > tallest) tallest = 0.05f;
+
+            // Red: ash drift at mirror.
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var ash = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            ash.name = "AshDrift";
+
+            ash.transform.position = new Vector3(mp.x, 0.025f, mp.y);
+
+            ash.transform.localRotation = Quaternion.Euler(0f, mp.x * 9f, 0f);
+
+            ash.transform.localScale = new Vector3(2.5f, 0.05f, 1.5f);
+
+            ash.GetComponent<MeshRenderer>().sharedMaterial = ashDriftMat;
+
+            Object.DestroyImmediate(ash.GetComponent<Collider>());
+
+            ash.isStatic = true;
+
+            ash.transform.SetParent(root.transform, false);
+
+            ashDrifts++;
+
+            TrackMin(ref minLane, DistToLanePhase99(pt));
+
+            TrackMin(ref minCamp, DistToCampPhase99(pt));
+
+            TrackMin(ref minLane, DistToLanePhase99(mp));
+
+            TrackMin(ref minCamp, DistToCampPhase99(mp));
+
+        }
+
+
+
+        // Frozen patches (blue) / burnt patches (red).
+
+        foreach (var pt in MobaMap.BlueFrozenPatches)
+
+        {
+
+            var frozen = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            frozen.name = "FrozenPatch";
+
+            frozen.transform.position = new Vector3(pt.x, 0.01f, pt.y);
+
+            frozen.transform.localScale = new Vector3(3.0f, 0.02f, 3.0f);
+
+            frozen.GetComponent<MeshRenderer>().sharedMaterial = frozenPatchMat;
+
+            Object.DestroyImmediate(frozen.GetComponent<Collider>());
+
+            frozen.isStatic = true;
+
+            frozen.transform.SetParent(root.transform, false);
+
+            frozenPatches++;
+
+            if (0.02f > tallest) tallest = 0.02f;
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var burnt = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            burnt.name = "BurntPatch";
+
+            burnt.transform.position = new Vector3(mp.x, 0.01f, mp.y);
+
+            burnt.transform.localScale = new Vector3(3.0f, 0.02f, 3.0f);
+
+            burnt.GetComponent<MeshRenderer>().sharedMaterial = burntPatchMat;
+
+            Object.DestroyImmediate(burnt.GetComponent<Collider>());
+
+            burnt.isStatic = true;
+
+            burnt.transform.SetParent(root.transform, false);
+
+            burntPatches++;
+
+            TrackMin(ref minLane, DistToLanePhase99(pt));
+
+            TrackMin(ref minCamp, DistToCampPhase99(pt));
+
+            TrackMin(ref minLane, DistToLanePhase99(mp));
+
+            TrackMin(ref minCamp, DistToCampPhase99(mp));
+
+        }
+
+
+
+        // Ice glints (blue) / embers (red).
+
+        foreach (var pt in MobaMap.BlueIceGlints)
+
+        {
+
+            var glint = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+
+            glint.name = "IceGlint";
+
+            glint.transform.position = new Vector3(pt.x, 0.1f, pt.y);
+
+            glint.transform.localScale = new Vector3(0.2f, 0.2f, 0.2f);
+
+            glint.GetComponent<MeshRenderer>().sharedMaterial = iceGlintMat;
+
+            Object.DestroyImmediate(glint.GetComponent<Collider>());
+
+            glint.isStatic = true;
+
+            glint.transform.SetParent(root.transform, false);
+
+            iceGlints++;
+
+            if (0.2f > tallest) tallest = 0.2f;
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var ember = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+
+            ember.name = "Ember";
+
+            ember.transform.position = new Vector3(mp.x, 0.1f, mp.y);
+
+            ember.transform.localScale = new Vector3(0.2f, 0.2f, 0.2f);
+
+            ember.GetComponent<MeshRenderer>().sharedMaterial = emberMat;
+
+            Object.DestroyImmediate(ember.GetComponent<Collider>());
+
+            ember.isStatic = true;
+
+            ember.transform.SetParent(root.transform, false);
+
+            embers++;
+
+            TrackMin(ref minLane, DistToLanePhase99(pt));
+
+            TrackMin(ref minCamp, DistToCampPhase99(pt));
+
+            TrackMin(ref minLane, DistToLanePhase99(mp));
+
+            TrackMin(ref minCamp, DistToCampPhase99(mp));
+
+        }
+
+
+
+        int collidersAfter = CountColliders();
+
+
+
+        UnityEngine.Debug.Log($"PHASE99 A5: frostDrifts={frostDrifts} ashDrifts={ashDrifts} frozenPatches={frozenPatches} burntPatches={burntPatches} iceGlints={iceGlints} embers={embers}");
+
+        UnityEngine.Debug.Log($"PHASE99 A5: tallest={tallest:F2}m lightsAdded=0");
+
+        UnityEngine.Debug.Log($"PHASE99 A5: minLane={minLane:F2}m minCamp={minCamp:F2}m");
+
+        UnityEngine.Debug.Log($"PHASE99 A5: collidersBefore={collidersBefore} collidersAfter={collidersAfter} unchanged={collidersBefore == collidersAfter}");
+
+        UnityEngine.Debug.Log($"PHASE99 A5: totalAdded={frostDrifts + ashDrifts + frozenPatches + burntPatches + iceGlints + embers}");
+
+    }
+
+
+
+    static float DistToLanePhase99(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(p, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(mp, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToCampPhase99(Vector2 p)
 
     {
 

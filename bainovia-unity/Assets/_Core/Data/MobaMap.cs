@@ -294,6 +294,33 @@ namespace Bainovia.Data
             new Vector2(12f, -33f)
         };
 
+        // Phase 99 A5 ember and ash (blue half only; red twin = Mirror).
+        // Blue: frost drifts, frozen ground patches, ice glints (blue glow).
+        // Red: ash drifts, burnt patches, ember specks (orange glow).
+        public static readonly Vector2[] BlueFrostDrifts =
+        {
+            new Vector2(-50f, -20f),
+            new Vector2(-30f, -40f),
+            new Vector2(-10f, -50f),
+            new Vector2(5f, -45f)
+        };
+
+        public static readonly Vector2[] BlueFrozenPatches =
+        {
+            new Vector2(-45f, -15f),
+            new Vector2(-25f, -35f),
+            new Vector2(-5f, -48f),
+            new Vector2(10f, -40f)
+        };
+
+        public static readonly Vector2[] BlueIceGlints =
+        {
+            new Vector2(-48f, -18f),
+            new Vector2(-28f, -38f),
+            new Vector2(-8f, -52f),
+            new Vector2(8f, -42f)
+        };
+
         public static Vector2 Mirror(Vector2 p) => new Vector2(-p.x, -p.y);
 
         public static bool IsInShopRange(Vector3 pos)

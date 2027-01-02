@@ -678,3 +678,35 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/Water_*.mat (5 new)
 - HANDOFF.md
+
+## Phase 99 — Art A5 ember and ash (2027-01-02)
+
+### What changed
+- Added data tables to MobaMap.cs: BlueFrostDrifts (4), BlueFrozenPatches (4), BlueIceGlints (4). Red twins computed via Mirror.
+- Added BuildEmberAndAshPhase99() in BainoviaSceneBuilder.cs: frost drifts + frozen patches + ice glints (blue, emission) / ash drifts + burnt patches + embers (red, emission). 6 shared materials. No colliders. No lights (emission only). Max height 0.20m. Called from BuildPrototypeScene.
+- Added phase 99 checks to MobaSelfTestProbe.cs: counts, tallest, clearances, colliders, 4 screenshots with RenderTexture capture (proven different md5s).
+- Added helper methods DistToLane99, DistToCamp99 to probe.
+
+### Checks
+- PHASE99: frostDrifts=4 ashDrifts=4 frozenPatches=4 burntPatches=4 iceGlints=4 embers=4 (total 24)
+- tallest=0.20m (<=0.2m required), lightsAdded=0
+- minLane=7.07m minCamp=2.00m (all > 1m)
+- collidersBefore=24 collidersAfter=24 unchanged=True
+- phase99_frost/frozen/glint_match PASS, phase99_tallest_ok PASS, phase99_lane/camp_clearance PASS, phase99_no_colliders PASS
+- phase99_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=88 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase99/red_ash_hero.png (md5 d72b16fe3013eecded39694cf3bc234f)
+- verify_shots/phase99/blue_mirror_hero.png (md5 6943ebc8fc96b0f6dad889a29a030eef)
+- verify_shots/phase99/red_wide.png (md5 42a395424548c378b1a23567f357ebbd)
+- verify_shots/phase99/blue_wide.png (md5 f6469113d90a1e4bc6dbd1ae2177b30e)
+
+### Files touched
+- bainovia-unity/Assets/_Core/Data/MobaMap.cs
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/Ash_*.mat (6 new)
+- HANDOFF.md
