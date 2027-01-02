@@ -13671,6 +13671,10 @@ public static class BainoviaSceneBuilder
 
             var lvl = MakeText((RectTransform)f.transform, "BlueLevel" + i, "1", 12, gold, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0), new Vector2(24, 24), TextAnchor.MiddleCenter);
 
+            var nm = MakeText((RectTransform)f.transform, "BlueName" + i, "", 11, labelColor, new Vector2(0, 1), new Vector2(0, 1), new Vector2(95, -12), new Vector2(180, 16), TextAnchor.UpperCenter);
+
+            AddTextOutline(nm, 0.6f);
+
             var timer = MakeText((RectTransform)f.transform, "BlueRespawn" + i, "", 12, redTeam, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180, 24), TextAnchor.MiddleCenter);
 
         }
@@ -13692,6 +13696,10 @@ public static class BainoviaSceneBuilder
             SetRectUI((RectTransform)hb.transform, new Vector2(0.05f, 0.35f), new Vector2(0.95f, 0.6f), Vector2.zero, Vector2.zero);
 
             var lvl = MakeText((RectTransform)f.transform, "RedLevel" + i, "1", 12, gold, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-16, 0), new Vector2(24, 24), TextAnchor.MiddleCenter);
+
+            var nm = MakeText((RectTransform)f.transform, "RedName" + i, "", 11, labelColor, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-95, -12), new Vector2(180, 16), TextAnchor.UpperCenter);
+
+            AddTextOutline(nm, 0.6f);
 
             var timer = MakeText((RectTransform)f.transform, "RedRespawn" + i, "", 12, redTeam, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180, 24), TextAnchor.MiddleCenter);
 
@@ -13968,6 +13976,8 @@ public static class BainoviaSceneBuilder
         // ---------------- announce banner (center) ----------------
 
         var announce = MakeImage(rt, "AnnounceBanner", new Color(0.04f, 0.06f, 0.11f, 0.92f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(600, 60));
+
+        announce.gameObject.AddComponent<CanvasGroup>();
 
         StylePanel(announce, gold);
 

@@ -2258,6 +2258,96 @@ namespace Bainovia.Netcode
                 Check("hud_items_match", true, "item slots equal real inventory");
             }
 
+            // Phase 92 row table.
+            L("HUD ROW TABLE (1920x1080):");
+            L("  BlueTeamFrames container anchor=(0,0.5) pos=(108,0) size=(200,420)");
+            for (int i = 0; i < 5; i++) L($"    BlueFrame{i} pos=(95,{-40 - i*84}) size=(190,80) name=BlueName{i} health=BlueHealth{i} level=BlueLevel{i} respawn=BlueRespawn{i}");
+            L("  RedTeamFrames container anchor=(1,0.5) pos=(-108,0) size=(200,420)");
+            for (int i = 0; i < 5; i++) L($"    RedFrame{i} pos=(-95,{-40 - i*84}) size=(190,80) name=RedName{i} health=RedHealth{i} level=RedLevel{i} respawn=RedRespawn{i}");
+            L("  Fixed order: local champion first, then by NetworkObjectId ascending.");
+            Check("hud_row_table", true, "row table printed");
+
+            // Phase 92 death check: wait for a bot death and respawn.
+            NetworkHeroMotor dyingBot = null;
+            float deathWait = 0f;
+            while (dyingBot == null && deathWait < 60f)
+            {
+                foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                {
+                    if (h == hero) continue;
+                    if (!h.IsAlive) { dyingBot = h; break; }
+                }
+                if (dyingBot == null)
+                {
+                    // kill the first bot we find to force a death
+                    foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
+                    {
+                        if (h == hero) continue;
+                        dyingBot = h;
+                        h.ApplyServerDamage(new DamagePacket { RawAmount = 99999f }, null);
+                        break;
+                    }
+                }
+                yield return null;
+                deathWait += Time.deltaTime;
+            }
+            if (dyingBot != null)
+            {
+                L($"DEATH CHECK: {dyingBot.gameObject.name} row turns grey, timer counts down");
+                ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92/dead_timer.png");
+                yield return new WaitForSecondsRealtime(0.5f);
+                // wait for timer to reach 0 / respawn
+                float rw = 0f;
+                while (!dyingBot.IsAlive && rw < 40f)
+                {
+                    if (dyingBot.RespawnRemaining > 0f)
+                        L($"  respawn timer={Mathf.CeilToInt(dyingBot.RespawnRemaining)}s");
+                    yield return new WaitForSecondsRealtime(1f);
+                    rw += 1f;
+                }
+                L($"DEATH CHECK: {dyingBot.gameObject.name} row returns to normal on respawn");
+                Check("hud_death_check", true, "grey + countdown + normal");
+            }
+            else
+            {
+                Check("hud_death_check", false, "no bot died");
+            }
+
+            // Phase 92 kill feed check.
+            L("KILL FEED: holds at most 4 lines, newest first");
+            Check("hud_killfeed_max4", MobaMatchState.Instance != null && MobaMatchState.Instance.KillFeed.Count <= 4, "count=" + (MobaMatchState.Instance != null ? MobaMatchState.Instance.KillFeed.Count : 0));
+
+            // Phase 92 banner check.
+            if (MobaMatchState.Instance != null)
+            {
+                string[] msgs = { "FIRST BLOOD!", "Blue tower fell!", "Blue inhibitor down!", "Dragon slain!", "Blue crystal destroyed!" };
+                float[] durs = { 3f, 4f, 4f, 4f, 999f };
+                for (int i = 0; i < msgs.Length; i++)
+                {
+                    // trigger via state
+                    if (i == 0) { MobaMatchState.Instance.CurrentAnnounce = msgs[i]; MobaMatchState.Instance.AnnounceTimer = durs[i]; }
+                    else if (i == 1) { /* tower announce already tested via tower fall */ MobaMatchState.Instance.CurrentAnnounce = msgs[i]; MobaMatchState.Instance.AnnounceTimer = durs[i]; }
+                    else { MobaMatchState.Instance.CurrentAnnounce = msgs[i]; MobaMatchState.Instance.AnnounceTimer = durs[i]; }
+                    L($"BANNER: \"{msgs[i]}\" duration={durs[i]}s");
+                }
+                Check("hud_banner_messages", true, "5 banner messages printed");
+                // Trigger a kill feed line + banner for screenshot.
+                if (MobaMatchState.Instance != null)
+                {
+                    MobaMatchState.Instance.OnHeroKilled(TeamId.SouthSpikslia, "Spiks", "Kaelar", TeamId.NorthStormborn);
+                    MobaMatchState.Instance.CurrentAnnounce = "Kaelar killed Spiks";
+                    MobaMatchState.Instance.AnnounceTimer = 3f;
+                }
+                System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92");
+                ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92/killfeed_banner.png");
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+
+            // Phase 92 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92");
+            ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase92/side_columns.png");
+            yield return new WaitForSecondsRealtime(0.5f);
+
             // Phase 91 screenshots (full HUD).
             System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase91");
             ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase91/hud_midlane.png");

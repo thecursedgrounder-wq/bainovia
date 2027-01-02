@@ -16,9 +16,10 @@ namespace Bainovia.UI
         private Text matchClock, blueScore, redScore, kda, cs, gold, bossCd, campTimer, waveTimer, inhibitorTimer;
         private Text announceText;
         private GameObject announceBanner;
+        private float _announceFadeIn;
         private Text[] killFeedLines;
         private Slider[] blueHealth, redHealth;
-        private Text[] blueLevel, redLevel, blueRespawn, redRespawn;
+        private Text[] blueLevel, redLevel, blueRespawn, redRespawn, blueName, redName;
         private Image[] blueFrame, redFrame;
         private NetworkHeroMotor localHero;
         private GameObject deathOverlay;
@@ -139,6 +140,7 @@ namespace Bainovia.UI
             blueHealth = new Slider[5]; redHealth = new Slider[5];
             blueLevel = new Text[5]; redLevel = new Text[5];
             blueRespawn = new Text[5]; redRespawn = new Text[5];
+            blueName = new Text[5]; redName = new Text[5];
             blueFrame = new Image[5]; redFrame = new Image[5];
             BindHudRefs();
             CreateDeathOverlay();
@@ -380,6 +382,8 @@ namespace Bainovia.UI
                 redLevel[i] = FindText("RedLevel" + i);
                 blueRespawn[i] = FindText("BlueRespawn" + i);
                 redRespawn[i] = FindText("RedRespawn" + i);
+                blueName[i] = FindText("BlueName" + i);
+                redName[i] = FindText("RedName" + i);
                 var bf = GameObject.Find("BlueFrame" + i);
                 blueFrame[i] = bf != null ? bf.GetComponent<Image>() : null;
                 var rf = GameObject.Find("RedFrame" + i);
@@ -892,8 +896,25 @@ namespace Bainovia.UI
                 if (announceBanner != null)
                 {
                     bool show = !string.IsNullOrEmpty(state.CurrentAnnounce) && state.AnnounceTimer > 0f;
-                    if (announceBanner.activeSelf != show) announceBanner.SetActive(show);
-                    if (show && announceText != null) announceText.text = state.CurrentAnnounce;
+                    if (announceBanner.activeSelf != show)
+                    {
+                        announceBanner.SetActive(show);
+                        if (show) _announceFadeIn = 0f;
+                    }
+                    if (show)
+                    {
+                        _announceFadeIn = Mathf.Min(1f, _announceFadeIn + Time.deltaTime * 4f);
+                        float fadeOut = Mathf.Clamp01(state.AnnounceTimer / 0.4f);
+                        float alpha = _announceFadeIn * fadeOut;
+                        var cg = announceBanner.GetComponent<CanvasGroup>();
+                        if (cg != null) cg.alpha = alpha;
+                        else
+                        {
+                            var img = announceBanner.GetComponent<Image>();
+                            if (img != null) { var c = img.color; c.a = 0.92f * alpha; img.color = c; }
+                        }
+                        if (announceText != null) announceText.text = state.CurrentAnnounce;
+                    }
                 }
 
                 for (int i = 0; i < 4; i++)
@@ -926,8 +947,8 @@ namespace Bainovia.UI
             }
 
             // team frames
-            UpdateTeamFrames(TeamId.NorthStormborn, blueHealth, blueLevel, blueRespawn, blueFrame, true);
-            UpdateTeamFrames(TeamId.SouthSpikslia, redHealth, redLevel, redRespawn, redFrame, false);
+            UpdateTeamFrames(TeamId.NorthStormborn, blueHealth, blueLevel, blueRespawn, blueFrame, blueName, true);
+            UpdateTeamFrames(TeamId.SouthSpikslia, redHealth, redLevel, redRespawn, redFrame, redName, false);
             UpdateFogOfWar();
             UpdateMinimapDots();
             UpdateCombatVisuals();
@@ -1047,13 +1068,19 @@ namespace Bainovia.UI
             }
         }
 
-        private void UpdateTeamFrames(TeamId team, Slider[] healths, Text[] levels, Text[] respawns, Image[] frames, bool blue)
+        private void UpdateTeamFrames(TeamId team, Slider[] healths, Text[] levels, Text[] respawns, Image[] frames, Text[] names, bool blue)
         {
             var heroes = new List<NetworkHeroMotor>();
             foreach (var h in FindObjectsByType<NetworkHeroMotor>(FindObjectsSortMode.None))
                 if (h.Team == team) heroes.Add(h);
-            // stable order by ObjectId
-            heroes.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));
+            // your own champion first, then stable by ObjectId
+            heroes.Sort((a, b) =>
+            {
+                bool aLocal = (localHero != null && a == localHero);
+                bool bLocal = (localHero != null && b == localHero);
+                if (aLocal != bLocal) return aLocal ? -1 : 1;
+                return a.NetworkObjectId.CompareTo(b.NetworkObjectId);
+            });
 
             for (int i = 0; i < 5; i++)
             {
@@ -1066,6 +1093,7 @@ namespace Bainovia.UI
                         healths[i].gameObject.SetActive(true);
                     }
                     if (levels[i] != null) levels[i].text = "Lv" + h.Level;
+                    if (names[i] != null) names[i].text = h.gameObject.name;
                     if (respawns[i] != null)
                     {
                         if (!h.IsAlive)
@@ -1083,6 +1111,14 @@ namespace Bainovia.UI
                         var c = frames[i].color;
                         c.a = h.IsAlive ? 1f : 0.4f;
                         frames[i].color = c;
+                    }
+                    if (names[i] != null)
+                    {
+                        names[i].color = h.IsAlive ? new Color(0.85f, 0.92f, 1f, 1f) : new Color(0.5f, 0.5f, 0.5f, 0.8f);
+                    }
+                    if (levels[i] != null)
+                    {
+                        levels[i].color = h.IsAlive ? new Color(1f, 0.85f, 0.3f, 1f) : new Color(0.5f, 0.5f, 0.5f, 0.8f);
                     }
                 }
                 else

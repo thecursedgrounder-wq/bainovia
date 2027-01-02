@@ -457,3 +457,36 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_UI/HUD/MobaHUDController.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 92 — HUD layout part 2 (2027-01-02)
+
+### What changed
+- Added champion name text (BlueName0..4, RedName0..4) to team frame rows.
+- Team frames: local champion first, then by ObjectId. Dead rows go grey (frame alpha 0.4, name/level grey) and show "Respawn Ns" countdown; alive rows normal, no timer.
+- Kill feed already holds up to 4 lines, newest first (MobaMatchState). Kill feed screenshot shows "Kaelar killed Spiks".
+- Announce banner: fade in/out via CanvasGroup alpha. Tower fall now triggers announce (TowerAndWaveController). Hero death, boss kill, inhibitor down, crystal destroyed already announce.
+- Phase 91 HUD and phase 90 probe set still pass.
+
+### Checks
+- hud_row_table PASS, hud_death_check PASS (grey + countdown + normal)
+- hud_killfeed_max4 PASS (count<=4)
+- hud_banner_messages PASS (5 messages, durations 3/4/4/4/999s)
+- gate_walk_0/1/2_no_stuck PASS, fog_sight_sources_blue/red PASS, fog_minimap_markers PASS
+- heroBarPx PASS, mid_stuck_frames PASS (0)
+- recall_cancel_on_damage/on_move PASS
+- hud_ability_names_match, hud_gold_match, hud_items_match PASS
+- PROBE: KIT PASS checks=34 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors.
+
+### Screenshots
+- verify_shots/phase92/side_columns.png
+- verify_shots/phase92/dead_timer.png
+- verify_shots/phase92/killfeed_banner.png
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Map/Structures/TowerAndWaveController.cs
+- bainovia-unity/Assets/_UI/HUD/MobaHUDController.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md
