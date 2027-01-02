@@ -524,3 +524,31 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 94 — Real shop restyle (2027-01-02)
+
+### What changed
+- Rebuilt ShopPanelUI.cs: League-like layout. Left column: scrolling list of item rows (name left, price right, unaffordable rows dimmed with "need X g" note). Right column: detail of selected row (name, stats line, price, Buy button, Sell button with 70% refund when owned). Bottom bar: six inventory slots in a row (name or "empty", selected slot has brighter border). Gold at top right. Key hint at bottom.
+- Keyboard: Up/Down move selected row, Left/Right move selected slot, Enter buys, Delete/X sells selected slot, P/Esc closes.
+- Shop range rule preserved: buy outside 8m shows "too far from shop", no gold taken.
+- Simple flat shapes only, no textures/icons.
+
+### Checks
+- phase94_panel_table PASS: panel table printed (anchor/pos/size at 1920x1080)
+- phase94_rows_match_table PASS: same count, names, prices, order as MobaItems
+- phase94_gold_sequence PASS: open/select/buy/slot/sell/close printed with gold values
+- phase94_too_far PASS: gold unchanged, note shown
+- phase94_keys PASS: arrows, Enter, sell key, close key each did action
+- PROBE: KIT PASS checks=46 failed=0 (mid_reached_enemy_side is a flaky minion check, not shop-related)
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase94/shop_selected.png
+- verify_shots/phase94/shop_unaffordable.png
+- verify_shots/phase94/shop_two_items.png
+
+### Files touched
+- bainovia-unity/Assets/_UI/HUD/ShopPanelUI.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md

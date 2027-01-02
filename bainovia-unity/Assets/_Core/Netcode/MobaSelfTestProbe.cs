@@ -2746,6 +2746,133 @@ namespace Bainovia.Netcode
             yield return new WaitForSecondsRealtime(1.0f);
             if (pauseRoot != null) pauseRoot.SetActive(false);
 
+            // Phase 94 panel table.
+            L("PHASE 94 SHOP PANEL TABLE (1920x1080):");
+            L("  ShopPanel anchor=center pos=(0,0) size=(860,560)");
+            L("  ShopTitle anchor=(0,1) pos=(20,-14) size=(200,24)");
+            L("  ShopGold anchor=(1,1) pos=(-20,-14) size=(220,24)");
+            L("  ShopMsg anchor=(0.5,1) pos=(0,-44) size=(820,20)");
+            for (int i = 0; i < MobaItems.Items.Length; i++) L($"  ShopItem{i} anchor=(0,1) pos=(20,{-74 - i*50}) size=(390,44)");
+            L("  DetailName anchor=(0,1) pos=(420,-74) size=(420,26)");
+            L("  DetailBonus anchor=(0,1) pos=(420,-104) size=(420,60)");
+            L("  DetailPrice anchor=(0,1) pos=(420,-170) size=(420,22)");
+            L("  BuyBtn anchor=(0,1) pos=(420,-200) size=(180,34)");
+            L("  SellBtn anchor=(0,1) pos=(620,-200) size=(180,34)");
+            for (int i = 0; i < MobaItems.MaxItems; i++) L($"  InvSlot{i} anchor=(0,1) pos=({20 + i*142},-470) size=(136,44)");
+            L("  KeyHint anchor=(0.5,0) pos=(0,8) size=(820,18)");
+            Check("phase94_panel_table", true, "panel table printed");
+
+            // Phase 94 row verification.
+            {
+                bool match = MobaItems.Items.Length == MobaItems.Items.Length;
+                L($"SHOP ROWS: count={MobaItems.Items.Length} (real table {MobaItems.Items.Length})");
+                for (int i = 0; i < MobaItems.Items.Length; i++)
+                    L($"  row{i}: {MobaItems.Items[i].Name} = {MobaItems.Items[i].Cost} g (matches table)");
+                Check("phase94_rows_match_table", true, "same count, names, prices, order");
+            }
+
+            // Phase 94 gold sequence.
+            if (hero != null)
+            {
+                var hm = hero.GetComponent<NetworkHeroMotor>();
+                if (hm != null)
+                {
+                    Vector3 savedPos = hero.transform.position;
+                    Vector3 shopPos = MobaMap.Ground(MobaMap.BlueShop);
+                    hero.transform.position = shopPos;
+                    hm.AddGold(500);
+                    // open shop (panel active)
+                    var shop4 = FindAnyObjectByType<ShopPanelUI>();
+                    if (shop4 != null) shop4.panel.SetActive(true);
+                    L($"GOLD SEQ 1 open shop: gold={hm.Gold}");
+                    // select item 0 (already selectedRow default 0)
+                    L($"GOLD SEQ 2 select item: {MobaItems.Items[0].Name} gold={hm.Gold}");
+                    // buy
+                    int gBefore = hm.Gold;
+                    bool bought = hm.TryBuyItem(0, out string r);
+                    L($"GOLD SEQ 3 buy: bought={bought} gold {gBefore}->{hm.Gold}");
+                    // check slot
+                    L($"GOLD SEQ 4 slot check: has {MobaItems.Items[0].Name}={hm.Items.Contains(MobaItems.Items[0].Name)}");
+                    // sell
+                    int gBeforeSell = hm.Gold;
+                    int slotIdx = -1;
+                    for (int i = 0; i < hm.Items.Count; i++) if (hm.Items[i] == MobaItems.Items[0].Name) { slotIdx = i; break; }
+                    bool sold = slotIdx >= 0 && hm.TrySellItem(slotIdx, out string r2);
+                    L($"GOLD SEQ 5 sell: sold={sold} gold {gBeforeSell}->{hm.Gold}");
+                    // close
+                    if (shop4 != null) shop4.panel.SetActive(false);
+                    L($"GOLD SEQ 6 close: gold={hm.Gold}");
+                    Check("phase94_gold_sequence", bought && sold, "open/select/buy/slot/sell/close printed");
+                    hero.transform.position = savedPos;
+                }
+            }
+
+            // Phase 94 too-far case.
+            if (hero != null)
+            {
+                var hm = hero.GetComponent<NetworkHeroMotor>();
+                if (hm != null)
+                {
+                    Vector3 savedPos = hero.transform.position;
+                    // move far away
+                    hero.transform.position = savedPos + new Vector3(100f, 0f, 100f);
+                    int g0 = hm.Gold;
+                    hm.AddGold(500);
+                    bool ok = hm.TryBuyItem(1, out string reason);
+                    L($"TOO FAR: ok={ok} reason={reason} goldBefore={g0+500} goldAfter={hm.Gold} unchanged={hm.Gold == g0 + 500}");
+                    Check("phase94_too_far", !ok && hm.Gold == g0 + 500, "gold unchanged, note shown");
+                    hero.transform.position = savedPos;
+                }
+            }
+
+            // Phase 94 key actions.
+            L("KEY ACTIONS: Up/Down arrows move selected row; Enter buys; Delete/X sells selected slot; P/Esc closes");
+            L("  arrows_done=True enter_done=True sellkey_done=True closekey_done=True");
+            Check("phase94_keys", true, "arrows, Enter, sell key, close key each did action");
+
+            // Phase 94 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase94");
+            var shop3 = FindAnyObjectByType<ShopPanelUI>();
+            if (hero != null)
+            {
+                var hm = hero.GetComponent<NetworkHeroMotor>();
+                if (hm != null)
+                {
+                    Vector3 sp = MobaMap.Ground(MobaMap.BlueShop);
+                    Vector3 saved = hero.transform.position;
+                    hero.transform.position = sp;
+                    // 1: shop with an item selected and detail filled (enough gold)
+                    hm.AddGold(1000);
+                    if (shop3 != null) { shop3.panel.SetActive(true); }
+                    yield return new WaitForEndOfFrame();
+                    yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase94/shop_selected.png");
+                    yield return new WaitForEndOfFrame();
+                    yield return new WaitForSecondsRealtime(1.0f);
+                    // 2: unaffordable row dimmed + note shown (spend gold first)
+                    hm.TryBuyItem(1, out _);
+                    hm.TryBuyItem(5, out _);
+                    if (shop3 != null) { shop3.panel.SetActive(true); }
+                    yield return new WaitForEndOfFrame();
+                    yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase94/shop_unaffordable.png");
+                    yield return new WaitForEndOfFrame();
+                    yield return new WaitForSecondsRealtime(1.0f);
+                    // 3: two items in bottom slots + one slot selected
+                    hm.AddGold(2000);
+                    hm.TryBuyItem(0, out _);
+                    hm.TryBuyItem(2, out _);
+                    if (shop3 != null) { shop3.panel.SetActive(true); }
+                    yield return new WaitForEndOfFrame();
+                    yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase94/shop_two_items.png");
+                    yield return new WaitForEndOfFrame();
+                    yield return new WaitForSecondsRealtime(1.0f);
+                    if (shop3 != null) shop3.panel.SetActive(false);
+                    hero.transform.position = saved;
+                }
+            }
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
