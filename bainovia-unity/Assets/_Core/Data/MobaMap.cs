@@ -160,6 +160,34 @@ namespace Bainovia.Data
             new PlaceDef { Name = "SouthTrader", Point = new Vector2(6f, -18f) }
         };
 
+        // Phase 95 A1 ground detail data table (blue side only; red twin = Mirror).
+        // Cliff edges along the map border (blue half).
+        public static readonly Vector2[] BlueCliffEdges =
+        {
+            new Vector2(-95f, -95f),
+            new Vector2(-95f, -50f),
+            new Vector2(-50f, -95f),
+            new Vector2(-95f, 50f)
+        };
+
+        // Low rock groups in the jungle (not on lanes, not in camps).
+        public static readonly Vector2[] BlueRockGroups =
+        {
+            new Vector2(-70f, -20f),
+            new Vector2(-50f, -40f),
+            new Vector2(-30f, -20f),
+            new Vector2(10f, -70f)
+        };
+
+        // Ice patches on the blue half (red twin becomes cracked dry ground).
+        public static readonly Vector2[] BlueIcePatches =
+        {
+            new Vector2(-80f, -40f),
+            new Vector2(-40f, -60f),
+            new Vector2(-20f, -30f),
+            new Vector2(20f, -50f)
+        };
+
         public static Vector2 Mirror(Vector2 p) => new Vector2(-p.x, -p.y);
 
         public static bool IsInShopRange(Vector3 pos)

@@ -2873,6 +2873,100 @@ namespace Bainovia.Netcode
                 }
             }
 
+            // Phase 95 A1 ground detail checks.
+            {
+                var gd = GameObject.Find("GroundDetailPhase95");
+                int blue = 0, red = 0;
+                if (gd != null)
+                {
+                    foreach (Transform t in gd.transform)
+                    {
+                        if (t.name.Contains("_Blue")) blue++;
+                        else if (t.name.Contains("_Red")) red++;
+                    }
+                }
+                L($"PHASE95 COUNTS: blue={blue} red={red} match={blue == red}");
+                Check("phase95_counts_match", blue == red && blue > 0, $"blue={blue} red={red}");
+
+                // Clearance: recompute from data table.
+                float minLane = float.MaxValue, minCamp = float.MaxValue;
+                foreach (var pt in MobaMap.BlueCliffEdges)
+                {
+                    float lc = DistToLane(pt); float cc = DistToCamp(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc;
+                }
+                foreach (var pt in MobaMap.BlueRockGroups)
+                {
+                    float lc = DistToLane(pt); float cc = DistToCamp(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc;
+                }
+                foreach (var pt in MobaMap.BlueIcePatches)
+                {
+                    float lc = DistToLane(pt); float cc = DistToCamp(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc;
+                }
+                L($"PHASE95 CLEARANCE: minLane={minLane:F2}m minCamp={minCamp:F2}m");
+                Check("phase95_lane_clearance", minLane > 1f, $"minLane={minLane:F2}m");
+                Check("phase95_camp_clearance", minCamp > 1f, $"minCamp={minCamp:F2}m");
+
+                // Collider count (ground detail has none).
+                int gdColliders = 0;
+                if (gd != null) gdColliders = gd.GetComponentsInChildren<Collider>().Length;
+                L($"PHASE95 COLLIDERS: groundDetailColliders={gdColliders}");
+                Check("phase95_no_colliders", gdColliders == 0, $"colliders={gdColliders}");
+            }
+
+            // Phase 95 screenshots (capture with real frame waits).
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase95");
+            // Move camera to jungle view, capture.
+            var shotCam = Camera.main;
+            Vector3 savedCamPos = shotCam != null ? shotCam.transform.position : Vector3.zero;
+            Quaternion savedCamRot = shotCam != null ? shotCam.transform.rotation : Quaternion.identity;
+            // Jungle view
+            if (shotCam != null) { shotCam.transform.position = new Vector3(-50f, 30f, -30f); shotCam.transform.LookAt(new Vector3(-50f, 0f, -30f)); }
+            yield return new WaitForEndOfFrame();
+            yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase95/jungle.png");
+            yield return new WaitForEndOfFrame();
+            // Lane view
+            if (shotCam != null) { shotCam.transform.position = new Vector3(0f, 30f, -60f); shotCam.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+            yield return new WaitForEndOfFrame();
+            yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase95/lane.png");
+            yield return new WaitForEndOfFrame();
+            // River view
+            if (shotCam != null) { shotCam.transform.position = new Vector3(0f, 30f, 0f); shotCam.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+            yield return new WaitForEndOfFrame();
+            yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase95/river.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera
+            if (shotCam != null) { shotCam.transform.position = savedCamPos; shotCam.transform.rotation = savedCamRot; }
+            // Print md5 sums
+            string[] shotPaths = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase95/jungle.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase95/lane.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase95/river.png"
+            };
+            string[] md5s = new string[3];
+            for (int i = 0; i < 3; i++)
+            {
+                if (System.IO.File.Exists(shotPaths[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(shotPaths[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s[i] = "MISSING";
+                L($"PHASE95 SHOT {i}: {shotPaths[i]} md5={md5s[i]}");
+            }
+            bool allDifferent = md5s[0] != md5s[1] && md5s[1] != md5s[2] && md5s[0] != md5s[2];
+            L($"PHASE95 SHOTS DIFFERENT: {allDifferent}");
+            Check("phase95_shots_different", allDifferent, "three files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
@@ -3057,6 +3151,77 @@ namespace Bainovia.Netcode
             if (_failed == 0) Debug.Log("PROBE: ANIM PASS");
             else Debug.Log("PROBE: ANIM FAIL checks=" + _checks + " failed=" + _failed);
             yield return Finish();
+        }
+
+        // Phase 95 helpers.
+        static float DistToLane(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var lane in MobaMap.BlueLanes)
+            {
+                Vector2[] pts = lane.BluePoints;
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    Vector2 a = pts[i], b = pts[i + 1];
+                    Vector2 ab = b - a;
+                    float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+                    t = Mathf.Clamp01(t);
+                    Vector2 closest = a + ab * t;
+                    float d = Vector2.Distance(p, closest);
+                    if (d < best) best = d;
+                }
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var lane in MobaMap.BlueLanes)
+            {
+                Vector2[] pts = lane.BluePoints;
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    Vector2 a = pts[i], b = pts[i + 1];
+                    Vector2 ab = b - a;
+                    float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+                    t = Mathf.Clamp01(t);
+                    Vector2 closest = a + ab * t;
+                    float d = Vector2.Distance(mp, closest);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        }
+
+        static float DistToCamp(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(p, c.Point);
+                if (d < best) best = d;
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(mp, c.Point);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        void CaptureToPng(Camera cam, string path)
+        {
+            if (cam == null) return;
+            var rt = new RenderTexture(1920, 1080, 24);
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
+            tex.Apply();
+            var bytes = tex.EncodeToPNG();
+            System.IO.File.WriteAllBytes(path, bytes);
+            cam.targetTexture = null;
+            RenderTexture.active = null;
+            UnityEngine.Object.Destroy(rt);
+            UnityEngine.Object.Destroy(tex);
         }
     }
 }

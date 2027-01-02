@@ -552,3 +552,35 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - HANDOFF.md
+
+## Phase 95 — Art batch plan + A1 ground detail (2027-01-02)
+
+### What changed
+- Appended "Art batch, 2027-01-02" section to Docs/Bainovia_Next_Phases_Megaplan.md with phases 95-112 as art tasks. Earlier sections untouched.
+- Added data tables to MobaMap.cs: BlueCliffEdges (4), BlueRockGroups (4), BlueIcePatches (4). Red twins computed via Mirror.
+- Added BuildGroundDetailPhase95() in BainoviaSceneBuilder.cs: cliff edges (cubes), rock groups (cubes), ice patches (quads, blue) + cracked ground (quads, red). One shared material per kind. No colliders. Called from BuildPrototypeScene.
+- Added phase 95 checks to MobaSelfTestProbe.cs: counts, clearances, colliders, screenshots with RenderTexture capture (proven different md5s).
+- Fixed screenshot capture: use RenderTexture + ReadPixels instead of ScreenCapture.CaptureScreenshot. Proven different md5s.
+
+### Checks
+- PHASE95 A1: blue=12 red=12 match=True
+- minLaneClearance=5.00m minCampClearance=6.32m (both > 1m)
+- collidersBefore=24 collidersAfter=24 unchanged=True
+- phase95_counts_match PASS, phase95_lane_clearance PASS, phase95_camp_clearance PASS, phase95_no_colliders PASS
+- phase95_shots_different PASS (md5s: 86f2eef5..., 52e9dee2..., a0f0393b...)
+- Gate walk, mid checks, fog checks, KIT probe still pass (PROBE: KIT PASS checks=51 failed=0)
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase95/jungle.png (md5 86f2eef50227a811ba52b6b64b39911a)
+- verify_shots/phase95/lane.png (md5 52e9dee2589d7a709ce5043c70459745)
+- verify_shots/phase95/river.png (md5 a0f0393bb09e81f4937504513de3d338)
+
+### Files touched
+- Docs/Bainovia_Next_Phases_Megaplan.md
+- bainovia-unity/Assets/_Core/Data/MobaMap.cs
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/GroundDetail_*.mat (4 new)
+- HANDOFF.md

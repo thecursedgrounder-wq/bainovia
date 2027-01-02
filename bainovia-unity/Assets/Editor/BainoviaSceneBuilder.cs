@@ -450,7 +450,7 @@ public static class BainoviaSceneBuilder
         CreateMobaAtmosphere();    // snowfall drifting over the 5v5 map
 
         CreateMobaArena();         // MobaMap, hero/minion/spawner/tower prefabs, NetworkManager
-
+        BuildGroundDetailPhase95(); // Phase 95 A1 ground detail (cliff edges, rock groups, ice/cracked)
         CreateMobaCamera();        // MainCamera + BainoviaPostFX night grade
 
 
@@ -6146,6 +6146,354 @@ public static class BainoviaSceneBuilder
         Object.DestroyImmediate(patch.GetComponent<Collider>());
 
         patch.isStatic = true;
+
+    }
+
+
+
+    static int CountColliders()
+
+    {
+
+        return UnityEngine.Object.FindObjectsByType<Collider>(FindObjectsSortMode.None).Length;
+
+    }
+
+
+
+    static float DistToLaneCentre(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(p, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        // Also check mirrored lanes (red side) — distance to red lane centre lines.
+
+        // For red-side points, mirror back to blue and check blue lanes.
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(mp, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToCampCentre(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(p, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        // Red side camps are mirrors.
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(mp, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static void BuildGroundDetailPhase95()
+
+    {
+
+        // Phase 95 A1: ground detail from data table in MobaMap.
+
+        // One shared material per kind. No colliders. Red twin = Mirror.
+
+        Material cliffMat = MakeStdMaterial("GroundDetail_Cliff", new Color(0.40f, 0.42f, 0.48f, 1f), 0.1f);
+
+        Material rockMat = MakeStdMaterial("GroundDetail_Rock", new Color(0.50f, 0.48f, 0.44f, 1f), 0.15f);
+
+        Material iceMat = MakeStdMaterial("GroundDetail_Ice", new Color(0.85f, 0.92f, 1.0f, 1f), 0.85f);
+
+        Material crackedMat = MakeStdMaterial("GroundDetail_Cracked", new Color(0.55f, 0.45f, 0.35f, 1f), 0.1f);
+
+
+
+        int collidersBefore = CountColliders();
+
+
+
+        int blueCount = 0;
+
+        int redCount = 0;
+
+        float minLaneClearance = float.MaxValue;
+
+        float minCampClearance = float.MaxValue;
+
+
+
+        var root = new GameObject("GroundDetailPhase95");
+
+
+
+        // Cliff edges along the map border.
+
+        foreach (var pt in MobaMap.BlueCliffEdges)
+
+        {
+
+            // Blue side.
+
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            go.name = "CliffEdge_Blue";
+
+            go.transform.position = new Vector3(pt.x, 0.3f, pt.y);
+
+            go.transform.localScale = new Vector3(2f, 0.6f, 2f);
+
+            go.GetComponent<MeshRenderer>().sharedMaterial = cliffMat;
+
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+
+            go.isStatic = true;
+
+            go.transform.SetParent(root.transform, false);
+
+            blueCount++;
+
+            // Red twin.
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var goR = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            goR.name = "CliffEdge_Red";
+
+            goR.transform.position = new Vector3(mp.x, 0.3f, mp.y);
+
+            goR.transform.localScale = new Vector3(2f, 0.6f, 2f);
+
+            goR.GetComponent<MeshRenderer>().sharedMaterial = cliffMat;
+
+            Object.DestroyImmediate(goR.GetComponent<Collider>());
+
+            goR.isStatic = true;
+
+            goR.transform.SetParent(root.transform, false);
+
+            redCount++;
+
+            float lc = DistToLaneCentre(pt);
+
+            float cc = DistToCampCentre(pt);
+
+            if (lc < minLaneClearance) minLaneClearance = lc;
+
+            if (cc < minCampClearance) minCampClearance = cc;
+
+        }
+
+
+
+        // Low rock groups in the jungle.
+
+        foreach (var pt in MobaMap.BlueRockGroups)
+
+        {
+
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            go.name = "RockGroup_Blue";
+
+            go.transform.position = new Vector3(pt.x, 0.2f, pt.y);
+
+            go.transform.localScale = new Vector3(1.5f, 0.4f, 1.5f);
+
+            go.GetComponent<MeshRenderer>().sharedMaterial = rockMat;
+
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+
+            go.isStatic = true;
+
+            go.transform.SetParent(root.transform, false);
+
+            blueCount++;
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var goR = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            goR.name = "RockGroup_Red";
+
+            goR.transform.position = new Vector3(mp.x, 0.2f, mp.y);
+
+            goR.transform.localScale = new Vector3(1.5f, 0.4f, 1.5f);
+
+            goR.GetComponent<MeshRenderer>().sharedMaterial = rockMat;
+
+            Object.DestroyImmediate(goR.GetComponent<Collider>());
+
+            goR.isStatic = true;
+
+            goR.transform.SetParent(root.transform, false);
+
+            redCount++;
+
+            float lc = DistToLaneCentre(pt);
+
+            float cc = DistToCampCentre(pt);
+
+            if (lc < minLaneClearance) minLaneClearance = lc;
+
+            if (cc < minCampClearance) minCampClearance = cc;
+
+        }
+
+
+
+        // Ice patches on blue half; cracked dry ground on red half (mirror).
+
+        foreach (var pt in MobaMap.BlueIcePatches)
+
+        {
+
+            // Blue: ice patch.
+
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+
+            go.name = "IcePatch_Blue";
+
+            go.transform.position = new Vector3(pt.x, 0.02f, pt.y);
+
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            go.transform.localScale = new Vector3(3f, 3f, 1f);
+
+            go.GetComponent<MeshRenderer>().sharedMaterial = iceMat;
+
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+
+            go.isStatic = true;
+
+            go.transform.SetParent(root.transform, false);
+
+            blueCount++;
+
+            // Red twin: cracked dry ground at Mirror(pt).
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var goR = GameObject.CreatePrimitive(PrimitiveType.Quad);
+
+            goR.name = "CrackedGround_Red";
+
+            goR.transform.position = new Vector3(mp.x, 0.02f, mp.y);
+
+            goR.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            goR.transform.localScale = new Vector3(3f, 3f, 1f);
+
+            goR.GetComponent<MeshRenderer>().sharedMaterial = crackedMat;
+
+            Object.DestroyImmediate(goR.GetComponent<Collider>());
+
+            goR.isStatic = true;
+
+            goR.transform.SetParent(root.transform, false);
+
+            redCount++;
+
+            float lc = DistToLaneCentre(pt);
+
+            float cc = DistToCampCentre(pt);
+
+            if (lc < minLaneClearance) minLaneClearance = lc;
+
+            if (cc < minCampClearance) minCampClearance = cc;
+
+        }
+
+
+
+        int collidersAfter = CountColliders();
+
+
+
+        UnityEngine.Debug.Log($"PHASE95 A1: blue={blueCount} red={redCount} match={blueCount == redCount}");
+        UnityEngine.Debug.Log($"PHASE95 A1: minLaneClearance={minLaneClearance:F2}m minCampClearance={minCampClearance:F2}m");
+        UnityEngine.Debug.Log($"PHASE95 A1: collidersBefore={collidersBefore} collidersAfter={collidersAfter} unchanged={collidersBefore == collidersAfter}");
 
     }
 

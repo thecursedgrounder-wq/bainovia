@@ -837,3 +837,99 @@ Tasks:
 Files: `MobaHUDController.cs`, `MobaCameraRig.cs`, `GameSaveSystem.cs`, `MobaSelfTestProbe.cs`.
 
 Gate: `-chatprobe` (sender names show, mute works), `-replayprobe` (viewer plays back, speed changes), `-spectatorprobe` (click-to-follow works, escape returns to free cam), 0 exceptions; 14/14 visual gates PASS.
+
+---
+
+## Art batch, 2027-01-02
+
+The next batch of phases is art only. No gameplay numbers, no camera values, no new mechanics. Each phase builds on the last. Two rules for every art task: all sizes, counts and positions come from the real map data in one place (MobaMap.cs), and every blue thing has its red twin at (-x, -z). No prop is added just to fill space.
+
+### Phase 95 — Art plan and ground detail (A1)
+What to build: cliff edges along the map border, a few low rock groups in the jungle (not on lanes, not in camps), ice patches on the blue half and cracked dry ground on the red half. Each group sits at a point from the data table in MobaMap.cs; its red twin is computed.
+What to prove: number of new objects per side and that blue/red counts match and mirror; smallest clearance to a lane centre line and to a camp centre, above 1 m; collider count before and after, unchanged; gate walk, mid checks, fog checks and KIT probe still pass; screenshots of jungle, lane and river views.
+What to leave alone: gameplay numbers, camera values, item prices, lane/camp/tower positions.
+
+### Phase 96 — Trees and bushes (A2)
+What to build: low-poly tree and bush groups at data-table points in the jungle and along lane edges. Blue side only in data; red twin computed. One shared material per kind.
+What to prove: counts match and mirror; clearances to lanes and camps above 1 m; collider count unchanged; gate walk and KIT probe pass; screenshots of lane and jungle.
+What to leave alone: gameplay numbers, camera values, positions of lanes/camps/towers.
+
+### Phase 97 — Rocks and cliffs (A3)
+What to build: larger cliff faces along the map border and rock clusters at data-table points in the deep jungle. Shared materials.
+What to prove: counts match and mirror; clearances above 1 m; collider count unchanged; gate walk and KIT probe pass; screenshots of border and jungle.
+What to leave alone: gameplay numbers, camera values, lane/camp positions.
+
+### Phase 98 — Ice and water (A4)
+What to build: ice patches on the blue half and water-edge detail along the river at data-table points. Shared materials.
+What to prove: counts match and mirror; clearances above 1 m; collider count unchanged; gate walk and KIT probe pass; screenshots of river and blue half.
+What to leave alone: gameplay numbers, camera values, river width/position.
+
+### Phase 99 — Ember and ash (A5)
+What to build: ember glow patches and ash scatter on the red half at data-table points. Shared materials.
+What to prove: counts match and mirror; clearances above 1 m; collider count unchanged; gate walk and KIT probe pass; screenshots of red half and lane.
+What to leave alone: gameplay numbers, camera values, lane/camp positions.
+
+### Phase 100 — Camps and pits (A6)
+What to build: ground detail around camp centres and pit edges (rocks, dirt patches, small props) at data-table points. Shared materials.
+What to prove: counts match and mirror; clearances above 1 m; collider count unchanged; gate walk and KIT probe pass; screenshots of camp and pit.
+What to leave alone: gameplay numbers, camp/boss stats and positions.
+
+### Phase 101 — Towers and inhibitors (A7)
+What to build: ground scorch marks, rubble and small props around tower and inhibitor bases at data-table points. Shared materials.
+What to prove: counts match and mirror; clearances above 1 m; collider count unchanged; gate walk and KIT probe pass; screenshots of tower and inhibitor.
+What to leave alone: gameplay numbers, tower/inhibitor stats and positions.
+
+### Phase 102 — Minions (A8)
+What to build: visual polish on minion silhouettes (shape, colour, size) using existing primitives. No new models.
+What to prove: minion counts unchanged; gate walk and KIT probe pass; screenshots of lane with minions.
+What to leave alone: minion stats, spawn cadence, AI.
+
+### Phase 103 — Heroes (A9)
+What to build: visual polish on hero silhouettes (shape, colour, size) using existing primitives. No new models.
+What to prove: hero counts unchanged; gate walk and KIT probe pass; screenshots of hero in lane.
+What to leave alone: hero stats, abilities, input.
+
+### Phase 104 — Skill effects part 1 (A10)
+What to build: visual polish on projectile and line-skillshot effects (Q Storm Lance) using existing particle/quad patterns.
+What to prove: effect counts and lifetimes unchanged; KIT probe pass; screenshots of Q cast.
+What to leave alone: ability numbers, cooldowns, damage.
+
+### Phase 105 — Skill effects part 2 (A11)
+What to build: visual polish on AoE and self-buff effects (W Frost Bloom, E Wind Surge, R Spirit Verdict) using existing patterns.
+What to prove: effect counts and lifetimes unchanged; KIT probe pass; screenshots of W/E/R casts.
+What to leave alone: ability numbers, cooldowns, damage.
+
+### Phase 106 — Day light colour, blue half (A12)
+What to build: adjust the sun colour and ambient light on the blue half to a cooler tone. Data in one place (MobaMap or lighting constants).
+What to prove: visual gates still pass; screenshots of blue half.
+What to leave alone: gameplay numbers, camera values, shadow distance.
+
+### Phase 107 — Day light colour, red half and verify (A13)
+What to build: adjust the sun colour and ambient light on the red half to a warmer tone. Red twin of blue settings.
+What to prove: visual gates still pass; screenshots of red half and overview.
+What to leave alone: gameplay numbers, camera values, shadow distance.
+
+### Phase 108 — Final look pass, blue base (A14)
+What to build: polish the blue base (keep, towers, ground, dressing) for a cohesive look. No new objects beyond data-table points.
+What to prove: visual gates still pass; screenshots of blue base.
+What to leave alone: gameplay numbers, camera values, base positions.
+
+### Phase 109 — Final look pass, red base and verify (A15)
+What to build: polish the red base (keep, towers, ground, dressing) as the mirror of blue. No new objects beyond data-table points.
+What to prove: visual gates still pass; screenshots of red base and overview.
+What to leave alone: gameplay numbers, camera values, base positions.
+
+### Phase 110 — Hero silhouettes (A16)
+What to build: adjust hero scale and colour so each hero reads clearly at match distance. Existing models only.
+What to prove: heroes distinct at 30 m; KIT probe pass; screenshots of hero in lane.
+What to leave alone: hero stats, abilities, input.
+
+### Phase 111 — UI polish (A17)
+What to build: tighten HUD layout, minimap icons, scoreboard rows using existing Text/Image components. No new textures.
+What to prove: HUD checks pass; screenshots of HUD.
+What to leave alone: HUD logic, data bindings.
+
+### Phase 112 — Final art verification (A18)
+What to build: run all art probes, verify every visual gate, confirm no temporary debug code remains.
+What to prove: 14/14 visual gates PASS; all art probe PASS; 0 exceptions; FullBuild SUCCEEDED 0 errors.
+What to leave alone: everything (verification only).
