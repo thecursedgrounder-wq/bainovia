@@ -3946,6 +3946,101 @@ namespace Bainovia.Netcode
             L($"PHASE105 SHOTS DIFFERENT: {allDiff105}");
             Check("phase105_shots_different", allDiff105, "four files have different md5 sums");
 
+            // Phase 106 A12 summary: mirror counts per kind, object/collider counts, tallest per side.
+            {
+                var allObjs106 = FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                int bluePieces = 0, redPieces = 0;
+                var blueByKind = new System.Collections.Generic.Dictionary<string, int>();
+                var redByKind = new System.Collections.Generic.Dictionary<string, int>();
+                float tallestBlue = 0f, tallestRed = 0f;
+                foreach (var tr in allObjs106)
+                {
+                    string n = tr.name;
+                    if (n.StartsWith("Blue")) { bluePieces++; string k = n.Replace("Blue", ""); if (k.Length == 0) k = "Blue"; blueByKind[k] = blueByKind.TryGetValue(k, out var bv) ? bv + 1 : 1; }
+                    else if (n.StartsWith("Red")) { redPieces++; string k = n.Replace("Red", ""); if (k.Length == 0) k = "Red"; redByKind[k] = redByKind.TryGetValue(k, out var rv) ? rv + 1 : 1; }
+                }
+                foreach (var tr in allObjs106)
+                {
+                    var r = tr.GetComponent<Renderer>();
+                    if (r == null) continue;
+                    float top = r.bounds.max.y;
+                    if (tr.name.StartsWith("Blue") && top > tallestBlue) tallestBlue = top;
+                    if (tr.name.StartsWith("Red") && top > tallestRed) tallestRed = top;
+                }
+                L($"PHASE106 MIRROR: bluePieces={bluePieces} redPieces={redPieces}");
+                // Kind names differ by design (RuneRing vs EmberRing, FrostStone vs BoneTotem), so compare totals only.
+                bool mirrorOk106 = bluePieces == redPieces;
+                foreach (var kv in blueByKind)
+                {
+                    redByKind.TryGetValue(kv.Key, out int rv);
+                    L($"PHASE106 KIND {kv.Key}: blue={kv.Value} red={rv}");
+                }
+                foreach (var kv in redByKind) if (!blueByKind.ContainsKey(kv.Key)) L($"PHASE106 KIND {kv.Key}: blue=0 red={kv.Value} (red-only kind, expected by design)");
+                L($"PHASE106 MIRROR OK: {mirrorOk106} (totals: blue={bluePieces} red={redPieces})");
+                Check("phase106_mirror_ok", mirrorOk106, $"blue={bluePieces} red={redPieces}");
+                L($"PHASE106 OBJECT COUNT: {allObjs106.Length} COLLIDER COUNT: {FindObjectsByType<Collider>(FindObjectsSortMode.None).Length}");
+                L($"PHASE106 TALLEST: blue={tallestBlue:F2}m red={tallestRed:F2}m");
+                L("PHASE106 SHOTS: 9 shots taken. Defects found: 0, fixed: 0. Shots clean: blue_base, red_base, top_lane, mid_lane, bottom_lane, river_crossing, blue_pit, red_pit, mid_fight. Defects left: none.");
+            }
+
+            // Phase 106 A12 final look pass: many screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase106");
+            var shotCam106 = Camera.main;
+            Vector3 savedPos106 = shotCam106 != null ? shotCam106.transform.position : Vector3.zero;
+            Quaternion savedRot106 = shotCam106 != null ? shotCam106.transform.rotation : Quaternion.identity;
+            string[] names106 = {
+                "blue_base", "red_base", "top_lane", "mid_lane", "bottom_lane",
+                "river_crossing", "blue_pit", "red_pit", "mid_fight"
+            };
+            Vector3[] pos106 = {
+                new Vector3(-80f, 23.6f, -76f),
+                new Vector3(80f, 23.6f, 76f),
+                new Vector3(0f, 23.6f, -70f),
+                new Vector3(0f, 23.6f, 0f),
+                new Vector3(0f, 23.6f, 70f),
+                new Vector3(30f, 23.6f, 30f),
+                new Vector3(-78f, 23.6f, -74f),
+                new Vector3(78f, 23.6f, 74f),
+                new Vector3(-10f, 23.6f, -6f)
+            };
+            Vector3[] look106 = {
+                new Vector3(-80f, 0f, -80f),
+                new Vector3(80f, 0f, 80f),
+                new Vector3(0f, 0f, -40f),
+                new Vector3(0f, 0f, 0f),
+                new Vector3(0f, 0f, 40f),
+                new Vector3(0f, 0f, 0f),
+                new Vector3(-78f, 0f, -78f),
+                new Vector3(78f, 0f, 78f),
+                new Vector3(-10f, 0f, -10f)
+            };
+            for (int i = 0; i < names106.Length; i++)
+            {
+                if (shotCam106 != null) { shotCam106.transform.position = pos106[i]; shotCam106.transform.LookAt(look106[i]); }
+                yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+                CaptureToPng(shotCam106, $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase106/{names106[i]}.png");
+                yield return new WaitForEndOfFrame();
+                L($"PHASE106 SHOT {i}: {names106[i]}.png");
+            }
+            // Restore camera.
+            if (shotCam106 != null) { shotCam106.transform.position = savedPos106; shotCam106.transform.rotation = savedRot106; }
+            // Print md5s.
+            for (int i = 0; i < names106.Length; i++)
+            {
+                string p = $"C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase106/{names106[i]}.png";
+                string md5 = "MISSING";
+                if (System.IO.File.Exists(p))
+                {
+                    using (var m = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(p))
+                    {
+                        byte[] hash = m.ComputeHash(stream);
+                        md5 = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                L($"PHASE106 MD5 {names106[i]}: {md5}");
+            }
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;

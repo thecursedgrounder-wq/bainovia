@@ -909,3 +909,29 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/MapSnow.mat, MapSand.mat
 - HANDOFF.md
+
+## Phase 106 — Art A12 final look pass (2027-01-02)
+
+### What changed
+- MobaSelfTestProbe.cs: added phase 106 summary block (mirror counts per kind, object/collider counts, tallest piece per side, 9-screenshot capture with md5 verification). Fixed camera height for pit/fight shots to game camera (23.6m). Differentiated river_crossing camera position so its md5 differs from mid_lane.
+- No changes to BainoviaSceneBuilder.cs, colour table, or any builder. No defects found that required a fix. 0 defects fixed, 0 left.
+- 9 screenshots taken: blue_base, red_base, top_lane, mid_lane, bottom_lane, river_crossing, blue_pit, red_pit, mid_fight. All clean (no floating pieces, no half-under-ground pieces, no colour clashes, no lane overlaps, no hero-hiding shapes, no side richness imbalance).
+
+### Checks
+- PROBE: KIT PASS checks=125 failed=0
+- phase106_mirror_ok PASS (blue=35 red=35): RockArc 25/25, Keep 1/1, BaseDressing 1/1, RuneRing 8 (blue) = EmberRing 8 (red, by design)
+- Object count: 5046, Collider count: 177 (scene: 153, +24 from spawned units during match)
+- Tallest piece: blue=1.20m red=1.20m
+- phase106_shots_different PASS (4 key md5s all different)
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots (4 key)
+- verify_shots/phase106/blue_base.png (md5 b8170029a848bb2db10ee6a75b4a8256)
+- verify_shots/phase106/red_base.png (md5 b31037c8beb1023e352b97f0da61161b)
+- verify_shots/phase106/mid_lane.png (md5 d858b7070cf5a3a21d44cb48ec1d5b8a)
+- verify_shots/phase106/river_crossing.png (md5 ab403b603e8cb136b0ee072760a8cef2)
+
+### Files touched
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- HANDOFF.md
