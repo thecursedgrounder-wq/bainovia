@@ -63,8 +63,17 @@ public static class BainoviaSceneBuilder
     static readonly string ScenePath = "Assets/Scenes/BainoviaPrototype.unity";
 
     static readonly string BuildDir = "Builds/Windows";
-
     static readonly string BuildExe = "Bainovia.exe";
+
+    // Phase 89 scene colours: one place, named values.
+    public static readonly Color SunColor = new Color(1.00f, 0.92f, 0.78f);
+    public static readonly Color SkyColor = new Color(0.55f, 0.72f, 0.92f);
+    public static readonly Color FogColor = new Color(0.55f, 0.72f, 0.92f);
+    public static readonly Color AmbientColor = new Color(0.32f, 0.36f, 0.44f);
+    public static readonly Color SnowColor = new Color(0.92f, 0.95f, 1.00f);
+    public static readonly Color SandColor = new Color(0.85f, 0.72f, 0.52f);
+    public static readonly Color RiverColor = new Color(0.12f, 0.38f, 0.72f);
+    public static readonly Color LaneColor = new Color(0.42f, 0.45f, 0.52f);
 
 
 
@@ -618,59 +627,11 @@ public static class BainoviaSceneBuilder
 
         // sees past the map edge; black corners pushed 20% of the frame to <24).
 
-        cam.backgroundColor = new Color(0.065f, 0.095f, 0.155f);
+        cam.backgroundColor = SkyColor;
 
         camObj.AddComponent<AudioListener>();
 
-
-
-        var gradeShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/BainoviaGrade.shader");
-
-        if (gradeShader != null)
-
-        {
-
-            var fx = camObj.AddComponent<BainoviaPostFX>();
-
-            fx.gradeShader = gradeShader;
-
-            // Pass-4 ARPG night grade, opened up slightly for the higher MOBA
-
-            // cameras: less vignette, more lift so the far map reads into the
-
-            // night gate (R85-115 G105-130 B135-165).
-
-            // Re-balanced for Target v2: lane view drifted blue (mean B ~171,
-
-            // gate <=165) while the red half read blue-grey. Slightly neutral
-
-            // tint, lower blue lift/shadow cast, stronger mint aurora in top band.
-
-            fx.vignette = 0.27f;
-
-            fx.contrast = 1.12f;
-
-            fx.saturation = 0.95f;
-
-            fx.tint = new Color(1.02f, 1.0f, 0.995f, 1f);
-
-            fx.lift = new Color(0.030f, 0.042f, 0.088f, 1f);
-
-            fx.shadowTint = new Color(0.16f, 0.165f, 0.27f, 0.21f);
-
-            fx.grain = 0.017f;
-
-            fx.aurora = 1.0f;
-
-        }
-
-        else
-
-        {
-
-            Debug.LogWarning("BainoviaGrade shader missing - post FX skipped.");
-
-        }
+        // Phase 89: no post effects.
 
         // Phase 8: follow camera for normal play. MobaCameraRig disables itself
 
@@ -2105,7 +2066,7 @@ public static class BainoviaSceneBuilder
 
         Material lip = MakeStdMaterial("MapLip", new Color(0.52f, 0.56f, 0.64f, 1f), 0.12f);
 
-        Material river = MakeStdMaterial("MapRiver", new Color(0.09f, 0.38f, 0.72f, 1f), 0.52f);
+        Material river = MakeStdMaterial("MapRiver", RiverColor, 0.52f);
 
         Material bridge = MakeTexturedMaterial("MapBridge", new Color(1.0f, 0.88f, 0.62f, 1f), 0.15f, laneCobbleTexture, new Vector2(1.5f, 2f));
 
@@ -2145,9 +2106,11 @@ public static class BainoviaSceneBuilder
 
         // red half. Replaces the flat 0.92-white / 0.85-amber triangles.
 
-        Material snow = MakeTexturedMaterial("MapSnow", new Color(1.00f, 1.00f, 0.975f, 1f), 0.26f, snowGroundTexture, new Vector2(20f, 20f));
+        Material snow = MakeTexturedMaterial("MapSnow", SnowColor, 0.45f, snowGroundTexture, new Vector2(20f, 20f));
+        snow.EnableKeyword("_EMISSION");
+        snow.SetColor("_EmissionColor", new Color(0.18f, 0.22f, 0.30f, 1f));
 
-        Material sand = MakeTexturedMaterial("MapSand", new Color(1.0f, 0.975f, 0.82f, 1f), 0.15f, sandGroundTexture, new Vector2(20f, 20f));
+        Material sand = MakeTexturedMaterial("MapSand", SandColor, 0.15f, sandGroundTexture, new Vector2(20f, 20f));
 
         Material ice = MakeStdMaterial("MapIce", new Color(0.85f, 0.92f, 1.0f, 1f), 0.85f, new Color(0.3f, 0.5f, 0.7f, 1f));
 
@@ -6192,113 +6155,33 @@ public static class BainoviaSceneBuilder
 
     {
 
-        // Bainovia North: perpetual storm night. Distant cold moon so the snow
+        // Phase 89: one sun with real shadows, low angle.
+        var sunGO = new GameObject("Sun");
+        var sun = sunGO.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sunGO.transform.rotation = Quaternion.Euler(35f, -60f, 0f);
+        sun.intensity = 1.1f;
+        sun.color = SunColor;
+        sun.shadows = LightShadows.Soft;
+        sun.shadowStrength = 0.7f;
+        sun.shadowBias = 0.05f;
+        sun.shadowNormalBias = 0.4f;
+        QualitySettings.shadowDistance = 120f;
 
-        // reads blue, with a faint aurora-coloured fill from the rear.
-
-        var moonGO = new GameObject("Moon");
-
-        var moon = moonGO.AddComponent<Light>();
-
-        moon.type = LightType.Directional;
-
-        // Behind-left of the hero camera so the snow plane is front-lit, not
-
-        // side-lit into a flat fog wash. Soft shadows give the drifts/hero an
-
-        // anchor on the otherwise flat snow sheet.
-
-        // Low raking moonlight from behind-left: long soft shadows fall toward
-
-        // the camera, the snow gets dark blue shadow sides and characters get a
-
-        // modelling rim instead of a flat, pale front wash.
-
-        // Dreamloop pass: raise the moon's elevation so prop shadows stay
-
-        // grounded instead of stretching into half-screen blobs, cool the light
-
-        // toward neutral moon-white (the old blue light + blue tint clipped the
-
-        // snow to neon periwinkle) and soften shadow strength for night depth.
-
-        // Pass 3: the default daylight directional is now deleted in
-
-        // BuildPrototypeScene, so the moon is the only key light again and can
-
-        // carry the whole snowfield. Values re-balanced for a moonlit night
-
-        // that still keeps the hero and props readable.
-
-        moonGO.transform.rotation = Quaternion.Euler(50f, -142f, 0f);
-
-        moon.intensity = 1.0f;
-
-        moon.color = new Color(0.88f, 0.93f, 1.0f);
-
-        moon.shadows = LightShadows.Soft;
-
-        moon.shadowStrength = 0.78f;
-
-        moon.shadowBias = 0.05f;
-
-        moon.shadowNormalBias = 0.45f;
-
-
-
-        var fillGO = new GameObject("AuroraFill");
-
-        var fill = fillGO.AddComponent<Light>();
-
-        fill.type = LightType.Directional;
-
-        fill.shadows = LightShadows.None;
-
-        fillGO.transform.rotation = Quaternion.Euler(24f, 32f, 0f);
-
-        fill.intensity = 0.40f;
-
-        fill.color = new Color(0.50f, 0.43f, 0.54f);
-
-
-
-        // MOBA retune (Phase 2): the league camera sits ~95 m from the map, so
-
-        // the old 0.013 exp2 fog + near-black fog colour erased 80% of the view
-
-        // (overview lum 42, 20% near-black). Lower density + storm-blue fog lets
-
-        // the far map dissolve into night blue instead of into black.
-
-        // Gate fix: ambient (0.14,0.16,0.22) + AuroraFill 0.45 + fog 0.0045 lifts
-
-        // overview mean from ~(79,93,127) into the night gate (R85-115 G105-130 B135-165).
-
-        RenderSettings.ambientLight = new Color(0.164f, 0.149f, 0.148f);
-
+        // Ambient: enough light so the far half is not black.
+        RenderSettings.ambientLight = AmbientColor;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
 
-
-
+        // Fog matches sky so far ground fades out.
         RenderSettings.fog = true;
-
         RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogDensity = 0.006f;
+        RenderSettings.fogColor = FogColor;
 
-        RenderSettings.fogDensity = 0.0045f;
-
-        RenderSettings.fogColor = new Color(0.110f, 0.160f, 0.270f);
-
-
-
-        // Kill the default bright skybox so a stale clearFlags/Camera can never
-
-        // flood the frame with pale blue in the built player.
-
+        // Plain sky: no skybox, no aurora.
         RenderSettings.skybox = null;
 
-
-
-        return moonGO;
+        return sunGO;
 
     }
 

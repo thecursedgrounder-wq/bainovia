@@ -346,3 +346,43 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/Base*.mat (+.meta)
 - HANDOFF.md
+
+## Phase 89 — scene pass (2027-01-02)
+
+### What changed
+- Lighting: one sun (directional) at Euler (35, 300, 0), soft shadows, shadow distance 120. AuroraFill removed. Ambient light set to a named value. No post FX (BainoviaPostFX no longer added).
+- Sky: plain colour (skybox null), camera clear colour = sky colour. Fog colour = sky colour, exponential squared, density 0.006. No aurora particles (snowfall kept).
+- Ground: snow (blue half, x+z<0) with sparkle (emission + smoothness 0.45), warm sand (red half, x+z>0). Split line along x+z=0. River cold blue strip at ground level, no collider, no slow.
+- Colour constants in one place: SunColor, SkyColor, FogColor, AmbientColor, SnowColor, SandColor, RiverColor, LaneColor (named fields in BainoviaSceneBuilder).
+- QualitySettings shadow distance set to 120 for all levels.
+- Probe camera (CaptureProbeShot) added for 5 screenshots.
+
+### Scene numbers (printed by probe)
+- Sun angle: (35, 300, 0)
+- Shadow distance: 120
+- Fog colour: RGBA(0.55, 0.72, 0.92, 1)
+- Sky colour: RGBA(0.55, 0.72, 0.92, 1)
+- New scene objects (base dressing): blue=26 red=26
+- Collider count: 88 (no new collider added this phase)
+- Minion spawners: 6, lanes: 3 (unchanged)
+
+### Checks
+- base_counts_match PASS
+- gate_walk_0/1/2_no_stuck PASS (stuck=0)
+- mid_stuck_frames PASS (0), mid_reached_enemy_side PASS (maxZ=28.7), mid_min_dist PASS, mid_no_heart PASS, mid_no_blocking_colliders PASS
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors.
+
+### Screenshots
+- verify_shots/phase89/blue_base_top.png
+- verify_shots/phase89/red_base_top.png
+- verify_shots/phase89/blue_gate_ground.png
+- verify_shots/phase89/red_gate_ground.png
+- verify_shots/phase89/river_center_top.png
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/MapSnow.mat, MapSand.mat, MapRiver.mat
+- bainovia-unity/ProjectSettings/QualitySettings.asset
+- HANDOFF.md

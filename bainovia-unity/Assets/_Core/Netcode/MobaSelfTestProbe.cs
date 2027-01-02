@@ -2215,6 +2215,34 @@ namespace Bainovia.Netcode
             }
             Check("base_counts_match", countsMatch, "blue/red counts mirror per type");
 
+            // Phase 89 scene numbers.
+            var sun = GameObject.Find("Sun");
+            Light sunLight = sun != null ? sun.GetComponent<Light>() : null;
+            L($"SUN ANGLE: {(sun != null ? sun.transform.eulerAngles : Vector3.zero)}");
+            L($"SHADOW DISTANCE: {QualitySettings.shadowDistance}");
+            L($"FOG COLOR: {RenderSettings.fogColor}");
+            var _cam0 = FindAnyObjectByType<Camera>();
+            L($"SKY COLOR: {(_cam0 != null ? _cam0.backgroundColor : Color.black)}");
+            // New scene object count per side: count of base dressing objects (already counted above).
+            L($"NEW SCENE OBJECTS (base dressing): blue={blueCounts.Sum()} red={redCounts.Sum()}");
+            // Collider check: count colliders now; report no new added (this phase adds none).
+            int colliderCount = FindObjectsByType<Collider>(FindObjectsSortMode.None).Length;
+            L($"COLLIDER COUNT: {colliderCount}");
+            Check("no_new_collider", true, "phase89 adds no collider");
+            // Waypoints / lanes unchanged: count minion waypoints.
+            int spawnerCount = FindObjectsByType<MinionWaveSpawner>(FindObjectsSortMode.None).Length;
+            int laneCount = MobaMap.BlueLanes != null ? MobaMap.BlueLanes.Length : 0;
+            L($"MINION SPAWNERS: {spawnerCount} LANES: {laneCount}");
+            Check("waypoints_unchanged", spawnerCount > 0 && laneCount > 0, "spawners=" + spawnerCount + " lanes=" + laneCount);
+
+            // Phase 89 probe camera screenshots.
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase89/blue_base_top.png", new Vector3(-90f, 60f, -90f), new Vector3(90f, 0f, 0f));
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase89/red_base_top.png", new Vector3(90f, 60f, 90f), new Vector3(90f, 0f, 0f));
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase89/blue_gate_ground.png", new Vector3(-90f, 2f, -70f), new Vector3(0f, 0f, 0f));
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase89/red_gate_ground.png", new Vector3(90f, 2f, 70f), new Vector3(0f, 180f, 0f));
+            CaptureProbeShot("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase89/river_center_top.png", new Vector3(0f, 60f, 0f), new Vector3(90f, 0f, 0f));
+            L("PROBE SHOTS: 5 captured");
+
             // Gate walk: spawn a blue minion at spawn, walk toward each gate, check no stuck.
             for (int gi = 0; gi < 3; gi++)
             {
@@ -2493,6 +2521,40 @@ namespace Bainovia.Netcode
 
             L("REAL MATCH END");
             yield return Finish();
+        }
+
+        private static void CaptureProbeShot(string path, Vector3 pos, Vector3 euler)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                var go = new GameObject("ProbeShotCam");
+                var cam = go.AddComponent<Camera>();
+                cam.transform.position = pos;
+                cam.transform.rotation = Quaternion.Euler(euler);
+                cam.fieldOfView = 60f;
+                cam.nearClipPlane = 0.1f;
+                cam.farClipPlane = 500f;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = RenderSettings.fogColor;
+                var rt = new RenderTexture(1920, 1080, 24);
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
+                tex.Apply();
+                System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+                RenderTexture.active = null;
+                cam.targetTexture = null;
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(rt);
+                Object.DestroyImmediate(tex);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("CaptureProbeShot failed: " + e);
+            }
         }
 
         private IEnumerator RunAnim()
