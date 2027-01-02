@@ -188,6 +188,40 @@ namespace Bainovia.Data
             new Vector2(20f, -50f)
         };
 
+        // Phase 96 A2 trees and bushes (blue half only; red twin = Mirror).
+        // Pine trees (dark green + snow cap on blue; bare dead tree on red).
+        public static readonly Vector2[] BlueTrees =
+        {
+            // Clump 1: left jungle near top lane.
+            new Vector2(-80f, -20f),
+            new Vector2(-75f, -15f),
+            new Vector2(-85f, -25f),
+            // Clump 2: left jungle mid.
+            new Vector2(-60f, 10f),
+            new Vector2(-55f, 5f),
+            // Clump 3: bottom-left jungle.
+            new Vector2(-40f, -70f),
+            new Vector2(-35f, -65f),
+            // Clump 4: deep jungle.
+            new Vector2(-20f, -45f)
+        };
+
+        // Frost shrubs (pale blue on blue; dry scrub on red).
+        public static readonly Vector2[] BlueShrubs =
+        {
+            // Clump 1: near tree clump 1.
+            new Vector2(-78f, -22f),
+            new Vector2(-72f, -18f),
+            // Clump 2: near tree clump 2.
+            new Vector2(-58f, 8f),
+            // Clump 3: near tree clump 3.
+            new Vector2(-42f, -68f),
+            // Clump 4: deep jungle.
+            new Vector2(-25f, -40f),
+            // Clump 5: near mid.
+            new Vector2(-10f, -55f)
+        };
+
         public static Vector2 Mirror(Vector2 p) => new Vector2(-p.x, -p.y);
 
         public static bool IsInShopRange(Vector3 pos)

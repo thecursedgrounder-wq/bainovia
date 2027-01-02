@@ -584,3 +584,34 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/GroundDetail_*.mat (4 new)
 - HANDOFF.md
+
+## Phase 96 — Art A2 trees and bushes (2027-01-02)
+
+### What changed
+- Added data tables to MobaMap.cs: BlueTrees (8 points, 4 clumps), BlueShrubs (6 points, 5 clumps). Red twins computed via Mirror.
+- Added BuildTreesAndBushesPhase96() in BainoviaSceneBuilder.cs: pine trees (trunk + top + snow cap, blue) / bare dead trees (trunk + 3 branches, red); frost shrubs (blue) / dry scrub (red). 7 shared materials. No colliders. Called from BuildPrototypeScene.
+- Added phase 96 checks to MobaSelfTestProbe.cs: counts, clearances (lane/camp/pit/base), colliders, 4 screenshots with RenderTexture capture (proven different md5s).
+- Added helper methods DistToLane96, DistToCamp96, DistToPit96, DistToBaseEdge96 to probe.
+
+### Checks
+- PHASE96: blueTrees=8 redTrees=8 blueShrubs=6 redShrubs=6 (total 28)
+- minLane=5.00m minCamp=3.16m minPit=18.44m minBase=13.00m (all > 1m)
+- collidersBefore=24 collidersAfter=24 unchanged=True
+- phase96_trees_match PASS, phase96_shrubs_match PASS, phase96_lane/camp/pit/base_clearance PASS, phase96_no_colliders PASS
+- phase96_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=59 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase96/blue_wood.png (md5 c0e85ba659dd1be4e8aab11a7ad70ee1)
+- verify_shots/phase96/red_wood.png (md5 c2afd5d42fea8764debc4c246caed8f1)
+- verify_shots/phase96/lane_trees.png (md5 a0e9e7d620e49e01fe48f3807ba0058b)
+- verify_shots/phase96/jungle_hero.png (md5 105c52cfcf1980b598114b3da7ef1850)
+
+### Files touched
+- bainovia-unity/Assets/_Core/Data/MobaMap.cs
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/Tree_*.mat (7 new)
+- HANDOFF.md

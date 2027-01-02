@@ -451,6 +451,7 @@ public static class BainoviaSceneBuilder
 
         CreateMobaArena();         // MobaMap, hero/minion/spawner/tower prefabs, NetworkManager
         BuildGroundDetailPhase95(); // Phase 95 A1 ground detail (cliff edges, rock groups, ice/cracked)
+        BuildTreesAndBushesPhase96(); // Phase 96 A2 trees and bushes
         CreateMobaCamera();        // MainCamera + BainoviaPostFX night grade
 
 
@@ -6494,6 +6495,448 @@ public static class BainoviaSceneBuilder
         UnityEngine.Debug.Log($"PHASE95 A1: blue={blueCount} red={redCount} match={blueCount == redCount}");
         UnityEngine.Debug.Log($"PHASE95 A1: minLaneClearance={minLaneClearance:F2}m minCampClearance={minCampClearance:F2}m");
         UnityEngine.Debug.Log($"PHASE95 A1: collidersBefore={collidersBefore} collidersAfter={collidersAfter} unchanged={collidersBefore == collidersAfter}");
+
+    }
+
+
+
+    static void BuildTreesAndBushesPhase96()
+
+    {
+
+        // Phase 96 A2: trees and bushes from data table in MobaMap.
+
+        // Blue: pine trees (dark green + snow cap) + frost shrubs (pale blue).
+
+        // Red: bare dead trees (dark branches) + dry scrub (dull brown).
+
+        // One shared material per kind. No colliders. Red twin = Mirror.
+
+
+
+        Material pineTrunkMat = MakeStdMaterial("Tree_PineTrunk", new Color(0.30f, 0.22f, 0.15f, 1f), 0.1f);
+
+        Material pineTopMat = MakeStdMaterial("Tree_PineTop", new Color(0.15f, 0.35f, 0.20f, 1f), 0.1f);
+
+        Material snowCapMat = MakeStdMaterial("Tree_SnowCap", new Color(0.90f, 0.92f, 0.95f, 1f), 0.1f);
+
+        Material shrubMat = MakeStdMaterial("Tree_FrostShrub", new Color(0.60f, 0.75f, 0.85f, 1f), 0.1f);
+
+        Material deadTrunkMat = MakeStdMaterial("Tree_DeadTrunk", new Color(0.20f, 0.18f, 0.15f, 1f), 0.1f);
+
+        Material deadBranchMat = MakeStdMaterial("Tree_DeadBranch", new Color(0.15f, 0.13f, 0.12f, 1f), 0.1f);
+
+        Material scrubMat = MakeStdMaterial("Tree_DryScrub", new Color(0.45f, 0.38f, 0.28f, 1f), 0.1f);
+
+
+
+        int collidersBefore = CountColliders();
+
+        int blueTrees = 0, redTrees = 0;
+
+        int blueShrubs = 0, redShrubs = 0;
+
+        float minLane = float.MaxValue, minCamp = float.MaxValue;
+
+        float minPit = float.MaxValue, minBase = float.MaxValue;
+
+
+
+        var root = new GameObject("TreesAndBushesPhase96");
+
+
+
+        // Pine trees (blue) / bare dead trees (red).
+
+        foreach (var pt in MobaMap.BlueTrees)
+
+        {
+
+            // Blue: pine tree (trunk + top + snow cap).
+
+            var treeRoot = new GameObject("PineTree");
+
+            treeRoot.transform.SetParent(root.transform, false);
+
+            treeRoot.transform.position = new Vector3(pt.x, 0f, pt.y);
+
+            // Trunk.
+
+            var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+
+            trunk.name = "Trunk";
+
+            trunk.transform.SetParent(treeRoot.transform, false);
+
+            trunk.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+
+            trunk.transform.localScale = new Vector3(0.3f, 1.5f, 0.3f);
+
+            trunk.GetComponent<MeshRenderer>().sharedMaterial = pineTrunkMat;
+
+            Object.DestroyImmediate(trunk.GetComponent<Collider>());
+
+            // Top (dark green cone approximated by sphere).
+
+            var top = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+
+            top.name = "Top";
+
+            top.transform.SetParent(treeRoot.transform, false);
+
+            top.transform.localPosition = new Vector3(0f, 3.5f, 0f);
+
+            top.transform.localScale = new Vector3(2f, 1.5f, 2f);
+
+            top.GetComponent<MeshRenderer>().sharedMaterial = pineTopMat;
+
+            Object.DestroyImmediate(top.GetComponent<Collider>());
+
+            // Snow cap.
+
+            var cap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+
+            cap.name = "SnowCap";
+
+            cap.transform.SetParent(treeRoot.transform, false);
+
+            cap.transform.localPosition = new Vector3(0f, 4.2f, 0f);
+
+            cap.transform.localScale = new Vector3(1.6f, 0.6f, 1.6f);
+
+            cap.GetComponent<MeshRenderer>().sharedMaterial = snowCapMat;
+
+            Object.DestroyImmediate(cap.GetComponent<Collider>());
+
+            treeRoot.isStatic = true;
+
+            blueTrees++;
+
+            // Red twin: bare dead tree.
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var deadRoot = new GameObject("DeadTree");
+
+            deadRoot.transform.SetParent(root.transform, false);
+
+            deadRoot.transform.position = new Vector3(mp.x, 0f, mp.y);
+
+            var dtrunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+
+            dtrunk.name = "Trunk";
+
+            dtrunk.transform.SetParent(deadRoot.transform, false);
+
+            dtrunk.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+
+            dtrunk.transform.localScale = new Vector3(0.25f, 1.5f, 0.25f);
+
+            dtrunk.GetComponent<MeshRenderer>().sharedMaterial = deadTrunkMat;
+
+            Object.DestroyImmediate(dtrunk.GetComponent<Collider>());
+
+            // Branches.
+
+            for (int b = 0; b < 3; b++)
+
+            {
+
+                var branch = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+
+                branch.name = "Branch" + b;
+
+                branch.transform.SetParent(deadRoot.transform, false);
+
+                float angle = b * 120f;
+
+                branch.transform.localPosition = new Vector3(Mathf.Cos(angle * Mathf.Deg2Rad) * 0.8f, 2.5f + b * 0.3f, Mathf.Sin(angle * Mathf.Deg2Rad) * 0.8f);
+
+                branch.transform.localRotation = Quaternion.Euler(40f + b * 15f, angle, 0f);
+
+                branch.transform.localScale = new Vector3(0.08f, 1.2f, 0.08f);
+
+                branch.GetComponent<MeshRenderer>().sharedMaterial = deadBranchMat;
+
+                Object.DestroyImmediate(branch.GetComponent<Collider>());
+
+            }
+
+            deadRoot.isStatic = true;
+
+            redTrees++;
+
+            // Clearance (blue side).
+
+            float lc = DistToLanePhase96(pt);
+
+            float cc = DistToCampPhase96(pt);
+
+            float pc = DistToPitPhase96(pt);
+
+            float bc = DistToBaseEdgePhase96(pt);
+
+            if (lc < minLane) minLane = lc;
+
+            if (cc < minCamp) minCamp = cc;
+
+            if (pc < minPit) minPit = pc;
+
+            if (bc < minBase) minBase = bc;
+
+        }
+
+
+
+        // Frost shrubs (blue) / dry scrub (red).
+
+        foreach (var pt in MobaMap.BlueShrubs)
+
+        {
+
+            // Blue: frost shrub (flattened sphere).
+
+            var shrub = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+
+            shrub.name = "FrostShrub";
+
+            shrub.transform.position = new Vector3(pt.x, 0.3f, pt.y);
+
+            shrub.transform.localScale = new Vector3(1.2f, 0.6f, 1.2f);
+
+            shrub.GetComponent<MeshRenderer>().sharedMaterial = shrubMat;
+
+            Object.DestroyImmediate(shrub.GetComponent<Collider>());
+
+            shrub.isStatic = true;
+
+            shrub.transform.SetParent(root.transform, false);
+
+            blueShrubs++;
+
+            // Red twin: dry scrub.
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var scrub = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+
+            scrub.name = "DryScrub";
+
+            scrub.transform.position = new Vector3(mp.x, 0.3f, mp.y);
+
+            scrub.transform.localScale = new Vector3(1.0f, 0.5f, 1.0f);
+
+            scrub.GetComponent<MeshRenderer>().sharedMaterial = scrubMat;
+
+            Object.DestroyImmediate(scrub.GetComponent<Collider>());
+
+            scrub.isStatic = true;
+
+            scrub.transform.SetParent(root.transform, false);
+
+            redShrubs++;
+
+            float lc = DistToLanePhase96(pt);
+
+            float cc = DistToCampPhase96(pt);
+
+            float pc = DistToPitPhase96(pt);
+
+            float bc = DistToBaseEdgePhase96(pt);
+
+            if (lc < minLane) minLane = lc;
+
+            if (cc < minCamp) minCamp = cc;
+
+            if (pc < minPit) minPit = pc;
+
+            if (bc < minBase) minBase = bc;
+
+        }
+
+
+
+        int collidersAfter = CountColliders();
+
+
+
+        UnityEngine.Debug.Log($"PHASE96 A2: blueTrees={blueTrees} redTrees={redTrees} blueShrubs={blueShrubs} redShrubs={redShrubs}");
+
+        UnityEngine.Debug.Log($"PHASE96 A2: minLane={minLane:F2}m minCamp={minCamp:F2}m minPit={minPit:F2}m minBase={minBase:F2}m");
+
+        UnityEngine.Debug.Log($"PHASE96 A2: collidersBefore={collidersBefore} collidersAfter={collidersAfter} unchanged={collidersBefore == collidersAfter}");
+
+        UnityEngine.Debug.Log($"PHASE96 A2: totalAdded={blueTrees + redTrees + blueShrubs + redShrubs}");
+
+    }
+
+
+
+    static float DistToLanePhase96(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(p, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var lane in MobaMap.BlueLanes)
+
+        {
+
+            Vector2[] pts = lane.BluePoints;
+
+            for (int i = 0; i < pts.Length - 1; i++)
+
+            {
+
+                Vector2 a = pts[i], b = pts[i + 1];
+
+                Vector2 ab = b - a;
+
+                float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+
+                t = Mathf.Clamp01(t);
+
+                Vector2 closest = a + ab * t;
+
+                float d = Vector2.Distance(mp, closest);
+
+                if (d < best) best = d;
+
+            }
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToCampPhase96(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(p, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(mp, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToPitPhase96(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var pit in MobaMap.Pits)
+
+        {
+
+            float d = Vector2.Distance(p, pit.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var pit in MobaMap.Pits)
+
+        {
+
+            float d = Vector2.Distance(mp, pit.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
+
+    }
+
+
+
+    static float DistToBaseEdgePhase96(Vector2 p)
+
+    {
+
+        // Distance to nearest edge of the keep square [KeepMin, KeepMax].
+
+        float xDist = Mathf.Min(Mathf.Abs(p.x - MobaMap.KeepMin), Mathf.Abs(p.x - MobaMap.KeepMax));
+
+        float zDist = Mathf.Min(Mathf.Abs(p.y - MobaMap.KeepMin), Mathf.Abs(p.y - MobaMap.KeepMax));
+
+        // If inside the keep, distance to edge is min of xDist, zDist.
+
+        // If outside, distance to the rectangle.
+
+        if (p.x >= MobaMap.KeepMin && p.x <= MobaMap.KeepMax && p.y >= MobaMap.KeepMin && p.y <= MobaMap.KeepMax)
+
+        {
+
+            return Mathf.Min(xDist, zDist);
+
+        }
+
+        float dx = Mathf.Max(MobaMap.KeepMin - p.x, 0f, p.x - MobaMap.KeepMax);
+
+        float dz = Mathf.Max(MobaMap.KeepMin - p.y, 0f, p.y - MobaMap.KeepMax);
+
+        return Mathf.Sqrt(dx * dx + dz * dz);
 
     }
 

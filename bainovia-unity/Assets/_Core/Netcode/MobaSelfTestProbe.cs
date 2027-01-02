@@ -2967,6 +2967,106 @@ namespace Bainovia.Netcode
             L($"PHASE95 SHOTS DIFFERENT: {allDifferent}");
             Check("phase95_shots_different", allDifferent, "three files have different md5 sums");
 
+            // Phase 96 A2 trees and bushes checks.
+            {
+                var tb = GameObject.Find("TreesAndBushesPhase96");
+                int blueTrees = 0, redTrees = 0, blueShrubs = 0, redShrubs = 0;
+                if (tb != null)
+                {
+                    foreach (Transform t in tb.transform)
+                    {
+                        if (t.name == "PineTree") blueTrees++;
+                        else if (t.name == "DeadTree") redTrees++;
+                        else if (t.name == "FrostShrub") blueShrubs++;
+                        else if (t.name == "DryScrub") redShrubs++;
+                    }
+                }
+                L($"PHASE96 COUNTS: blueTrees={blueTrees} redTrees={redTrees} blueShrubs={blueShrubs} redShrubs={redShrubs}");
+                L($"PHASE96 TREES: blue={blueTrees} red={redTrees} match={blueTrees == redTrees}");
+                L($"PHASE96 SHRUBS: blue={blueShrubs} red={redShrubs} match={blueShrubs == redShrubs}");
+                Check("phase96_trees_match", blueTrees == redTrees && blueTrees > 0, $"blue={blueTrees} red={redTrees}");
+                Check("phase96_shrubs_match", blueShrubs == redShrubs && blueShrubs > 0, $"blue={blueShrubs} red={redShrubs}");
+
+                // Clearances from data table.
+                float minLane = float.MaxValue, minCamp = float.MaxValue, minPit = float.MaxValue, minBase = float.MaxValue;
+                foreach (var pt in MobaMap.BlueTrees)
+                {
+                    float lc = DistToLane96(pt), cc = DistToCamp96(pt), pc = DistToPit96(pt), bc = DistToBaseEdge96(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc; if (pc < minPit) minPit = pc; if (bc < minBase) minBase = bc;
+                }
+                foreach (var pt in MobaMap.BlueShrubs)
+                {
+                    float lc = DistToLane96(pt), cc = DistToCamp96(pt), pc = DistToPit96(pt), bc = DistToBaseEdge96(pt);
+                    if (lc < minLane) minLane = lc; if (cc < minCamp) minCamp = cc; if (pc < minPit) minPit = pc; if (bc < minBase) minBase = bc;
+                }
+                L($"PHASE96 CLEARANCE: minLane={minLane:F2}m minCamp={minCamp:F2}m minPit={minPit:F2}m minBase={minBase:F2}m");
+                Check("phase96_lane_clearance", minLane > 1f, $"minLane={minLane:F2}m");
+                Check("phase96_camp_clearance", minCamp > 1f, $"minCamp={minCamp:F2}m");
+                Check("phase96_pit_clearance", minPit > 1f, $"minPit={minPit:F2}m");
+                Check("phase96_base_clearance", minBase > 1f, $"minBase={minBase:F2}m");
+
+                int tbColliders = (tb != null) ? tb.GetComponentsInChildren<Collider>().Length : 0;
+                L($"PHASE96 COLLIDERS: {tbColliders}");
+                Check("phase96_no_colliders", tbColliders == 0, $"colliders={tbColliders}");
+
+                int totalAdded = blueTrees + redTrees + blueShrubs + redShrubs;
+                L($"PHASE96 TOTAL ADDED: {totalAdded} (blue={blueTrees + blueShrubs} red={redTrees + redShrubs})");
+            }
+
+            // Phase 96 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96");
+            var shotCam96 = Camera.main;
+            Vector3 savedPos96 = shotCam96 != null ? shotCam96.transform.position : Vector3.zero;
+            Quaternion savedRot96 = shotCam96 != null ? shotCam96.transform.rotation : Quaternion.identity;
+            // 1: blue wood from above.
+            if (shotCam96 != null) { shotCam96.transform.position = new Vector3(-60f, 60f, -40f); shotCam96.transform.LookAt(new Vector3(-60f, 0f, -40f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam96, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/blue_wood.png");
+            yield return new WaitForEndOfFrame();
+            // 2: red wood from above.
+            if (shotCam96 != null) { shotCam96.transform.position = new Vector3(60f, 60f, 40f); shotCam96.transform.LookAt(new Vector3(60f, 0f, 40f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam96, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/red_wood.png");
+            yield return new WaitForEndOfFrame();
+            // 3: lane view with trees on both sides.
+            if (shotCam96 != null) { shotCam96.transform.position = new Vector3(0f, 30f, -60f); shotCam96.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam96, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/lane_trees.png");
+            yield return new WaitForEndOfFrame();
+            // 4: hero-height view inside jungle.
+            if (shotCam96 != null) { shotCam96.transform.position = new Vector3(-60f, 2f, -30f); shotCam96.transform.LookAt(new Vector3(-50f, 2f, -20f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam96, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/jungle_hero.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam96 != null) { shotCam96.transform.position = savedPos96; shotCam96.transform.rotation = savedRot96; }
+            // Print md5s.
+            string[] paths96 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/blue_wood.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/red_wood.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/lane_trees.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase96/jungle_hero.png"
+            };
+            string[] md5s96 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths96[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths96[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s96[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s96[i] = "MISSING";
+                L($"PHASE96 SHOT {i}: {paths96[i]} md5={md5s96[i]}");
+            }
+            bool allDiff96 = md5s96[0] != md5s96[1] && md5s96[0] != md5s96[2] && md5s96[0] != md5s96[3] &&
+                             md5s96[1] != md5s96[2] && md5s96[1] != md5s96[3] && md5s96[2] != md5s96[3];
+            L($"PHASE96 SHOTS DIFFERENT: {allDiff96}");
+            Check("phase96_shots_different", allDiff96, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
@@ -3204,6 +3304,88 @@ namespace Bainovia.Netcode
                 if (d < best) best = d;
             }
             return best;
+        }
+
+        static float DistToLane96(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var lane in MobaMap.BlueLanes)
+            {
+                Vector2[] pts = lane.BluePoints;
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    Vector2 a = pts[i], b = pts[i + 1];
+                    Vector2 ab = b - a;
+                    float t = Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+                    t = Mathf.Clamp01(t);
+                    Vector2 closest = a + ab * t;
+                    float d = Vector2.Distance(p, closest);
+                    if (d < best) best = d;
+                }
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var lane in MobaMap.BlueLanes)
+            {
+                Vector2[] pts = lane.BluePoints;
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    Vector2 a = pts[i], b = pts[i + 1];
+                    Vector2 ab = b - a;
+                    float t = Vector2.Dot(mp - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude);
+                    t = Mathf.Clamp01(t);
+                    Vector2 closest = a + ab * t;
+                    float d = Vector2.Distance(mp, closest);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        }
+
+        static float DistToCamp96(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(p, c.Point);
+                if (d < best) best = d;
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(mp, c.Point);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        static float DistToPit96(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var pit in MobaMap.Pits)
+            {
+                float d = Vector2.Distance(p, pit.Point);
+                if (d < best) best = d;
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var pit in MobaMap.Pits)
+            {
+                float d = Vector2.Distance(mp, pit.Point);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        static float DistToBaseEdge96(Vector2 p)
+        {
+            if (p.x >= MobaMap.KeepMin && p.x <= MobaMap.KeepMax && p.y >= MobaMap.KeepMin && p.y <= MobaMap.KeepMax)
+            {
+                float xDist = Mathf.Min(Mathf.Abs(p.x - MobaMap.KeepMin), Mathf.Abs(p.x - MobaMap.KeepMax));
+                float zDist = Mathf.Min(Mathf.Abs(p.y - MobaMap.KeepMin), Mathf.Abs(p.y - MobaMap.KeepMax));
+                return Mathf.Min(xDist, zDist);
+            }
+            float dx = Mathf.Max(MobaMap.KeepMin - p.x, 0f, p.x - MobaMap.KeepMax);
+            float dz = Mathf.Max(MobaMap.KeepMin - p.y, 0f, p.y - MobaMap.KeepMax);
+            return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
         void CaptureToPng(Camera cam, string path)
