@@ -80,6 +80,10 @@ namespace Bainovia.Abilities
         [SerializeField] private Material _fxFrost;
         [SerializeField] private Material _fxWind;
         [SerializeField] private Material _fxSpirit;
+        [SerializeField] private Material _fxStormRed;
+        [SerializeField] private Material _fxFrostRed;
+        [SerializeField] private Material _fxWindRed;
+        [SerializeField] private Material _fxSpiritRed;
         [SerializeField] private Material _fxFlash;
         [SerializeField] private Material _fxCinder;
         [SerializeField] private Material _fxRimebind;
@@ -964,6 +968,13 @@ namespace Bainovia.Abilities
             PlayFxLocal(kind, a, b, radius);
         }
 
+        private bool IsRedTeam => _motor != null && _motor.Team == TeamId.SouthSpikslia;
+
+        private Material FxStormMat => IsRedTeam && _fxStormRed != null ? _fxStormRed : _fxStorm;
+        private Material FxFrostMat => IsRedTeam && _fxFrostRed != null ? _fxFrostRed : _fxFrost;
+        private Material FxWindMat => IsRedTeam && _fxWindRed != null ? _fxWindRed : _fxWind;
+        private Material FxSpiritMat => IsRedTeam && _fxSpiritRed != null ? _fxSpiritRed : _fxSpirit;
+
         private void PlayFxLocal(int kind, Vector3 a, Vector3 b, float radius)
         {
             // Every burst plays through the shared AudioManager clip table so
@@ -973,39 +984,67 @@ namespace Bainovia.Abilities
             switch (kind)
             {
                 case FxStormLance:
-                    AbilityFX.Beam(_fxStorm, a + Vector3.up * 1.1f, b + Vector3.up * 1.1f, 0.36f, 0.32f);
-                    AbilityFX.Orb(_fxStorm, b + Vector3.up * 1.1f, 0.7f, 0.15f, 0.3f);
+                    AbilityFX.Beam(FxStormMat, a + Vector3.up * 1.1f, b + Vector3.up * 1.1f, 0.36f, 0.32f);
+                    AbilityFX.Orb(FxStormMat, b + Vector3.up * 1.1f, 0.7f, 0.15f, 0.3f);
+                    // trailing streak + bright tip
+                    AbilityFX.Orb(FxStormMat, a + Vector3.up * 1.1f, 0.25f, 0.05f, 0.32f);
+                    AbilityFX.Orb(FxStormMat, (a + b) * 0.5f + Vector3.up * 1.1f, 0.18f, 0.04f, 0.32f);
                     AudioManager.Play("rune_cast", 0.8f);
                     break;
                 case FxFrostBloom:
-                    AbilityFX.RingBurst(_fxFrost, a, 0.5f, radius, 0.45f);
-                    AbilityFX.Orb(_fxFrost, a + Vector3.up * 0.6f, 0.6f, 1.9f, 0.38f);
+                    AbilityFX.RingBurst(FxFrostMat, a, 0.5f, radius, 0.45f);
+                    AbilityFX.Orb(FxFrostMat, a + Vector3.up * 0.6f, 0.6f, 1.9f, 0.38f);
+                    // ice shards at rim
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float ang = i * 60f * Mathf.Deg2Rad;
+                        Vector3 sp = a + new Vector3(Mathf.Cos(ang) * radius * 0.9f, 0.4f, Mathf.Sin(ang) * radius * 0.9f);
+                        AbilityFX.Orb(FxFrostMat, sp, 0.25f, 0.08f, 0.45f);
+                    }
                     AudioManager.Play("rune_cast", 0.9f);
                     break;
                 case FxWindSurge:
-                    AbilityFX.RingBurst(_fxWind, a, 0.65f, 2.6f, 0.45f);
-                    AbilityFX.Orb(_fxWind, a + Vector3.up * 1.2f, 0.8f, 1.7f, 0.35f);
+                    AbilityFX.RingBurst(FxWindMat, a, 0.65f, 2.6f, 0.45f);
+                    AbilityFX.Orb(FxWindMat, a + Vector3.up * 1.2f, 0.8f, 1.7f, 0.35f);
+                    // dust streaks
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float ang = i * 90f * Mathf.Deg2Rad;
+                        Vector3 sp = a + new Vector3(Mathf.Cos(ang) * 1.3f, 0.8f, Mathf.Sin(ang) * 1.3f);
+                        AbilityFX.Orb(FxWindMat, sp, 0.2f, 0.05f, 0.45f);
+                    }
                     AudioManager.Play("rune_cast", 0.7f);
                     break;
                 case FxSpiritTelegraph:
-                    AbilityFX.RingBurst(_fxSpirit, a, radius, radius, 0.6f);
-                    AbilityFX.Orb(_fxSpirit, a + Vector3.up * 0.5f, 0.4f, 1.2f, 0.6f);
+                    AbilityFX.RingBurst(FxSpiritMat, a, radius, radius, 0.6f);
+                    AbilityFX.Orb(FxSpiritMat, a + Vector3.up * 0.5f, 0.4f, 1.2f, 0.6f);
                     AudioManager.Play("rune_cast", 1.0f);
                     break;
                 case FxSpiritImpact:
-                    AbilityFX.RingBurst(_fxSpirit, a, 0.6f, radius * 1.12f, 0.45f);
-                    AbilityFX.Orb(_fxSpirit, a + Vector3.up * 0.9f, 1.0f, 3.4f, 0.42f);
+                    AbilityFX.RingBurst(FxSpiritMat, a, 0.6f, radius * 1.12f, 0.45f);
+                    AbilityFX.Orb(FxSpiritMat, a + Vector3.up * 0.9f, 1.0f, 3.4f, 0.42f);
+                    // heavier strike beam (vertical pillar)
+                    AbilityFX.Beam(FxSpiritMat, a + Vector3.up * 0.5f, a + Vector3.up * 4.0f, 0.4f, 0.42f);
                     AudioManager.Play("combo_stormfrost", 0.9f);
                     break;
                 case FxFlash:
                     AbilityFX.Beam(_fxFlash, a + Vector3.up * 1.0f, b + Vector3.up * 1.0f, 0.5f, 0.22f);
                     AbilityFX.RingBurst(_fxFlash, a, 0.6f, 1.5f, 0.32f);
                     AbilityFX.RingBurst(_fxFlash, b, 1.4f, 0.4f, 0.32f);
+                    // after-image
+                    AbilityFX.Orb(_fxFlash, a + Vector3.up * 1.0f, 0.6f, 0.1f, 0.22f);
                     AudioManager.Play("combo_stormfrost", 0.7f);
                     break;
                 case FxCinderBrand:
                     AbilityFX.Beam(_fxCinder, a + Vector3.up * 1.2f, b + Vector3.up * 1.2f, 0.3f, 0.28f);
                     AbilityFX.RingBurst(_fxCinder, b, 0.35f, 1.15f, 0.35f);
+                    // sparks
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float ang = i * 72f * Mathf.Deg2Rad;
+                        Vector3 sp = b + new Vector3(Mathf.Cos(ang) * 0.6f, 1.2f, Mathf.Sin(ang) * 0.6f);
+                        AbilityFX.Orb(_fxCinder, sp, 0.12f, 0.03f, 0.35f);
+                    }
                     AudioManager.Play("rune_cast", 0.85f);
                     break;
                 case FxRimebind:

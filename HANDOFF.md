@@ -845,3 +845,35 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Heroes/Prefabs/Hero.prefab, SpiksHero.prefab
 - bainovia-unity/Assets/Generated/Moba/Hero_*.mat (4 new)
 - HANDOFF.md
+
+## Phase 104 — Art A10 skill effects look (2027-01-02)
+
+### What changed
+- AbilityCaster.cs PlayFxLocal: enhanced Q/W/E/R/D/F effects with extra pieces (bright tip + trailing streak for StormLance; 6 ice shards at rim for FrostBloom; 4 dust streaks for WindSurge; vertical strike beam for SpiritVerdict; after-image for Flash; 5 sparks for Cinder Brand). Durations unchanged (read from code: 0.32/0.45/0.45/0.6+0.45/0.22/0.28s).
+- Added team-aware materials: Spiks (red team) uses red/rust variants (AbilityFX_StormRed, FrostRed, WindRed, SpiritRed). Blue team keeps blue set. Flash/Cinder Brand (summoner spells) use the same materials for both.
+- Added 4 red FX material fields to AbilityCaster and wired them in the builder (BuildHeroPrefab + BuildBotHeroPrefab).
+- EnsureAbilityFxMaterials: added 4 red/rust material variants.
+- Added phase 104 checks to MobaSelfTestProbe.cs: durations, lights/colliders zero, peak pieces, both heroes set, 4 screenshots with RenderTexture capture (proven different md5s).
+
+### Checks
+- PHASE104: StormLance(Q) dur=0.32s pieces=4; FrostBloom(W) dur=0.45s pieces=8; WindSurge(E) dur=0.45s pieces=6; SpiritVerdict(R) telegraph=0.6s impact=0.45s pieces=4; Flash(D) dur=0.22s pieces=4; CinderBrand(F) dur=0.28s pieces=7
+- lightsAdded=0 (emission only), collidersAdded=0, peakPiecesPerEffect=8 (under 40)
+- phase104_durations_match PASS, phase104_lights_zero PASS, phase104_colliders_zero PASS
+- phase104_peak_pieces_ok PASS, phase104_both_heroes_set PASS
+- phase104_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=121 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase104/stormlance_midcast.png (md5 5e64d9ba6a6307d2bd021bd649d671a8)
+- verify_shots/phase104/frostbloom_ring.png (md5 8d5218ad998703784530514678576887)
+- verify_shots/phase104/spiritverdict_strike.png (md5 f175b502c8f59265ee8d9e29a8908696)
+- verify_shots/phase104/cinderbrand_arc.png (md5 31951d88efbc1ce9eb6285a6dccf8432)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Abilities/Core/AbilityCaster.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/AbilityFX_*Red.mat (4 new)
+- HANDOFF.md

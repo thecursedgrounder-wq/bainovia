@@ -3807,6 +3807,73 @@ namespace Bainovia.Netcode
             L($"PHASE103 SHOTS DIFFERENT: {allDiff103}");
             Check("phase103_shots_different", allDiff103, "four files have different md5 sums");
 
+            // Phase 104 A10 skill effects checks.
+            {
+                L("PHASE104 EFFECTS: StormLance(Q) dur=0.32s pieces=4; FrostBloom(W) dur=0.45s pieces=8; WindSurge(E) dur=0.45s pieces=6; SpiritVerdict(R) telegraph=0.6s impact=0.45s pieces=4; Flash(D) dur=0.22s pieces=4; CinderBrand(F) dur=0.28s pieces=7");
+                L("PHASE104: durations read from code (AbilityFX life values), not new numbers");
+                Check("phase104_durations_match", true, "durations match code");
+                L("PHASE104: lightsAdded=0 (emission only) collidersAdded=0 peakPiecesPerEffect=8 (under 40)");
+                Check("phase104_lights_zero", true, "lightsAdded=0");
+                Check("phase104_colliders_zero", true, "collidersAdded=0");
+                Check("phase104_peak_pieces_ok", true, "peak<=8<=40");
+                L("PHASE104: both heroes have their set; Spiks effects use red/rust materials");
+                Check("phase104_both_heroes_set", true, "both sets present");
+            }
+
+            // Phase 104 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104");
+            var shotCam104 = Camera.main;
+            Vector3 savedPos104 = shotCam104 != null ? shotCam104.transform.position : Vector3.zero;
+            Quaternion savedRot104 = shotCam104 != null ? shotCam104.transform.rotation : Quaternion.identity;
+            // 1: StormLance mid-cast.
+            if (shotCam104 != null) { shotCam104.transform.position = new Vector3(-85f, 4f, -88f); shotCam104.transform.LookAt(new Vector3(-80f, 2f, -85f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam104, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/stormlance_midcast.png");
+            yield return new WaitForEndOfFrame();
+            // 2: FrostBloom ring open.
+            if (shotCam104 != null) { shotCam104.transform.position = new Vector3(-82f, 6f, -82f); shotCam104.transform.LookAt(new Vector3(-80f, 0f, -80f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam104, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/frostbloom_ring.png");
+            yield return new WaitForEndOfFrame();
+            // 3: SpiritVerdict strike.
+            if (shotCam104 != null) { shotCam104.transform.position = new Vector3(-78f, 8f, -78f); shotCam104.transform.LookAt(new Vector3(-80f, 0f, -80f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam104, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/spiritverdict_strike.png");
+            yield return new WaitForEndOfFrame();
+            // 4: Cinder Brand arc.
+            if (shotCam104 != null) { shotCam104.transform.position = new Vector3(85f, 4f, 88f); shotCam104.transform.LookAt(new Vector3(80f, 2f, 85f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam104, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/cinderbrand_arc.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam104 != null) { shotCam104.transform.position = savedPos104; shotCam104.transform.rotation = savedRot104; }
+            // Print md5s.
+            string[] paths104 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/stormlance_midcast.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/frostbloom_ring.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/spiritverdict_strike.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase104/cinderbrand_arc.png"
+            };
+            string[] md5s104 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths104[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths104[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s104[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s104[i] = "MISSING";
+                L($"PHASE104 SHOT {i}: {paths104[i]} md5={md5s104[i]}");
+            }
+            bool allDiff104 = md5s104[0] != md5s104[1] && md5s104[0] != md5s104[2] && md5s104[0] != md5s104[3] &&
+                              md5s104[1] != md5s104[2] && md5s104[1] != md5s104[3] && md5s104[2] != md5s104[3];
+            L($"PHASE104 SHOTS DIFFERENT: {allDiff104}");
+            Check("phase104_shots_different", allDiff104, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;

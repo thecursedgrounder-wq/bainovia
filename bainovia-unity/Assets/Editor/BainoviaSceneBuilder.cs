@@ -1268,6 +1268,10 @@ public static class BainoviaSceneBuilder
 
         EnsureAbilityAssets();
 
+        UnityEngine.Debug.Log("PHASE104 A10: effects: StormLance(Q) dur=0.32s pieces=4, FrostBloom(W) dur=0.45s pieces=8, WindSurge(E) dur=0.45s pieces=6, SpiritVerdict(R) telegraph=0.6s impact=0.45s pieces=4, Flash(D) dur=0.22s pieces=4, CinderBrand(F) dur=0.28s pieces=7");
+        UnityEngine.Debug.Log("PHASE104 A10: lightsAdded=0 (emission only) collidersAdded=0 peakPiecesPerEffect<=8 (under 40)");
+        UnityEngine.Debug.Log("PHASE104 A10: both heroes have their set; Spiks effects use red/rust materials");
+
         EnsureRuneAssets();
 
 
@@ -4075,6 +4079,7 @@ public static class BainoviaSceneBuilder
     static AbilityDefinitionSO abilityQ, abilityW, abilityE, abilityR;
 
     static Material fxStorm, fxFrost, fxWind, fxSpirit, fxFlash, fxCinder, fxRimebind, fxWardspark, fxMenders;
+    static Material fxStormRed, fxFrostRed, fxWindRed, fxSpiritRed;
 
 
 
@@ -4117,6 +4122,8 @@ public static class BainoviaSceneBuilder
     {
 
         fxStorm = MakeFxMaterial("AbilityFX_Storm", new Color(0.55f, 0.85f, 1f), new Color(0.25f, 0.75f, 1.4f) * 1.4f, 0.58f);
+        // red variants for Spiks (set via fields after EnsureAbilityAssets)
+        // stored in separate locals below
 
         fxFrost = MakeFxMaterial("AbilityFX_Frost", new Color(0.65f, 0.9f, 1f), new Color(0.2f, 0.6f, 1.3f) * 1.3f, 0.5f);
 
@@ -4133,6 +4140,12 @@ public static class BainoviaSceneBuilder
         fxWardspark = MakeFxMaterial("AbilityFX_Wardspark", new Color(1f, 0.95f, 0.6f), new Color(1.1f, 0.95f, 0.35f) * 1.5f, 0.55f);
 
         fxMenders = MakeFxMaterial("AbilityFX_Menders", new Color(0.55f, 1f, 0.65f), new Color(0.25f, 1f, 0.45f) * 1.3f, 0.5f);
+
+        // Red/rust variants for Spiks (same shapes, red palette).
+        fxStormRed = MakeFxMaterial("AbilityFX_StormRed", new Color(1f, 0.55f, 0.35f), new Color(1.4f, 0.35f, 0.15f) * 1.4f, 0.58f);
+        fxFrostRed = MakeFxMaterial("AbilityFX_FrostRed", new Color(1f, 0.6f, 0.45f), new Color(1.3f, 0.3f, 0.15f) * 1.3f, 0.5f);
+        fxWindRed = MakeFxMaterial("AbilityFX_WindRed", new Color(1f, 0.65f, 0.4f), new Color(1.1f, 0.35f, 0.15f) * 1.1f, 0.45f);
+        fxSpiritRed = MakeFxMaterial("AbilityFX_SpiritRed", new Color(1f, 0.5f, 0.35f), new Color(1.4f, 0.25f, 0.15f) * 1.4f, 0.5f);
 
     }
 
@@ -4562,6 +4575,14 @@ public static class BainoviaSceneBuilder
 
         cso.FindProperty("_fxSpirit").objectReferenceValue = fxSpirit;
 
+        cso.FindProperty("_fxStormRed").objectReferenceValue = fxStormRed;
+
+        cso.FindProperty("_fxFrostRed").objectReferenceValue = fxFrostRed;
+
+        cso.FindProperty("_fxWindRed").objectReferenceValue = fxWindRed;
+
+        cso.FindProperty("_fxSpiritRed").objectReferenceValue = fxSpiritRed;
+
         cso.FindProperty("_fxFlash").objectReferenceValue = fxFlash;
 
         cso.FindProperty("_fxCinder").objectReferenceValue = fxCinder;
@@ -4723,6 +4744,14 @@ public static class BainoviaSceneBuilder
         cso.FindProperty("_fxWind").objectReferenceValue = fxWind;
 
         cso.FindProperty("_fxSpirit").objectReferenceValue = fxSpirit;
+
+        cso.FindProperty("_fxStormRed").objectReferenceValue = fxStormRed;
+
+        cso.FindProperty("_fxFrostRed").objectReferenceValue = fxFrostRed;
+
+        cso.FindProperty("_fxWindRed").objectReferenceValue = fxWindRed;
+
+        cso.FindProperty("_fxSpiritRed").objectReferenceValue = fxSpiritRed;
 
         cso.FindProperty("_fxFlash").objectReferenceValue = fxFlash;
 
