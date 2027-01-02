@@ -252,6 +252,48 @@ namespace Bainovia.Data
             new Vector2(-30f, -92f)
         };
 
+        // Phase 98 A4 ice and water (blue half only; red twin = Mirror).
+        // Ice sheets on blue side of river; mist/glints on red side (mirror).
+        public static readonly Vector2[] BlueIceSheets =
+        {
+            new Vector2(-40f, -5f),
+            new Vector2(-20f, -15f),
+            new Vector2(-5f, -25f),
+            new Vector2(10f, -35f)
+        };
+
+        public static readonly Vector2[] BlueCrackLines =
+        {
+            new Vector2(-38f, -3f),
+            new Vector2(-18f, -13f),
+            new Vector2(-3f, -23f),
+            new Vector2(12f, -33f)
+        };
+
+        public static readonly Vector2[] BlueRimPieces =
+        {
+            new Vector2(-42f, -7f),
+            new Vector2(-22f, -17f),
+            new Vector2(-7f, -27f),
+            new Vector2(8f, -37f)
+        };
+
+        public static readonly Vector2[] BlueMistPlanes =
+        {
+            new Vector2(-40f, -5f),
+            new Vector2(-20f, -15f),
+            new Vector2(-5f, -25f),
+            new Vector2(10f, -35f)
+        };
+
+        public static readonly Vector2[] BlueGlints =
+        {
+            new Vector2(-38f, -3f),
+            new Vector2(-18f, -13f),
+            new Vector2(-3f, -23f),
+            new Vector2(12f, -33f)
+        };
+
         public static Vector2 Mirror(Vector2 p) => new Vector2(-p.x, -p.y);
 
         public static bool IsInShopRange(Vector3 pos)

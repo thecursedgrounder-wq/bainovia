@@ -3173,6 +3173,110 @@ namespace Bainovia.Netcode
             L($"PHASE97 SHOTS DIFFERENT: {allDiff97}");
             Check("phase97_shots_different", allDiff97, "four files have different md5 sums");
 
+            // Phase 98 A4 ice and water checks.
+            {
+                var iw = GameObject.Find("IceAndWaterPhase98");
+                int iceSheets = 0, crackLines = 0, rimPieces = 0, mistPlanes = 0, glints = 0;
+                float tallest = 0f;
+                if (iw != null)
+                {
+                    foreach (Transform t in iw.transform)
+                    {
+                        if (t.name == "IceSheet") { iceSheets++; tallest = Mathf.Max(tallest, t.localScale.y); }
+                        else if (t.name == "CrackLine") { crackLines++; tallest = Mathf.Max(tallest, t.localScale.y); }
+                        else if (t.name == "RimPiece") { rimPieces++; tallest = Mathf.Max(tallest, t.localScale.y); }
+                        else if (t.name == "MistPlane") { mistPlanes++; tallest = Mathf.Max(tallest, t.localScale.y); }
+                        else if (t.name == "Glint") { glints++; tallest = Mathf.Max(tallest, t.localScale.y); }
+                    }
+                }
+                L($"PHASE98 COUNTS: iceSheets={iceSheets} crackLines={crackLines} rimPieces={rimPieces} mistPlanes={mistPlanes} glints={glints}");
+                Check("phase98_ice_match", iceSheets == 4, $"iceSheets={iceSheets}");
+                Check("phase98_crack_match", crackLines == 4, $"crackLines={crackLines}");
+                Check("phase98_rim_match", rimPieces == 4, $"rimPieces={rimPieces}");
+                Check("phase98_mist_match", mistPlanes == 4, $"mistPlanes={mistPlanes}");
+                Check("phase98_glint_match", glints == 4, $"glints={glints}");
+                L($"PHASE98 TALLEST: {tallest:F2}m (<=0.3m required)");
+                Check("phase98_tallest_ok", tallest <= 0.3f, $"tallest={tallest:F2}m");
+
+                // No piece on top/bottom lane or in camp.
+                float minTopLane = float.MaxValue, minBotLane = float.MaxValue, minCamp = float.MaxValue;
+                if (iw != null)
+                {
+                    foreach (Transform t in iw.transform)
+                    {
+                        Vector2 pos = new Vector2(t.position.x, t.position.z);
+                        float tl = DistToTopLane98(pos);
+                        float bl = DistToBotLane98(pos);
+                        float cc = DistToCamp98(pos);
+                        if (tl < minTopLane) minTopLane = tl;
+                        if (bl < minBotLane) minBotLane = bl;
+                        if (cc < minCamp) minCamp = cc;
+                    }
+                }
+                L($"PHASE98 CLEARANCE: minTopLane={minTopLane:F2}m minBotLane={minBotLane:F2}m minCamp={minCamp:F2}m");
+                Check("phase98_no_toplane", minTopLane > 1f, $"minTopLane={minTopLane:F2}m");
+                Check("phase98_no_botlane", minBotLane > 1f, $"minBotLane={minBotLane:F2}m");
+                Check("phase98_no_camp", minCamp > 1f, $"minCamp={minCamp:F2}m");
+
+                int iwColliders = (iw != null) ? iw.GetComponentsInChildren<Collider>().Length : 0;
+                L($"PHASE98 COLLIDERS: {iwColliders}");
+                Check("phase98_no_colliders", iwColliders == 0, $"colliders={iwColliders}");
+            }
+
+            // Phase 98 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98");
+            var shotCam98 = Camera.main;
+            Vector3 savedPos98 = shotCam98 != null ? shotCam98.transform.position : Vector3.zero;
+            Quaternion savedRot98 = shotCam98 != null ? shotCam98.transform.rotation : Quaternion.identity;
+            // 1: river crossing from above.
+            if (shotCam98 != null) { shotCam98.transform.position = new Vector3(0f, 50f, 0f); shotCam98.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam98, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/river_crossing.png");
+            yield return new WaitForEndOfFrame();
+            // 2: frozen part from hero height.
+            if (shotCam98 != null) { shotCam98.transform.position = new Vector3(-30f, 2f, -15f); shotCam98.transform.LookAt(new Vector3(-20f, 0f, -10f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam98, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/frozen_hero.png");
+            yield return new WaitForEndOfFrame();
+            // 3: open water part from hero height.
+            if (shotCam98 != null) { shotCam98.transform.position = new Vector3(30f, 2f, 15f); shotCam98.transform.LookAt(new Vector3(20f, 0f, 10f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam98, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/water_hero.png");
+            yield return new WaitForEndOfFrame();
+            // 4: wide shot showing ice to water.
+            if (shotCam98 != null) { shotCam98.transform.position = new Vector3(0f, 40f, -20f); shotCam98.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam98, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/ice_to_water.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam98 != null) { shotCam98.transform.position = savedPos98; shotCam98.transform.rotation = savedRot98; }
+            // Print md5s.
+            string[] paths98 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/river_crossing.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/frozen_hero.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/water_hero.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase98/ice_to_water.png"
+            };
+            string[] md5s98 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths98[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths98[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s98[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s98[i] = "MISSING";
+                L($"PHASE98 SHOT {i}: {paths98[i]} md5={md5s98[i]}");
+            }
+            bool allDiff98 = md5s98[0] != md5s98[1] && md5s98[0] != md5s98[2] && md5s98[0] != md5s98[3] &&
+                             md5s98[1] != md5s98[2] && md5s98[1] != md5s98[3] && md5s98[2] != md5s98[3];
+            L($"PHASE98 SHOTS DIFFERENT: {allDiff98}");
+            Check("phase98_shots_different", allDiff98, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
@@ -3591,6 +3695,35 @@ namespace Bainovia.Netcode
             float dx = Mathf.Max(MobaMap.KeepMin - p.x, 0f, p.x - MobaMap.KeepMax);
             float dz = Mathf.Max(MobaMap.KeepMin - p.y, 0f, p.y - MobaMap.KeepMax);
             return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        static float DistToTopLane98(Vector2 p)
+        {
+            float z = Mathf.Clamp(p.y, -55f, 90f);
+            return Vector2.Distance(p, new Vector2(-90f, z));
+        }
+
+        static float DistToBotLane98(Vector2 p)
+        {
+            float x = Mathf.Clamp(p.x, -55f, 90f);
+            return Vector2.Distance(p, new Vector2(x, -90f));
+        }
+
+        static float DistToCamp98(Vector2 p)
+        {
+            float best = float.MaxValue;
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(p, c.Point);
+                if (d < best) best = d;
+            }
+            Vector2 mp = MobaMap.Mirror(p);
+            foreach (var c in MobaMap.BlueCamps)
+            {
+                float d = Vector2.Distance(mp, c.Point);
+                if (d < best) best = d;
+            }
+            return best;
         }
 
         void CaptureToPng(Camera cam, string path)

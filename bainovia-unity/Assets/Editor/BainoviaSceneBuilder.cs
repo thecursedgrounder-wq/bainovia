@@ -453,6 +453,7 @@ public static class BainoviaSceneBuilder
         BuildGroundDetailPhase95(); // Phase 95 A1 ground detail (cliff edges, rock groups, ice/cracked)
         BuildTreesAndBushesPhase96(); // Phase 96 A2 trees and bushes
         BuildRocksAndCliffsPhase97(); // Phase 97 A3 rocks and cliffs
+        BuildIceAndWaterPhase98(); // Phase 98 A4 ice and water
         CreateMobaCamera();        // MainCamera + BainoviaPostFX night grade
 
 
@@ -7476,6 +7477,312 @@ public static class BainoviaSceneBuilder
         float dz = Mathf.Max(MobaMap.KeepMin - p.y, 0f, p.y - MobaMap.KeepMax);
 
         return Mathf.Sqrt(dx * dx + dz * dz);
+
+    }
+
+
+
+    static void BuildIceAndWaterPhase98()
+
+    {
+
+        // Phase 98 A4: ice and water from data table in MobaMap.
+
+        // Blue: frozen surface (ice sheets + crack lines + rim).
+
+        // Red: open water (mist planes + wet glints) at mirror.
+
+        // One shared material per kind. No colliders. Max height 0.3m.
+
+
+
+        Material iceSheetMat = MakeStdMaterial("Water_IceSheet", new Color(0.70f, 0.82f, 0.92f, 0.85f), 0.6f);
+
+        Material crackMat = MakeStdMaterial("Water_Crack", new Color(0.95f, 0.97f, 1.00f, 1f), 0.1f);
+
+        Material rimMat = MakeStdMaterial("Water_Rim", new Color(0.85f, 0.90f, 0.95f, 1f), 0.1f);
+
+        Material mistMat = MakeStdMaterial("Water_Mist", new Color(0.70f, 0.75f, 0.80f, 0.40f), 0.1f);
+
+        Material glintMat = MakeStdMaterial("Water_Glint", new Color(0.85f, 0.80f, 0.70f, 0.60f), 0.8f);
+
+
+
+        int collidersBefore = CountColliders();
+
+        int iceSheets = 0, crackLines = 0, rimPieces = 0, mistPlanes = 0, glints = 0;
+
+        float tallest = 0f;
+
+        float minTopLane = float.MaxValue, minBotLane = float.MaxValue, minCamp = float.MaxValue;
+
+
+
+        var root = new GameObject("IceAndWaterPhase98");
+
+
+
+        // Ice sheets (blue side).
+
+        foreach (var pt in MobaMap.BlueIceSheets)
+
+        {
+
+            var sheet = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            sheet.name = "IceSheet";
+
+            sheet.transform.position = new Vector3(pt.x, 0.01f, pt.y);
+
+            sheet.transform.localScale = new Vector3(3.0f, 0.02f, 3.0f);
+
+            sheet.GetComponent<MeshRenderer>().sharedMaterial = iceSheetMat;
+
+            Object.DestroyImmediate(sheet.GetComponent<Collider>());
+
+            sheet.isStatic = true;
+
+            sheet.transform.SetParent(root.transform, false);
+
+            iceSheets++;
+
+            if (0.02f > tallest) tallest = 0.02f;
+
+            TrackMin(ref minTopLane, DistToTopLane98(pt));
+
+            TrackMin(ref minBotLane, DistToBotLane98(pt));
+
+            TrackMin(ref minCamp, DistToCamp98(pt));
+
+        }
+
+
+
+        // Crack lines (blue side).
+
+        foreach (var pt in MobaMap.BlueCrackLines)
+
+        {
+
+            var crack = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            crack.name = "CrackLine";
+
+            crack.transform.position = new Vector3(pt.x, 0.02f, pt.y);
+
+            crack.transform.localRotation = Quaternion.Euler(0f, pt.x * 13f, 0f);
+
+            crack.transform.localScale = new Vector3(2.0f, 0.01f, 0.05f);
+
+            crack.GetComponent<MeshRenderer>().sharedMaterial = crackMat;
+
+            Object.DestroyImmediate(crack.GetComponent<Collider>());
+
+            crack.isStatic = true;
+
+            crack.transform.SetParent(root.transform, false);
+
+            crackLines++;
+
+            if (0.01f > tallest) tallest = 0.01f;
+
+            TrackMin(ref minTopLane, DistToTopLane98(pt));
+
+            TrackMin(ref minBotLane, DistToBotLane98(pt));
+
+            TrackMin(ref minCamp, DistToCamp98(pt));
+
+        }
+
+
+
+        // Rim pieces (blue side).
+
+        foreach (var pt in MobaMap.BlueRimPieces)
+
+        {
+
+            var rim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            rim.name = "RimPiece";
+
+            rim.transform.position = new Vector3(pt.x, 0.03f, pt.y);
+
+            rim.transform.localScale = new Vector3(0.1f, 0.05f, 2.5f);
+
+            rim.GetComponent<MeshRenderer>().sharedMaterial = rimMat;
+
+            Object.DestroyImmediate(rim.GetComponent<Collider>());
+
+            rim.isStatic = true;
+
+            rim.transform.SetParent(root.transform, false);
+
+            rimPieces++;
+
+            if (0.05f > tallest) tallest = 0.05f;
+
+            TrackMin(ref minTopLane, DistToTopLane98(pt));
+
+            TrackMin(ref minBotLane, DistToBotLane98(pt));
+
+            TrackMin(ref minCamp, DistToCamp98(pt));
+
+        }
+
+
+
+        // Mist planes (red side, at mirror).
+
+        foreach (var pt in MobaMap.BlueMistPlanes)
+
+        {
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var mist = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            mist.name = "MistPlane";
+
+            mist.transform.position = new Vector3(mp.x, 0.05f, mp.y);
+
+            mist.transform.localScale = new Vector3(3.0f, 0.02f, 3.0f);
+
+            mist.GetComponent<MeshRenderer>().sharedMaterial = mistMat;
+
+            Object.DestroyImmediate(mist.GetComponent<Collider>());
+
+            mist.isStatic = true;
+
+            mist.transform.SetParent(root.transform, false);
+
+            mistPlanes++;
+
+            if (0.05f > tallest) tallest = 0.05f;
+
+            TrackMin(ref minTopLane, DistToTopLane98(mp));
+
+            TrackMin(ref minBotLane, DistToBotLane98(mp));
+
+            TrackMin(ref minCamp, DistToCamp98(mp));
+
+        }
+
+
+
+        // Glints (red side, at mirror).
+
+        foreach (var pt in MobaMap.BlueGlints)
+
+        {
+
+            Vector2 mp = MobaMap.Mirror(pt);
+
+            var glint = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+            glint.name = "Glint";
+
+            glint.transform.position = new Vector3(mp.x, 0.02f, mp.y);
+
+            glint.transform.localScale = new Vector3(0.3f, 0.01f, 0.3f);
+
+            glint.GetComponent<MeshRenderer>().sharedMaterial = glintMat;
+
+            Object.DestroyImmediate(glint.GetComponent<Collider>());
+
+            glint.isStatic = true;
+
+            glint.transform.SetParent(root.transform, false);
+
+            glints++;
+
+            if (0.02f > tallest) tallest = 0.02f;
+
+            TrackMin(ref minTopLane, DistToTopLane98(mp));
+
+            TrackMin(ref minBotLane, DistToBotLane98(mp));
+
+            TrackMin(ref minCamp, DistToCamp98(mp));
+
+        }
+
+
+
+        int collidersAfter = CountColliders();
+
+
+
+        UnityEngine.Debug.Log($"PHASE98 A4: iceSheets={iceSheets} crackLines={crackLines} rimPieces={rimPieces} mistPlanes={mistPlanes} glints={glints}");
+
+        UnityEngine.Debug.Log($"PHASE98 A4: tallest={tallest:F2}m");
+
+        UnityEngine.Debug.Log($"PHASE98 A4: minTopLane={minTopLane:F2}m minBotLane={minBotLane:F2}m minCamp={minCamp:F2}m");
+
+        UnityEngine.Debug.Log($"PHASE98 A4: collidersBefore={collidersBefore} collidersAfter={collidersAfter} unchanged={collidersBefore == collidersAfter}");
+
+        UnityEngine.Debug.Log($"PHASE98 A4: totalAdded={iceSheets + crackLines + rimPieces + mistPlanes + glints}");
+
+    }
+
+
+
+    static float DistToTopLane98(Vector2 p)
+
+    {
+
+        // Top lane: x=-90, z from -55 to 90.
+
+        float z = Mathf.Clamp(p.y, -55f, 90f);
+
+        return Vector2.Distance(p, new Vector2(-90f, z));
+
+    }
+
+
+
+    static float DistToBotLane98(Vector2 p)
+
+    {
+
+        // Bottom lane: z=-90, x from -55 to 90.
+
+        float x = Mathf.Clamp(p.x, -55f, 90f);
+
+        return Vector2.Distance(p, new Vector2(x, -90f));
+
+    }
+
+
+
+    static float DistToCamp98(Vector2 p)
+
+    {
+
+        float best = float.MaxValue;
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(p, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        Vector2 mp = MobaMap.Mirror(p);
+
+        foreach (var c in MobaMap.BlueCamps)
+
+        {
+
+            float d = Vector2.Distance(mp, c.Point);
+
+            if (d < best) best = d;
+
+        }
+
+        return best;
 
     }
 

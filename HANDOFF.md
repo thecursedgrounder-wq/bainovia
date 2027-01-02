@@ -646,3 +646,35 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
 - bainovia-unity/Assets/Generated/Moba/Rock_*.mat (6 new)
 - HANDOFF.md
+
+## Phase 98 — Art A4 ice and water (2027-01-02)
+
+### What changed
+- Added data tables to MobaMap.cs: BlueIceSheets (4), BlueCrackLines (4), BlueRimPieces (4), BlueMistPlanes (4), BlueGlints (4). Red twins computed via Mirror.
+- Added BuildIceAndWaterPhase98() in BainoviaSceneBuilder.cs: ice sheets + crack lines + rim pieces (blue side); mist planes + glints (red side, at mirror). 5 shared materials. No colliders. Max height 0.05m. Called from BuildPrototypeScene.
+- Added phase 98 checks to MobaSelfTestProbe.cs: counts, tallest height, clearances (top/bottom lane, camp), colliders, 4 screenshots with RenderTexture capture (proven different md5s).
+- Added helper methods DistToTopLane98, DistToBotLane98, DistToCamp98 to probe.
+
+### Checks
+- PHASE98: iceSheets=4 crackLines=4 rimPieces=4 mistPlanes=4 glints=4 (total 20)
+- tallest=0.05m (<=0.3m required)
+- minTopLane=48.00m minBotLane=53.00m minCamp=3.61m (all > 1m)
+- collidersBefore=24 collidersAfter=24 unchanged=True
+- phase98_ice/crack/rim/mist/glint_match PASS, phase98_tallest_ok PASS, phase98_no_toplane/botlane/camp PASS, phase98_no_colliders PASS
+- phase98_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=80 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase98/river_crossing.png (md5 b6a62e7a3f6b8f751c71a32aa4095554)
+- verify_shots/phase98/frozen_hero.png (md5 14eb88bd87151e90f6cd86fa57a38fca)
+- verify_shots/phase98/water_hero.png (md5 048d93b38284f4534f8df5a13a157935)
+- verify_shots/phase98/ice_to_water.png (md5 f3fdc7749c8f1c04f8a83a9d6651f06f)
+
+### Files touched
+- bainovia-unity/Assets/_Core/Data/MobaMap.cs
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/Water_*.mat (5 new)
+- HANDOFF.md
