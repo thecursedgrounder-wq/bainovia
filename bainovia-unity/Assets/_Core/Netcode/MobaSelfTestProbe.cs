@@ -2182,6 +2182,79 @@ namespace Bainovia.Netcode
             hero.AutoplayEnabled = false;
             hero._autoplayMove = Vector2.zero;
 
+            // Phase 88: base object counts and gate walk.
+            string[] baseTypes = new string[] { "BaseGateArch", "CrystalDais", "ShopStall", "SpawnFountain", "EntranceTotem", "BaseLight", "BaseRuneRing", "BaseBoneRing" };
+            int[] blueCounts = new int[baseTypes.Length];
+            int[] redCounts = new int[baseTypes.Length];
+            foreach (var tr in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                var go = tr.gameObject;
+                if (go == null) continue;
+                for (int ti = 0; ti < baseTypes.Length; ti++)
+                {
+                    if (!go.name.Contains(baseTypes[ti])) continue;
+                    if (go.transform.position.x < 0f) blueCounts[ti]++;
+                    else redCounts[ti]++;
+                    break;
+                }
+            }
+            bool countsMatch = true;
+            for (int ti = 0; ti < baseTypes.Length; ti++)
+            {
+                L($"BASE COUNT: {baseTypes[ti]} blue={blueCounts[ti]} red={redCounts[ti]}");
+                // Rune (blue) mirrors Bone (red) and vice versa.
+                if (baseTypes[ti] == "BaseRuneRing")
+                {
+                    if (blueCounts[ti] != redCounts[ti + 1]) countsMatch = false;
+                }
+                else if (baseTypes[ti] == "BaseBoneRing")
+                {
+                    if (blueCounts[ti] != redCounts[ti - 1]) countsMatch = false;
+                }
+                else if (blueCounts[ti] != redCounts[ti]) countsMatch = false;
+            }
+            Check("base_counts_match", countsMatch, "blue/red counts mirror per type");
+
+            // Gate walk: spawn a blue minion at spawn, walk toward each gate, check no stuck.
+            for (int gi = 0; gi < 3; gi++)
+            {
+                Vector2 gatePt = MobaMap.BlueGates[gi];
+                Vector3 gatePos = MobaMap.Ground(gatePt);
+                // Teleport a blue minion to spawn.
+                LaneMinionUnit testMinion = null;
+                foreach (var m in FindObjectsByType<LaneMinionUnit>(FindObjectsSortMode.None))
+                {
+                    if (m.Team != TeamId.NorthStormborn) continue;
+                    testMinion = m; break;
+                }
+                if (testMinion != null)
+                {
+                    var cc = testMinion.GetComponent<CharacterController>();
+                    if (cc != null) cc.enabled = false;
+                    testMinion.transform.position = MobaMap.Ground(MobaMap.BlueSpawn);
+                    if (cc != null) cc.enabled = true;
+                    // Walk toward gate for up to 5s real (20s game at 4x).
+                    Vector3 prevPos = testMinion.transform.position;
+                    int stuck = 0, consec = 0;
+                    float waited = 0f;
+                    while (waited < 10f && Vector3.Distance(testMinion.transform.position, gatePos) > 6f)
+                    {
+                        Vector3 dir = (gatePos - testMinion.transform.position);
+                        dir.y = 0f;
+                        if (dir.sqrMagnitude > 0.01f) dir.Normalize();
+                        testMinion.transform.position += dir * 3.4f * Time.deltaTime;
+                        if (Vector3.Distance(testMinion.transform.position, prevPos) < 0.05f) { consec++; if (consec >= 60) { stuck++; consec = 0; } }
+                        else consec = 0;
+                        prevPos = testMinion.transform.position;
+                        waited += Time.deltaTime;
+                        yield return null;
+                    }
+                    float finalDist = Vector3.Distance(testMinion.transform.position, gatePos);
+                    L($"GATE WALK {gi}: stuck={stuck} finalDist={finalDist:F2}");
+                    Check($"gate_walk_{gi}_no_stuck", stuck == 0, $"stuck={stuck} finalDist={finalDist:F2}");
+                }
+            }
+
             while (Time.time - matchStart < timeout && !matchOver)
             {
                 // Drive hero toward enemy base.

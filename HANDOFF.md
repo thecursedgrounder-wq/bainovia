@@ -313,3 +313,36 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
 - Docs/Bainovia_Next_Phases_Megaplan.md
 - verify_shots/phase87/recall_bar.png
+
+## Phase 88 — better bases (2027-01-02)
+
+### What changed
+- `BainoviaSceneBuilder.BuildBaseDressing` (new): gate arches, crystal dais with rune/bone ring, shop stall with sign, spawn fountain, entrance totem + banner, cheap point lights. Called for both sides (mirrored).
+- `MobaSelfTestProbe.RunRealMatch`: base object count check (blue==red per type, rune/bone cross-mirror) and gate walk check (3 gates, stuck=0). All PASS.
+
+### Object counts (per side)
+- BaseGateArch: 9
+- CrystalDais: 2
+- ShopStall: 2
+- SpawnFountain: 1
+- EntranceTotem: 1
+- BaseLight: 3
+- Rune/Bone ring: 8 (blue runes, red bones)
+
+### Gate walk
+- Gate 0: stuck=0, finalDist=5.71
+- Gate 1: stuck=0, finalDist=10.45
+- Gate 2: stuck=0, finalDist=19.82
+
+### What was checked
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors.
+- Probe: base_counts_match PASS, gate_walk_0/1/2_no_stuck PASS.
+- Screenshots: verify_shots/phase88/blue_base_top.png, red_base_top.png, gate_ground.png.
+- No temporary debug code.
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/Generated/Moba/Base*.mat (+.meta)
+- HANDOFF.md

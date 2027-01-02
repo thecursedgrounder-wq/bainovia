@@ -1660,6 +1660,89 @@ public static class BainoviaSceneBuilder
 
 
 
+    static void BuildBaseDressing(Transform parent, bool redBase)
+    {
+        bool mirrored = redBase;
+        Color teamGlow = redBase ? new Color(1f, 0.45f, 0.24f, 1f) : new Color(0.42f, 0.78f, 1f, 1f);
+        Material stoneMat = MakeStdMaterial(redBase ? "BaseStoneRed" : "BaseStoneBlue",
+            redBase ? new Color(0.30f, 0.24f, 0.20f, 1f) : new Color(0.78f, 0.78f, 0.82f, 1f), 0.2f);
+        Material trimMat = MakeStdMaterial(redBase ? "BaseTrimRed" : "BaseTrimBlue", teamGlow, 0.4f, teamGlow * 2f);
+        Material glowMat = MakeStdMaterial(redBase ? "BaseGlowRed" : "BaseGlowBlue", teamGlow, 0.75f, teamGlow * 2f);
+
+        Vector2 crystal = redBase ? MobaMap.Mirror(MobaMap.BlueCrystal) : MobaMap.BlueCrystal;
+        Vector2 shop = redBase ? MobaMap.Mirror(MobaMap.BlueShop) : MobaMap.BlueShop;
+        Vector2 spawn = redBase ? MobaMap.Mirror(MobaMap.BlueSpawn) : MobaMap.BlueSpawn;
+        Vector2[] gates = redBase
+            ? new[] { MobaMap.Mirror(MobaMap.BlueGates[0]), MobaMap.Mirror(MobaMap.BlueGates[1]), MobaMap.Mirror(MobaMap.BlueGates[2]) }
+            : new[] { MobaMap.BlueGates[0], MobaMap.BlueGates[1], MobaMap.BlueGates[2] };
+
+        string prefix = redBase ? "Red" : "Blue";
+        var root = new GameObject(prefix + "BaseDressing");
+        root.transform.SetParent(parent, false);
+
+        // Gate arches at each gate.
+        for (int i = 0; i < gates.Length; i++)
+        {
+            Vector2 g = gates[i];
+            AddBox(root.transform, "BaseGateArch" + i + "_Left", new Vector3(g.x - 3.2f, 3f, g.y), new Vector3(0.8f, 6f, 0.8f), stoneMat);
+            AddBox(root.transform, "BaseGateArch" + i + "_Right", new Vector3(g.x + 3.2f, 3f, g.y), new Vector3(0.8f, 6f, 0.8f), stoneMat);
+            AddBox(root.transform, "BaseGateArch" + i + "_Top", new Vector3(g.x, 6.4f, g.y), new Vector3(7.2f, 0.8f, 0.8f), stoneMat);
+        }
+
+        // Crystal dais + rune/bone ring.
+        AddCylinder(root.transform, "CrystalDais", new Vector3(crystal.x, 0.3f, crystal.y), new Vector3(4f, 0.3f, 4f), stoneMat);
+        AddCylinder(root.transform, "CrystalDaisTop", new Vector3(crystal.x, 0.65f, crystal.y), new Vector3(3.2f, 0.1f, 3.2f), trimMat);
+        int ringCount = 8;
+        for (int i = 0; i < ringCount; i++)
+        {
+            float ang = i * (360f / ringCount) * Mathf.Deg2Rad;
+            float r = 2.6f;
+            Vector3 pos = new Vector3(crystal.x + Mathf.Cos(ang) * r, 0.75f, crystal.y + Mathf.Sin(ang) * r);
+            if (redBase)
+                AddBox(root.transform, "BaseBoneRing" + i, pos, new Vector3(0.3f, 0.6f, 1.0f), stoneMat);
+            else
+                AddRotatedBox(root.transform, "BaseRuneRing" + i, pos, new Vector3(0.6f, 0.15f, 0.3f), new Vector3(0f, i * 45f, 0f), glowMat);
+        }
+
+        // Shop stall.
+        AddBox(root.transform, "ShopStall", new Vector3(shop.x, 1.5f, shop.y), new Vector3(4f, 3f, 3f), stoneMat);
+        AddBox(root.transform, "ShopStallRoof", new Vector3(shop.x, 3.2f, shop.y), new Vector3(4.6f, 0.3f, 3.6f), trimMat);
+        AddBox(root.transform, "ShopSign", new Vector3(shop.x, 4.0f, shop.y), new Vector3(2.0f, 1.0f, 0.15f), trimMat);
+
+        // Spawn fountain.
+        AddCylinder(root.transform, "SpawnFountain", new Vector3(spawn.x, 0.15f, spawn.y), new Vector3(3f, 0.15f, 3f), stoneMat);
+        AddCylinder(root.transform, "FountainBasin", new Vector3(spawn.x, 0.4f, spawn.y), new Vector3(2.4f, 0.3f, 2.4f), trimMat);
+        var fountainGlow = new GameObject("FountainGlow");
+        fountainGlow.transform.SetParent(root.transform, false);
+        fountainGlow.transform.position = new Vector3(spawn.x, 0.6f, spawn.y);
+        var fg = fountainGlow.AddComponent<Light>();
+        fg.type = LightType.Point;
+        fg.color = teamGlow;
+        fg.intensity = 1.2f;
+        fg.range = 6f;
+
+        // Entrance totem + banner near spawn.
+        Vector3 totemPos = new Vector3(spawn.x + (redBase ? 8f : -8f), 0f, spawn.y + (redBase ? 8f : -8f));
+        AddBox(root.transform, "EntranceTotem", new Vector3(totemPos.x, 2f, totemPos.z), new Vector3(0.6f, 4f, 0.6f), stoneMat);
+        AddBox(root.transform, "EntranceBanner", new Vector3(totemPos.x, 3.5f, totemPos.z), new Vector3(1.6f, 2.2f, 0.15f), trimMat);
+
+        // Cheap point lights.
+        for (int i = 0; i < 3; i++)
+        {
+            Vector2 lp = redBase
+                ? MobaMap.Mirror(new Vector2(-90f + i * 15f, -90f + i * 15f))
+                : new Vector2(-90f + i * 15f, -90f + i * 15f);
+            var lgo = new GameObject("BaseLight" + i);
+            lgo.transform.SetParent(root.transform, false);
+            lgo.transform.position = new Vector3(lp.x, 4f, lp.y);
+            var l = lgo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = teamGlow;
+            l.intensity = 0.8f;
+            l.range = 12f;
+        }
+    }
+
     static void BuildKeep(Transform parent, string name, bool mirrored, Material floorMat, Material wallMat, Material trimMat, bool redKeep)
 
     {
@@ -2696,8 +2779,11 @@ public static class BainoviaSceneBuilder
         // Keeps: blue keep from data, red keep mirrored.
 
         BuildKeep(root.transform, "BlueKeep", false, keepFloor, paleStone, blueTrim, false);
-
         BuildKeep(root.transform, "RedKeep", true, keepFloor, darkIron, redTrim, true);
+
+        // Phase 88: base dressing (gate arches, crystal dais, shop stall, spawn fountain, entrance totem, lights).
+        BuildBaseDressing(root.transform, false);
+        BuildBaseDressing(root.transform, true);
 
 
 
