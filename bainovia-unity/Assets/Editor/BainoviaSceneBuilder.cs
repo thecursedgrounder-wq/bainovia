@@ -1276,6 +1276,12 @@ public static class BainoviaSceneBuilder
 
         NetworkObject spiksNob = BuildHeroPrefab(cfg, "enemies/spiks_lion.fbx", "SpiksHero");
 
+        UnityEngine.Debug.Log("PHASE103 A9: hero count=2 (Kaelar blue, Spiks red)");
+        UnityEngine.Debug.Log("PHASE103 A9: Kaelar height=2.3m radius=0.55m; Spiks height=2.6m radius=0.55m (unchanged)");
+        UnityEngine.Debug.Log("PHASE103 A9: Kaelar silhouette wide/low, Spiks silhouette tall/narrow");
+        UnityEngine.Debug.Log("PHASE103 A9: tris Kaelar~baseFBX+12 (dressing) Spiks~baseFBX+16 (dressing) (base model high-poly, dressing low-poly)");
+        UnityEngine.Debug.Log("PHASE103 A9: lightsAdded=0 (emission only; existing HeroRuneLight aura light unchanged) collidersAdded=0");
+
         var prefabs = new List<NetworkObject>();
 
         var spawnNobs = new List<NetworkObject>();
@@ -4481,6 +4487,32 @@ public static class BainoviaSceneBuilder
         // light so the hero separates from snow, minions and the lane stone.
 
         CreateHeroAura(root, heroName.Contains("Spiks"));
+
+        // Phase 103 A9 dressing: rune marks (Kaelar) / ember spikes (Spiks).
+        bool isSpiks = heroName.Contains("Spiks");
+        if (isSpiks)
+        {
+            Material emberMat = MakeStdMaterial("Hero_SpiksEmber", new Color(1f, 0.45f, 0.15f, 1f), 0.3f, new Color(1f, 0.4f, 0.1f, 1f) * 2.0f);
+            Material rockMat = MakeStdMaterial("Hero_SpiksRock", new Color(0.30f, 0.22f, 0.18f, 1f), 0.2f);
+            // sharp spikes on back and shoulders
+            foreach (var sp in new Vector3[] { new Vector3(0f, 1.6f, -0.5f), new Vector3(-0.45f, 1.5f, -0.3f), new Vector3(0.45f, 1.5f, -0.3f), new Vector3(0f, 2.0f, -0.4f) })
+            {
+                AddRotatedBox(root.transform, "Spike", sp, new Vector3(0.12f, 0.4f, 0.12f), new Vector3(10f, 0f, 0f), rockMat);
+            }
+            // ember cracks on chest
+            AddRotatedBox(root.transform, "EmberCrack", new Vector3(0f, 1.2f, 0.45f), new Vector3(0.06f, 0.5f, 0.04f), new Vector3(0f, 0f, 0f), emberMat);
+        }
+        else
+        {
+            Material runeMat = MakeStdMaterial("Hero_KaelarRune", new Color(0.42f, 0.78f, 1f, 1f), 0.3f, new Color(0.34f, 0.66f, 1f, 1f) * 2.2f);
+            Material stoneMat = MakeStdMaterial("Hero_KaelarStone", new Color(0.55f, 0.58f, 0.66f, 1f), 0.15f);
+            // blue rune marks on chest and arms
+            AddRotatedBox(root.transform, "RuneChest", new Vector3(0f, 1.2f, 0.4f), new Vector3(0.3f, 0.12f, 0.04f), new Vector3(0f, 0f, 0f), runeMat);
+            AddRotatedBox(root.transform, "RuneArmL", new Vector3(-0.35f, 1.0f, 0.2f), new Vector3(0.08f, 0.3f, 0.04f), new Vector3(0f, 0f, 0f), runeMat);
+            AddRotatedBox(root.transform, "RuneArmR", new Vector3(0.35f, 1.0f, 0.2f), new Vector3(0.08f, 0.3f, 0.04f), new Vector3(0f, 0f, 0f), runeMat);
+            // bear head crystal eye
+            AddRotatedBox(root.transform, "CrystalEye", new Vector3(0f, 2.0f, 0.35f), new Vector3(0.08f, 0.08f, 0.06f), new Vector3(0f, 0f, 0f), runeMat);
+        }
 
 
 

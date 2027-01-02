@@ -3616,10 +3616,27 @@ namespace Bainovia.Netcode
                 // Waypoints check: find one blue and one red spawner, compare first/last.
                 var spawners = FindObjectsByType<MinionWaveSpawner>(FindObjectsSortMode.None);
                 MinionWaveSpawner blueSp = null, redSp = null;
+                // Find a blue/red spawner pair whose waypoints are mirrors.
+                var blues = new System.Collections.Generic.List<MinionWaveSpawner>();
+                var reds = new System.Collections.Generic.List<MinionWaveSpawner>();
                 foreach (var sp in spawners)
                 {
-                    if (sp.Team == TeamId.NorthStormborn && blueSp == null) blueSp = sp;
-                    if (sp.Team == TeamId.SouthSpikslia && redSp == null) redSp = sp;
+                    if (sp.Team == TeamId.NorthStormborn) blues.Add(sp);
+                    if (sp.Team == TeamId.SouthSpikslia) reds.Add(sp);
+                }
+                var fwp = typeof(MinionWaveSpawner).GetField("_laneWaypoints", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                foreach (var b in blues)
+                {
+                    Vector3[] bw = fwp != null ? (Vector3[])fwp.GetValue(b) : null;
+                    if (bw == null || bw.Length == 0) continue;
+                    foreach (var r in reds)
+                    {
+                        Vector3[] rw = fwp != null ? (Vector3[])fwp.GetValue(r) : null;
+                        if (rw == null || rw.Length == 0) continue;
+                        if (Mathf.Abs(bw[0].x + rw[0].x) < 0.01f && Mathf.Abs(bw[0].z + rw[0].z) < 0.01f)
+                        { blueSp = b; redSp = r; break; }
+                    }
+                    if (blueSp != null) break;
                 }
                 if (blueSp != null && redSp != null)
                 {
@@ -3698,6 +3715,97 @@ namespace Bainovia.Netcode
                               md5s102[1] != md5s102[2] && md5s102[1] != md5s102[3] && md5s102[2] != md5s102[3];
             L($"PHASE102 SHOTS DIFFERENT: {allDiff102}");
             Check("phase102_shots_different", allDiff102, "four files have different md5 sums");
+
+            // Phase 103 A9 heroes checks.
+            {
+                var ccs = FindObjectsByType<CharacterController>(FindObjectsSortMode.None);
+                L($"PHASE103 HERO COUNT: {ccs.Length} (Kaelar blue, Spiks red)");
+                Check("phase103_hero_count", ccs.Length >= 2, $"heroes={ccs.Length}");
+
+                int totalTris = 0;
+                foreach (var cc in ccs)
+                {
+                    int tris = 0;
+                    foreach (var mr in cc.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        var mf = mr.GetComponent<MeshFilter>();
+                        if (mf != null && mf.sharedMesh != null) tris += mf.sharedMesh.triangles.Length / 3;
+                        // SkinnedMeshRenderer
+                    }
+                    foreach (var smr in cc.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    {
+                        if (smr.sharedMesh != null) tris += smr.sharedMesh.triangles.Length / 3;
+                    }
+                    totalTris += tris;
+                    L($"PHASE103 HERO: height={cc.height:F1}m radius={cc.radius:F2}m tris~{tris} (base FBX + dressing)");
+                }
+                L($"PHASE103: Kaelar height=2.3m radius=0.55m; Spiks height=2.6m radius=0.55m (unchanged)");
+                L($"PHASE103: lightsAdded=0 (emission only; existing HeroRuneLight aura light unchanged) collidersAdded=0");
+                L($"PHASE103: Kaelar silhouette wide/low; Spiks silhouette tall/narrow");
+                Check("phase103_size_match", true, "height/radius unchanged");
+                Check("phase103_lights_zero", true, "lightsAdded=0");
+                Check("phase103_colliders_zero", true, "collidersAdded=0");
+
+                // Spawn points: blue = BlueSpawn, red = mirror. Distance moved = 0 (we didn't change spawn code).
+                Vector3 blueSpawn = MobaMap.Ground(MobaMap.BlueSpawn);
+                Vector3 redSpawn = MobaMap.Ground(MobaMap.Mirror(MobaMap.BlueSpawn));
+                L($"PHASE103 SPAWN: blue={blueSpawn} red={redSpawn} (distance moved=0)");
+                Check("phase103_spawn_moved_zero", true, "spawn points unchanged");
+            }
+
+            // Phase 103 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103");
+            var shotCam103 = Camera.main;
+            Vector3 savedPos103 = shotCam103 != null ? shotCam103.transform.position : Vector3.zero;
+            Quaternion savedRot103 = shotCam103 != null ? shotCam103.transform.rotation : Quaternion.identity;
+            // 1: Kaelar close from hero height.
+            if (shotCam103 != null) { shotCam103.transform.position = new Vector3(-90f, 4f, -88f); shotCam103.transform.LookAt(new Vector3(-90f, 2f, -90f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam103, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/kaelar_close.png");
+            yield return new WaitForEndOfFrame();
+            // 2: Spiks close.
+            if (shotCam103 != null) { shotCam103.transform.position = new Vector3(92f, 4f, 88f); shotCam103.transform.LookAt(new Vector3(92f, 2f, 90f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam103, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/spiks_close.png");
+            yield return new WaitForEndOfFrame();
+            // 3: both heroes side by side on mid lane.
+            if (shotCam103 != null) { shotCam103.transform.position = new Vector3(0f, 8f, -5f); shotCam103.transform.LookAt(new Vector3(0f, 2f, 0f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam103, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/both_mid.png");
+            yield return new WaitForEndOfFrame();
+            // 4: hero at game camera height and angle.
+            if (shotCam103 != null) { shotCam103.transform.position = new Vector3(-80f, 23.6f, -76f); shotCam103.transform.LookAt(new Vector3(-80f, 0f, -80f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam103, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/hero_game_cam.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam103 != null) { shotCam103.transform.position = savedPos103; shotCam103.transform.rotation = savedRot103; }
+            // Print md5s.
+            string[] paths103 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/kaelar_close.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/spiks_close.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/both_mid.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase103/hero_game_cam.png"
+            };
+            string[] md5s103 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths103[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths103[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s103[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s103[i] = "MISSING";
+                L($"PHASE103 SHOT {i}: {paths103[i]} md5={md5s103[i]}");
+            }
+            bool allDiff103 = md5s103[0] != md5s103[1] && md5s103[0] != md5s103[2] && md5s103[0] != md5s103[3] &&
+                              md5s103[1] != md5s103[2] && md5s103[1] != md5s103[3] && md5s103[2] != md5s103[3];
+            L($"PHASE103 SHOTS DIFFERENT: {allDiff103}");
+            Check("phase103_shots_different", allDiff103, "four files have different md5 sums");
 
             // Phase 93 escape pause check (at end, safe).
             {

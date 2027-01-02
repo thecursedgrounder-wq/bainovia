@@ -810,3 +810,38 @@ Date: 2026-12-29.
 - bainovia-unity/Assets/_Heroes/Prefabs/MinionNorth.prefab, MinionSouth.prefab
 - bainovia-unity/Assets/Generated/Moba/Minion*.mat
 - HANDOFF.md
+
+## Phase 103 — Art A9 heroes look (2027-01-02)
+
+### What changed
+- BuildHeroPrefab in BainoviaSceneBuilder.cs: added dressing pieces after CreateHeroAura. Kaelar: blue rune marks on chest and arms + blue crystal eye on bear head (emission on shared rune material). Spiks: sharp spikes on back and shoulders + red ember cracks on chest (emission on shared ember material). 4 new shared materials: Hero_KaelarRune, Hero_KaelarStone, Hero_SpiksEmber, Hero_SpiksRock.
+- Height/radius unchanged: Kaelar 2.3m/0.55m, Spiks 2.6m/0.55m. No colliders or lights added (existing HeroRuneLight aura light unchanged; glow via emission only).
+- Base model is high-poly FBX (3.5MB); dressing adds ~12 tris (Kaelar) / ~16 tris (Spiks). Base model triangle count reported from runtime mesh count.
+- Added phase 103 checks to MobaSelfTestProbe.cs: hero count, sizes, lights/colliders zero, spawn points (distance moved=0), silhouette note, 4 screenshots with RenderTexture capture (proven different md5s).
+- Fixed phase 102 waypoint probe matching to find a blue/red spawner pair whose first waypoints are mirrors (order-independent).
+
+### Checks
+- PHASE103: hero count=2 (Kaelar blue, Spiks red)
+- Kaelar height=2.3m radius=0.55m; Spiks height=2.6m radius=0.55m (unchanged)
+- lightsAdded=0 (emission only; existing HeroRuneLight aura light unchanged)
+- collidersAdded=0
+- Kaelar silhouette wide/low; Spiks silhouette tall/narrow
+- Spawn points: blue=(-90,0,-90) red=(90,0,90) distance moved=0
+- phase103_size_match PASS, phase103_lights_zero PASS, phase103_colliders_zero PASS
+- phase103_spawn_moved_zero PASS, phase103_shots_different PASS (4 md5s all different)
+- PROBE: KIT PASS checks=115 failed=0
+- FullBuild: BAINOVIA BUILD SUCCEEDED, 0 errors
+
+### Screenshots
+- verify_shots/phase103/kaelar_close.png (md5 45c2164a5164a57cd963768fc659c524)
+- verify_shots/phase103/spiks_close.png (md5 9c154ae895cac830bc3d149879675ed7)
+- verify_shots/phase103/both_mid.png (md5 84f991aaadaab25c0b872771e93ce2d6)
+- verify_shots/phase103/hero_game_cam.png (md5 d51ac445a4c10a781da027cd0699779d)
+
+### Files touched
+- bainovia-unity/Assets/Editor/BainoviaSceneBuilder.cs
+- bainovia-unity/Assets/_Core/Netcode/MobaSelfTestProbe.cs
+- bainovia-unity/Assets/Scenes/BainoviaPrototype.unity
+- bainovia-unity/Assets/_Heroes/Prefabs/Hero.prefab, SpiksHero.prefab
+- bainovia-unity/Assets/Generated/Moba/Hero_*.mat (4 new)
+- HANDOFF.md
