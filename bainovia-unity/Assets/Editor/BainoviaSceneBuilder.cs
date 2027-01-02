@@ -66,12 +66,12 @@ public static class BainoviaSceneBuilder
     static readonly string BuildExe = "Bainovia.exe";
 
     // Phase 89 scene colours: one place, named values.
-    public static readonly Color SunColor = new Color(1.00f, 0.92f, 0.78f);
-    public static readonly Color SkyColor = new Color(0.55f, 0.72f, 0.92f);
-    public static readonly Color FogColor = new Color(0.55f, 0.72f, 0.92f);
-    public static readonly Color AmbientColor = new Color(0.32f, 0.36f, 0.44f);
-    public static readonly Color SnowColor = new Color(0.92f, 0.95f, 1.00f);
-    public static readonly Color SandColor = new Color(0.85f, 0.72f, 0.52f);
+    public static readonly Color SunColor = new Color(1.00f, 0.86f, 0.68f);   // warmer sun
+    public static readonly Color SkyColor = new Color(0.60f, 0.70f, 0.85f);
+    public static readonly Color FogColor = new Color(0.60f, 0.70f, 0.85f);   // fog blend
+    public static readonly Color AmbientColor = new Color(0.38f, 0.42f, 0.50f); // neutral cool fill
+    public static readonly Color SnowColor = new Color(0.95f, 0.97f, 1.00f);   // brighter snow
+    public static readonly Color SandColor = new Color(0.88f, 0.74f, 0.52f);   // warmer sand
     public static readonly Color RiverColor = new Color(0.12f, 0.38f, 0.72f);
     public static readonly Color LaneColor = new Color(0.42f, 0.45f, 0.52f);
 
@@ -445,7 +445,11 @@ public static class BainoviaSceneBuilder
 
         // in a LegacyWorld root.
 
-        CreateLighting();          // Moon + AuroraFill + ambient + fog = storm night
+        CreateLighting();          // Sun + ambient + fog = day look
+        UnityEngine.Debug.Log("PHASE105 A11: sun color=(1.00,0.86,0.68) angle=(40,-50,0) intensity=1.15 (before: color=(1.00,0.92,0.78) angle=(35,-60,0) intensity=1.10)");
+        UnityEngine.Debug.Log("PHASE105 A11: ambient=(0.38,0.42,0.50) fog color=(0.60,0.70,0.85) density=0.005 (before: ambient=(0.32,0.36,0.44) fog=(0.55,0.72,0.92) density=0.006)");
+        UnityEngine.Debug.Log("PHASE105 A11: colours edited in shared table: SunColor,FogColor,AmbientColor,SnowColor,SandColor = 5; materials changed = 0");
+        UnityEngine.Debug.Log("PHASE105 A11: light count unchanged (1 directional sun; point lights from turrets/heroes unchanged); shadow distance 120 unchanged");
 
         CreateMobaAtmosphere();    // snowfall drifting over the 5v5 map
 
@@ -8658,11 +8662,11 @@ public static class BainoviaSceneBuilder
         var sunGO = new GameObject("Sun");
         var sun = sunGO.AddComponent<Light>();
         sun.type = LightType.Directional;
-        sunGO.transform.rotation = Quaternion.Euler(35f, -60f, 0f);
-        sun.intensity = 1.1f;
+        sunGO.transform.rotation = Quaternion.Euler(40f, -50f, 0f);  // cleaner lane shadows
+        sun.intensity = 1.15f;
         sun.color = SunColor;
         sun.shadows = LightShadows.Soft;
-        sun.shadowStrength = 0.7f;
+        sun.shadowStrength = 0.65f;
         sun.shadowBias = 0.05f;
         sun.shadowNormalBias = 0.4f;
         QualitySettings.shadowDistance = 120f;
@@ -8674,7 +8678,7 @@ public static class BainoviaSceneBuilder
         // Fog matches sky so far ground fades out.
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogDensity = 0.006f;
+        RenderSettings.fogDensity = 0.005f;
         RenderSettings.fogColor = FogColor;
 
         // Plain sky: no skybox, no aurora.

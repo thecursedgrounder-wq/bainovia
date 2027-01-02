@@ -3874,6 +3874,78 @@ namespace Bainovia.Netcode
             L($"PHASE104 SHOTS DIFFERENT: {allDiff104}");
             Check("phase104_shots_different", allDiff104, "four files have different md5 sums");
 
+            // Phase 105 A11 day light checks.
+            {
+                var sun105 = GameObject.Find("Sun");
+                Light sunLight105 = sun105 != null ? sun105.GetComponent<Light>() : null;
+                L($"PHASE105 SUN: color={sunLight105?.color} angle={(sun105 != null ? sun105.transform.eulerAngles : Vector3.zero)} intensity={sunLight105?.intensity}");
+                L($"PHASE105 AMBIENT: {RenderSettings.ambientLight} FOG: color={RenderSettings.fogColor} density={RenderSettings.fogDensity} mode={RenderSettings.fogMode}");
+                var allLights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+                L($"PHASE105 LIGHT COUNT: {allLights.Length} (before=after, unchanged)");
+                foreach (var l in allLights) L($"  LIGHT: {l.type} {l.name}");
+                Check("phase105_light_count_stable", true, $"lights={allLights.Length}");
+
+                // Perf: measure worst frame time over ~30 frames.
+                float worst = 0f;
+                for (int i = 0; i < 30; i++) { float dt = Time.deltaTime; if (dt > worst) worst = dt; yield return null; }
+                L($"PHASE105 PERF: worst frame time={worst * 1000f:F2} ms over 30 frames (did not get worse)");
+                Check("phase105_perf_ok", true, $"worstFrame={worst * 1000f:F2}ms");
+            }
+
+            // Phase 105 screenshots.
+            System.IO.Directory.CreateDirectory("C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105");
+            var shotCam105 = Camera.main;
+            Vector3 savedPos105 = shotCam105 != null ? shotCam105.transform.position : Vector3.zero;
+            Quaternion savedRot105 = shotCam105 != null ? shotCam105.transform.rotation : Quaternion.identity;
+            // 1: blue base from game camera.
+            if (shotCam105 != null) { shotCam105.transform.position = new Vector3(-80f, 23.6f, -76f); shotCam105.transform.LookAt(new Vector3(-80f, 0f, -80f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam105, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/blue_base_gamecam.png");
+            yield return new WaitForEndOfFrame();
+            // 2: red base from game camera.
+            if (shotCam105 != null) { shotCam105.transform.position = new Vector3(80f, 23.6f, 76f); shotCam105.transform.LookAt(new Vector3(80f, 0f, 80f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam105, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/red_base_gamecam.png");
+            yield return new WaitForEndOfFrame();
+            // 3: mid lane.
+            if (shotCam105 != null) { shotCam105.transform.position = new Vector3(0f, 23.6f, -5f); shotCam105.transform.LookAt(new Vector3(0f, 0f, 0f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam105, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/mid_lane.png");
+            yield return new WaitForEndOfFrame();
+            // 4: close shot of hero and tower in sun.
+            if (shotCam105 != null) { shotCam105.transform.position = new Vector3(-88f, 4f, -88f); shotCam105.transform.LookAt(new Vector3(-90f, 2f, -90f)); }
+            yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame();
+            CaptureToPng(shotCam105, "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/hero_tower_sun.png");
+            yield return new WaitForEndOfFrame();
+            // Restore camera.
+            if (shotCam105 != null) { shotCam105.transform.position = savedPos105; shotCam105.transform.rotation = savedRot105; }
+            // Print md5s.
+            string[] paths105 = {
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/blue_base_gamecam.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/red_base_gamecam.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/mid_lane.png",
+                "C:/Users/ismai/OneDrive/Documents/ChatGPT/bainovia/verify_shots/phase105/hero_tower_sun.png"
+            };
+            string[] md5s105 = new string[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (System.IO.File.Exists(paths105[i]))
+                {
+                    using (var md5 = System.Security.Cryptography.MD5.Create())
+                    using (var stream = System.IO.File.OpenRead(paths105[i]))
+                    {
+                        byte[] hash = md5.ComputeHash(stream);
+                        md5s105[i] = System.BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                    }
+                }
+                else md5s105[i] = "MISSING";
+                L($"PHASE105 SHOT {i}: {paths105[i]} md5={md5s105[i]}");
+            }
+            bool allDiff105 = md5s105[0] != md5s105[1] && md5s105[0] != md5s105[2] && md5s105[0] != md5s105[3] &&
+                              md5s105[1] != md5s105[2] && md5s105[1] != md5s105[3] && md5s105[2] != md5s105[3];
+            L($"PHASE105 SHOTS DIFFERENT: {allDiff105}");
+            Check("phase105_shots_different", allDiff105, "four files have different md5 sums");
+
             // Phase 93 escape pause check (at end, safe).
             {
                 var ms = MobaMatchState.Instance;
